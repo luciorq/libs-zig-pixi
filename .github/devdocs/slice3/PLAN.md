@@ -261,3 +261,29 @@ The handover went to the r-zig-pixi session the same day. Its build 14
 
 Its stress run (Rhtslib, Rsamtools, protolite, RProtoBuf) and the
 CONTRACT 6 note (R_ZIG_FALLBACK_SOFT removed) follow from that session.
+
+**S3-F10 V. r-consumer on r-zig build 14 (D134; 2026-11-30).** Dispatch
+run 46441165127 on chore-r-zig-14 (6464a2d) forced zig-libgnurx so that
+r-consumer would run. It installed r-zig-slim/toolchain `hb04b5bb_14` /
+`h16768e2_14` (win-64) and `he73fba8_14` / `hb041489_14` (win-arm64).
+Results on both subdirs:
+- INSTALL 24/24;
+- SMOKE 68/68 (win-64) and 66/66 (win-arm64);
+- protolite's log grep passed with zig-libs/bin no longer on the job's
+  PATH, so protoc came through build 14's Rcmd_environ alone.
+
+pixi 0.84.2 warns about the bare `version = "4.6.2"` ("ambiguous version
+specifier", to become an error). `==4.6.2` gives the same lock and no
+warning, and both build.yml and CONTRACT 6 use it now.
+
+The r-zig-pixi session reviewed CONTRACT 6 and 7 against its main
+a1609ac. These corrections are applied:
+- rzig's curl-list drop covers exactly seven names (`windows.zig:147`:
+  nghttp2, idn2, unistring, ssh2, gcrypt, gpg-error, psl) and never any
+  other `-l`.
+- libregex is a separate obligation. rzig never drops `-lregex`, so a
+  missing archive is an immediate lld error.
+- `${R_ZIG_LIBS}/bin` is on R CMD's PATH only.
+- `*_12` is the floor for zig-libs. protolite's protoc and Rhtslib or
+  Rsamtools without the Rtools tree need `*_14`.
+- Section 7 now names `*_14`, protolite and RProtoBuf.

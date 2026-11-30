@@ -452,7 +452,7 @@ jobs:
             echo '[dependencies]'
             # build 14: zig-libs in R_TOOLS_SOFT and LOCAL_SOFT, its bin/ on
             # R CMD's PATH (CONTRACT 6)
-            for p in r-zig-slim r-zig-toolchain; do echo "$p = { version = \"4.6.2\", build = \"*_14\" }"; done
+            for p in r-zig-slim r-zig-toolchain; do echo "$p = { version = \"==4.6.2\", build = \"*_14\" }"; done
             for p in pkg-config $ZIG_LIBS $SYSDEPS; do echo "$p = \"*\""; done
           } > "$ws/pixi.toml"
           cat "$ws/pixi.toml"
