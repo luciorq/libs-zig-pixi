@@ -50,6 +50,14 @@ m4:
   - "1.4.21"
 llvm_tools:
   - "23.1.6"
+# python and pkgconf in the build env (slice3 PLAN.md D135, S3-F7 (4)):
+# python runs meson and the generator scripts (HarfBuzz's tables, libpsl's
+# DAFSA, PostgreSQL's), pkgconf answers meson's and CMake's dependency
+# lookups. Versions as the published builds resolved (2026-11-25/27).
+python:
+  - "3.15.2"
+pkgconf:
+  - "3.0.11"
 # meson recipes (zig-libpq, slice2 D119): meson, and the parser and header
 # generators PostgreSQL's git tag needs. Versions as resolved 2026-11-24
 # (slice2 PLAN.md S2-F27).

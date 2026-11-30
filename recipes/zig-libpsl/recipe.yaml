@@ -30,7 +30,7 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -56,8 +56,8 @@ requirements:
     # PKG_CONFIG_LIBDIR is the host's zig-libs).
     - meson ==${{ meson }}
     - ninja ==${{ ninja }}
-    - python
-    - pkgconf
+    - python ==${{ python }}
+    - pkgconf ==${{ pkgconf }}
   host:
     - zig-libidn2
     - zig-libunistring

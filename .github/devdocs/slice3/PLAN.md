@@ -59,6 +59,7 @@ Makevars.ucrt uses `pkg-config --libs protobuf` or `-lprotobuf`.
 | D132 | zig-protobuf | A 29.5 (Rtools45) with protoc.exe; B 29.5 libraries only; C the newest (36.x) | A, dated 2026-11-26. protoc.exe in the sub-prefix's bin/ (native per arch, not Library/bin); protobuf.pc brings the absl_* and utf8_range closure; GNU Cflags only; no PROTOBUF_USE_DLLS | 29.x is the last series before v30 changed C++ descriptor APIs to return absl::string_view; Rtools45's version is what CRAN's Windows checks use; zig-abseil 20250127 is its abseil. r-zig-pixi puts zig-libs/bin on R CMD's PATH in its build 14 | user (asked to follow r-zig-pixi), r-zig-pixi |
 | D133 | r-consumer after r-zig build 13 (2026-11-26, LOCAL_SOFT defaults to zig-libs) | A pin *_13, drop the D124 LOCAL_SOFT export; B keep *_12 | A, dated 2026-11-26. Until r-zig build 14, r-consumer puts zig-libs/bin on PATH for protolite's protoc | the workaround's own exit condition (slice2 D124) | my default (D124 said so) |
 | D134 | r-consumer after r-zig build 14 (on universe 2026-11-30: `R_ZIG_LIBS/bin` on R CMD's PATH, `build.zig` rcmdEnviron; R_ZIG_FALLBACK_SOFT retired) | A pin *_14, drop the job's zig-libs/bin PATH line, update CONTRACT 6 (and DESIGN's retirement note); B keep *_13 and the PATH line | A, dated 2026-11-30 | D133's own exit condition; the job then tests what users get (protoc found through Rcmd_environ alone; the protolite log grep fails otherwise) | my default (D133 said so) |
+| D135 | python and pkgconf unpinned in the build env of zig-libpsl, zig-harfbuzz, zig-libpq, zig-fribidi (python), zig-freetype, zig-libxml2 (pkgconf) (S3-F7 (4); against variants.yaml's R15 rule) | A pin both in variants.yaml at the versions the published builds resolved, `==${{ key }}` in the six recipes, build number 1, republish the six; B keys in variants.yaml only, recipes on their next rebuild; C leave the gap recorded | A, dated 2026-11-30 | one rule for every tool that shapes a package's files; a new conda-forge python or pkgconf can no longer change a package under an unchanged build string; six small rebuilds, dependents not rebuilt (D129 a) | user |
 
 ## Findings
 
@@ -293,3 +294,42 @@ The r-zig-pixi session acknowledged CONTRACT 6 and 7 as matching build
 finding. Universe's build 14 is complete: 7 outputs per unix subdir, 8
 on win-64 and 7 on win-arm64 (no r-zig-tcltk), with fresh-env checks
 passing on linux-64, linux-aarch64, osx-arm64 and osx-64.
+
+
+**S3-F11 V. Pinning python and pkgconf (D135; 2026-11-30, gamma).**
+Every published build resolved the same versions (their
+info/recipe/rendered_recipe.yaml, win-64):
+- python 3.15.2: fribidi, harfbuzz and libpq `h6e52b48_102`, libpsl
+  `hbb36913_103`;
+- pkgconf 3.0.11: freetype, harfbuzz, libpq, libpsl, libxml2.
+
+variants.yaml pins those versions (keys `python`, `pkgconf`).
+
+With only the keys added (recipes unchanged), plan-recipes.py gave new
+hashes for exactly the six recipes on both subdirs; the other 72 rows
+stayed "same recipe". rattler-build applies a variant key to a bare
+build requirement of the same name. A bare `pkgconf` in tests'
+requirements does not put the key in a recipe's hash.
+
+The recipes now say `==${{ python }}` and `==${{ pkgconf }}`, which
+gives the same hashes. Test-only pkgconf stays bare, as variants.yaml's
+rule says. Build number 1, so the solver prefers the pinned builds over
+build 0.
+
+Local builds, win-64, both recipe tests pass:
+- zig-fribidi `zig_7933724_1` (python 3.15.2 `hbb36913_103`);
+- zig-freetype `zig_a121d20_1` (pkgconf 3.0.11).
+
+The pin is on the version: the python build string can differ (102 or
+103), which only changes the interpreter's packaging.
+
+New build strings (win-64 / win-arm64):
+
+| Package | win-64 | win-arm64 |
+|---|---|---|
+| zig-libpq | `zig_a253b55_1` | `zig_d4177c4_1` |
+| zig-freetype | `zig_a121d20_1` | `zig_bdef747_1` |
+| zig-fribidi | `zig_7933724_1` | `zig_0ebe912_1` |
+| zig-harfbuzz | `zig_97182a7_1` | `zig_cdb9dde_1` |
+| zig-libxml2 | `zig_53c2118_1` | `zig_883788e_1` |
+| zig-libpsl | `zig_f52a12e_1` | `zig_c061bbb_1` |
