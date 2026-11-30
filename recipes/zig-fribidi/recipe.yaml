@@ -22,7 +22,7 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -44,7 +44,7 @@ requirements:
     # exact: puts meson and ninja in the hash (variants.yaml)
     - meson ==${{ meson }}
     - ninja ==${{ ninja }}
-    - python
+    - python ==${{ python }}
   run_exports:
     weak:
       - ${{ pin_subpackage("zig-fribidi", upper_bound="x") }}
