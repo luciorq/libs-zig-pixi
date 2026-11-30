@@ -58,6 +58,7 @@ Makevars.ucrt uses `pkg-config --libs protobuf` or `-lprotobuf`.
 | D131 | zig-libgnurx (r-zig-pixi build 14 request, H1 a) | A Rtools45's layout: regex.h, libregex.a and the same archive as libgnurx.a, regex.pc; B a POSIX regex from another library (TRE, PCRE2-posix) | A, dated 2026-11-26 | the request; htslib includes <regex.h> and Rtools45 ships MXE's libgnurx | r-zig-pixi request, my default |
 | D132 | zig-protobuf | A 29.5 (Rtools45) with protoc.exe; B 29.5 libraries only; C the newest (36.x) | A, dated 2026-11-26. protoc.exe in the sub-prefix's bin/ (native per arch, not Library/bin); protobuf.pc brings the absl_* and utf8_range closure; GNU Cflags only; no PROTOBUF_USE_DLLS | 29.x is the last series before v30 changed C++ descriptor APIs to return absl::string_view; Rtools45's version is what CRAN's Windows checks use; zig-abseil 20250127 is its abseil. r-zig-pixi puts zig-libs/bin on R CMD's PATH in its build 14 | user (asked to follow r-zig-pixi), r-zig-pixi |
 | D133 | r-consumer after r-zig build 13 (2026-11-26, LOCAL_SOFT defaults to zig-libs) | A pin *_13, drop the D124 LOCAL_SOFT export; B keep *_12 | A, dated 2026-11-26. Until r-zig build 14, r-consumer puts zig-libs/bin on PATH for protolite's protoc | the workaround's own exit condition (slice2 D124) | my default (D124 said so) |
+| D134 | r-consumer after r-zig build 14 (on universe 2026-11-30: `R_ZIG_LIBS/bin` on R CMD's PATH, `build.zig` rcmdEnviron; R_ZIG_FALLBACK_SOFT retired) | A pin *_14, drop the job's zig-libs/bin PATH line, update CONTRACT 6 (and DESIGN's retirement note); B keep *_13 and the PATH line | A, dated 2026-11-30 | D133's own exit condition; the job then tests what users get (protoc found through Rcmd_environ alone; the protolite log grep fails otherwise) | my default (D133 said so) |
 
 ## Findings
 
@@ -260,3 +261,35 @@ The handover went to the r-zig-pixi session the same day. Its build 14
 
 Its stress run (Rhtslib, Rsamtools, protolite, RProtoBuf) and the
 CONTRACT 6 note (R_ZIG_FALLBACK_SOFT removed) follow from that session.
+
+**S3-F10 V. r-consumer on r-zig build 14 (D134; 2026-11-30).** Dispatch
+run 46441165127 on chore-r-zig-14 (6464a2d) forced zig-libgnurx so that
+r-consumer would run. It installed r-zig-slim/toolchain `hb04b5bb_14` /
+`h16768e2_14` (win-64) and `he73fba8_14` / `hb041489_14` (win-arm64).
+Results on both subdirs:
+- INSTALL 24/24;
+- SMOKE 68/68 (win-64) and 66/66 (win-arm64);
+- protolite's log grep passed with zig-libs/bin no longer on the job's
+  PATH, so protoc came through build 14's Rcmd_environ alone.
+
+pixi 0.84.2 warns about the bare `version = "4.6.2"` ("ambiguous version
+specifier", to become an error). `==4.6.2` gives the same lock and no
+warning, and both build.yml and CONTRACT 6 use it now.
+
+The r-zig-pixi session reviewed CONTRACT 6 and 7 against its main
+a1609ac. These corrections are applied:
+- rzig's curl-list drop covers exactly seven names (`windows.zig:147`:
+  nghttp2, idn2, unistring, ssh2, gcrypt, gpg-error, psl) and never any
+  other `-l`.
+- libregex is a separate obligation. rzig never drops `-lregex`, so a
+  missing archive is an immediate lld error.
+- `${R_ZIG_LIBS}/bin` is on R CMD's PATH only.
+- `*_12` is the floor for zig-libs. protolite's protoc and Rhtslib or
+  Rsamtools without the Rtools tree need `*_14`.
+- Section 7 now names `*_14`, protolite and RProtoBuf.
+
+The r-zig-pixi session acknowledged CONTRACT 6 and 7 as matching build
+14. Its release record (chore-release-14) cites run 46441165127 and this
+finding. Universe's build 14 is complete: 7 outputs per unix subdir, 8
+on win-64 and 7 on win-arm64 (no r-zig-tcltk), with fresh-env checks
+passing on linux-64, linux-aarch64, osx-arm64 and osx-64.

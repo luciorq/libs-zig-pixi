@@ -83,8 +83,8 @@ they differ from this summary.
   `protoc-gen-upb*.exe` plugins, slice3/PLAN.md D132) next to
   libprotobuf, libprotobuf-lite, libprotoc, libutf8_range,
   libutf8_validity and upb; `protoc --version` prints `libprotoc 29.5`.
-  Consumers put `<envdir>/zig-libs/<triple>/bin` on PATH for it (R CMD,
-  r-zig-pixi build 14). Its CMake config also imports the
+  Consumers put `<envdir>/zig-libs/<triple>/bin` on PATH for it (r-zig
+  build 14 and later do so for R CMD, section 6). Its CMake config also imports the
   `protoc-gen-upb*` plugins in the same `bin/`.
 - zig-libgnurx ships MXE's GNU regex as Rtools45 does: `include/regex.h`,
   `lib/libregex.a` and the same archive as `lib/libgnurx.a`, `regex.pc`
@@ -154,14 +154,23 @@ The first r-zig build that carries this section is 12, published on
 universe 2026-11-24 (4.6.2; win-64 r-zig-slim `hb04b5bb_12`, win-arm64
 `he73fba8_12`; r-zig-pixi release run 45381914199). Build 11 predates it
 and never looks in zig-libs (slice2/PLAN.md S2-F13). Consumers pin
-`r-zig-slim = { version = "4.6.2", build = "*_12" }` or later, with
-universe listed before conda-forge.
+`r-zig-slim = { version = "==4.6.2", build = "*_12" }` or later, with
+universe listed before conda-forge. That is the floor for zig-libs at
+all; protolite's protoc through Rcmd_environ, and Rhtslib and Rsamtools
+without the Rtools45 tree, need `*_14`. Build 13 (2026-11-26) adds
+`LOCAL_SOFT`. Build 14 (2026-11-30, r-zig-pixi PR #60; win-64 r-zig-slim
+`hb04b5bb_14`, r-zig-toolchain `h16768e2_14`; win-arm64 `he73fba8_14`,
+`hb041489_14`) adds zig-libs' `bin/` to R CMD's PATH, retires the Rtools45 tree,
+and drops Rtools' curl link list where zig-libs does not have it (below).
+This repo's r-consumer pins `*_14`.
 
 - rzig (`zigbuild/tools/rzig/environment.zig`), environment order: R's
   own env's `zig-libs/<triple>` (when it exists), R's env, the
-  toolchain's `openmp/` (when R's env has libomp), `R_ZIG_EXTRA_ENV`'s
-  zig-libs and that env, and the Rtools45 fallback tree
-  (`R_ZIG_FALLBACK_SOFT`, win-arm64 only) last. Headers as
+  toolchain's `openmp/` (when R's env has libomp), then `R_ZIG_EXTRA_ENV`'s
+  zig-libs and that env. Builds 12 and 13 searched the Rtools45 fallback
+  tree (`R_ZIG_FALLBACK_SOFT`, win-arm64 only) last; build 14 retired
+  it, so on both Windows arches every non-system library comes from
+  zig-libs or a conda env. Headers as
   `-idirafter <dir>/include`, libraries as `-L<dir>/lib`, after the
   package's own arguments. Per `-L` directory in command-line order (the
   package's own first, then the environments'), rzig names
@@ -174,20 +183,45 @@ universe listed before conda-forge.
   `R_ZIG_LIBS=${R_HOME}/../../zig-libs/<triple>`; its `lib/pkgconfig`
   first on `PKG_CONFIG_PATH`, and in the default `PKG_CONFIG_LIBDIR`;
   `R_TOOLS_SOFT` defaults to it (sf, terra, gdalraster copy
-  `$(R_TOOLS_SOFT)/share/gdal` and `share/proj`).
+  `$(R_TOOLS_SOFT)/share/gdal` and `share/proj`). `LOCAL_SOFT` defaults to it
+  (build 13). `${R_ZIG_LIBS}/bin` is on PATH after the build tools
+  (build 14), for zig-protobuf's `protoc`, which protolite runs by name.
+  Rcmd_environ sets it, so it is on R CMD's PATH only (INSTALL, build),
+  not in an R session's own processes.
+- Rtools' curl link list (rzig `windows.zig`, `rtools_curl`; build 14):
+  packages that copy Rtools45's libcurl link list (Rhtslib's
+  Makevars.win and its `pkgconfig()`, used by Rsamtools) name
+  `-lidn2 -lunistring -lssh2 -lgcrypt -lgpg-error`, and `-lnghttp2
+  -lpsl` when their archives exist. rzig may drop exactly seven names:
+  nghttp2, idn2, unistring, ssh2, gcrypt, gpg-error, psl
+  (`windows.zig:147`), and only when no `-L` directory has the archive
+  and zig does not serve it. It never drops any other `-l`, even an
+  unresolved one. With zig-libcurl build 2 and its dependencies installed, only
+  `-lgcrypt` and `-lgpg-error` are dropped; the others bind zig-libs'
+  archives.
 - `etc/r-zig.cmake`: zig-libs on `CMAKE_PREFIX_PATH`, before the
   prefixes PATH gives.
-- The stress suite (`stress/`): the Windows stress env lists zig-abseil,
-  zig-gdal, zig-geos, zig-onetbb, zig-openssl, zig-proj (`*`);
+- The stress suite (`stress/`): the Windows stress env lists the zig-*
+  packages (since build 14 also zig-libgnurx, zig-protobuf and
+  zig-libcurl build 2 or later; win-64 no longer has conda-forge's MSVC
+  libprotobuf);
   `packages.tsv` rows name them as `zig-<lib>@windows` sysdeps (s2,
-  lwgeom, sf, terra, gdalraster); the report's zig-libs column shows each
-  zig-* sysdep's installed version and build (conda-meta), then the `-l`
-  names that resolved into zig-libs and into the fallback tree (rzig
-  trace).
+  lwgeom, sf, terra, gdalraster; since build 14 protolite and RProtoBuf
+  with zig-protobuf); the report's zig-libs column shows each zig-*
+  sysdep's installed version and build (conda-meta), then the `-l` names
+  that resolved into zig-libs (rzig trace; builds 12 and 13 also listed
+  the fallback tree's).
 
 Producer obligations that follow: the `.pc` module names and `-l` names
 stay the upstream ones; `share/gdal` and `share/proj` stay; every archive
-a `.pc` names is in `lib/`.
+a `.pc` names is in `lib/`; `protoc.exe` stays in `bin/`. Two more,
+since build 14 has no Rtools tree to fall back on:
+(a) `libidn2`, `libunistring`, `libssh2`, `libnghttp2` and `libpsl` keep
+their names: rzig drops a missing one, and the link then fails on
+libcurl's undefined symbols;
+(b) `libregex.a` (with `libgnurx.a` and `regex.h`, slice3 D131) keeps
+its name: Rhtslib names `-lregex`, rzig never drops it, and a missing
+archive is a link error (lld: unable to find library -lregex).
 
 ## 7. Testing responsibilities
 
@@ -198,9 +232,10 @@ a `.pc` names is in `lib/`.
   job (build.yml; slice2/PLAN.md D113), `tests/r/install.R` then
   `tests/r/smoke.R` (sf, terra, gdalraster, s2, gmp, Rmpfr, igraph,
   nloptr, units, gsl, RPostgres, png, jpeg, tiff, webp, systemfonts,
-  textshaping, ragg, xml2, hdf5r, ncdf4, RNetCDF, on both arches; RPostgres' queries
-  against a throwaway PostgreSQL server on win-64), with r-zig-slim and r-zig-toolchain
-  pinned to build 12 (D116). The publish job needs it, and it fails the
+  textshaping, ragg, xml2, hdf5r, ncdf4, RNetCDF, protolite, RProtoBuf,
+  on both arches; RPostgres' queries against a throwaway PostgreSQL
+  server on win-64), with r-zig-slim and r-zig-toolchain pinned to
+  build 14 (slice2 D116, slice3 D133, D134). The publish job needs it, and it fails the
   run.
 - r-zig-pixi verifies the published builds in its stress suite after it
   updates its lock, and reports anything that breaks this contract to

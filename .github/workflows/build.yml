@@ -371,9 +371,11 @@ jobs:
   #
   # Required since r-zig build 12 (universe, 2026-11-24; slice2 PLAN.md
   # D116): its Rcmd_environ points R at zig-libs (CONTRACT.md 6), so the
-  # build-11 emulation of D114 is gone. r-zig-slim/toolchain pinned *_13:
-  # build 13 (2026-11-26) sets LOCAL_SOFT to zig-libs itself, so the D124
-  # workaround is gone (slice3 PLAN.md D133).
+  # build-11 emulation of D114 is gone. Build 13 (2026-11-26) sets
+  # LOCAL_SOFT to zig-libs itself, so the D124 workaround is gone (slice3
+  # PLAN.md D133). r-zig-slim/toolchain pinned *_14: build 14
+  # (2026-11-30) puts zig-libs' bin/ (zig-protobuf's protoc) on R CMD's
+  # PATH, so the job no longer does (slice3 PLAN.md D134).
   r-consumer:
     name: r-consumer ${{ matrix.subdir }}
     needs: [plan, cross]
@@ -448,8 +450,9 @@ jobs:
             echo "platforms = [\"$SUBDIR\"]"
             echo
             echo '[dependencies]'
-            # build 13: zig-libs in R_TOOLS_SOFT and LOCAL_SOFT (CONTRACT 6)
-            for p in r-zig-slim r-zig-toolchain; do echo "$p = { version = \"4.6.2\", build = \"*_13\" }"; done
+            # build 14: zig-libs in R_TOOLS_SOFT and LOCAL_SOFT, its bin/ on
+            # R CMD's PATH (CONTRACT 6)
+            for p in r-zig-slim r-zig-toolchain; do echo "$p = { version = \"==4.6.2\", build = \"*_14\" }"; done
             for p in pkg-config $ZIG_LIBS $SYSDEPS; do echo "$p = \"*\""; done
           } > "$ws/pixi.toml"
           cat "$ws/pixi.toml"
@@ -464,11 +467,8 @@ jobs:
           if [ -n "$bad" ]; then echo "::error::zig-* built here but not taken from this run's channel: $bad"; exit 1; fi
           echo "MANIFEST=$ws/pixi.toml" >> "$GITHUB_ENV"
           # r-zig finds zig-libs itself (R_ZIG_LIBS, PKG_CONFIG_PATH and
-          # PKG_CONFIG_LIBDIR, R_TOOLS_SOFT and, since build 13, LOCAL_SOFT
-          # in its Rcmd_environ; CONTRACT 6). ZIG_LIBS_TREE: for protoc
-          # below.
-          case "$SUBDIR" in win-64) zt=x86_64-windows-gnu ;; win-arm64) zt=aarch64-windows-gnu ;; esac
-          echo "ZIG_LIBS_TREE=$ws/.pixi/envs/default/Library/zig-libs/$zt" >> "$GITHUB_ENV"
+          # PKG_CONFIG_LIBDIR, R_TOOLS_SOFT, LOCAL_SOFT since build 13, and
+          # its bin/ on PATH since build 14, in its Rcmd_environ; CONTRACT 6).
           echo "RSCRIPT=$(cygpath -m "$ws/.pixi/envs/default/Library/lib/R/bin/x64/Rscript.exe")" >> "$GITHUB_ENV"
       # A throwaway PostgreSQL cluster in its own env (its libpq.pc never
       # reaches R's builds). The Smoke step starts and stops its server, so
@@ -491,9 +491,8 @@ jobs:
           R_INSTALL_LOGS: ${{ runner.temp }}/install-logs
         run: |
           # protolite runs a bare `protoc`: zig-protobuf's, in zig-libs'
-          # bin/ (CONTRACT 2), on PATH until r-zig build 14 adds it to R
-          # CMD's PATH itself (slice3 D132)
-          PATH="$(cygpath -u "$ZIG_LIBS_TREE")/bin:$PATH"; export PATH
+          # bin/ (CONTRACT 2), which r-zig build 14 puts on R CMD's PATH
+          # (slice3 D132, D134)
           # one package per word
           # shellcheck disable=SC2086
           pixi run --manifest-path "$MANIFEST" "$RSCRIPT" "$(cygpath -m "$GITHUB_WORKSPACE/tests/r/install.R")" $PACKAGES
