@@ -370,7 +370,7 @@ A branch in r-zig-pixi after M3 [consumer §3(b)]; lines are origin/main f951022
 7. **`CXX-STDLIB.md`:** amend the "Ruled out" entry (section 1).
 8. **Stress report column:** per row, the zig-* builds that were linked (name and build number), and whether any `-l` resolved into the fallback tree (section 8).
 
-**Retiring `R_ZIG_FALLBACK_SOFT`** (win-arm64 only; searched last, never the OpenMP provider, its import libs skipped, `environment.zig:103-124` V): zig-libs comes first, so rebuilt libraries stop coming from the fallback; each later slice moves rows off it, tracked by the column above; when no row resolves into it, delete the variable, code and tests (`environment.zig:297-327`) as a `refactor:`. win-64 never had the fallback (wrong ABI), so it gains directly.
+**Retiring `R_ZIG_FALLBACK_SOFT`** (win-arm64 only; searched last, never the OpenMP provider, its import libs skipped, `environment.zig:103-124` V): zig-libs comes first, so rebuilt libraries stop coming from the fallback; each later slice moves rows off it, tracked by the column above; when no row resolves into it, delete the variable, code and tests (`environment.zig:297-327`) as a `refactor:`. win-64 never had the fallback (wrong ABI), so it gains directly. **Done:** r-zig build 14 (2026-11-30, r-zig-pixi PR #60, b14-rhtslib) retired the variable and the tree once libs slice 3 served Rhtslib's last libraries (libregex, the curl closure; libs slice3 PLAN.md D134).
 
 ---
 
