@@ -287,3 +287,9 @@ a1609ac. These corrections are applied:
 - `*_12` is the floor for zig-libs. protolite's protoc and Rhtslib or
   Rsamtools without the Rtools tree need `*_14`.
 - Section 7 now names `*_14`, protolite and RProtoBuf.
+
+The r-zig-pixi session acknowledged CONTRACT 6 and 7 as matching build
+14. Its release record (chore-release-14) cites run 46441165127 and this
+finding. Universe's build 14 is complete: 7 outputs per unix subdir, 8
+on win-64 and 7 on win-arm64 (no r-zig-tcltk), with fresh-env checks
+passing on linux-64, linux-aarch64, osx-arm64 and osx-64.
