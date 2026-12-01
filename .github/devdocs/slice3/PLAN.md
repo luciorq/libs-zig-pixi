@@ -333,3 +333,26 @@ New build strings (win-64 / win-arm64):
 | zig-harfbuzz | `zig_97182a7_1` | `zig_cdb9dde_1` |
 | zig-libxml2 | `zig_53c2118_1` | `zig_883788e_1` |
 | zig-libpsl | `zig_f52a12e_1` | `zig_c061bbb_1` |
+
+**S3-F12 V. The D135 publish (2026-11-30).** PR #14 merged (main
+9e190c0). Its PR run, 46469286265 on b42c26a, passed every job.
+
+There were two runs on main:
+- Push run 46481508870 (the merge, 18:11:12Z) passed every job and
+  skipped publish, as S3-F9 expects: it was created before
+  `CONDA_PUBLISH` was set.
+- Dispatch run 46481638415 (18:11:56Z) published. Per-row results:
+  - test: 6/6 smoke programs ran OK on each subdir;
+  - r-consumer: 24/24 installs on both subdirs, all with the build-1
+    packages from the run's channel and r-zig build 14;
+  - smoke: 68/68 PASS on win-64 and 66/66 on win-arm64;
+  - publish: zig-toolchain was "published, same recipe", the 12 build-1
+    files were "new", and the upload check reported "verified on
+    universe: 12 of 12".
+
+All 12 files are in universe's win-64 and win-arm64 repodata. The build
+strings are the ones in S3-F11. `CONDA_PUBLISH` was deleted after the
+run. The strings went to r-zig-pixi-ed the same day; nothing changes on
+their side. Dependents (libcurl, gdal, ...) were not rebuilt (D129).
+They keep what they linked from build 0, which had the same sources and
+flags and resolved the same python and pkgconf versions (S3-F11).
