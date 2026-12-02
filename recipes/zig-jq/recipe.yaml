@@ -1,0 +1,108 @@
+# zig-jq: libjq (the jq JSON query language as a library), static only, for
+# Windows (win-64, win-arm64), cross-built on linux with zig-toolchain
+# through jq's own autotools configure (D1), run by `zig-toolchain
+# configure` (slice2 D104), on zig-oniguruma (slice4 D138), Rtools45's
+# version (D140), with jq's bundled decNumber. For CRAN's jqr. The library
+# only: no jq program, no man page. Installed under the private sub-prefix
+# Library/zig-libs/<zig triple>/ (D2): lib/libjq.a, include/jq.h,
+# include/jv.h, lib/pkgconfig/libjq.pc (closed, relocatable, Requires
+# oniguruma) and jq.pc (Requires libjq: the name jqr and Rtools45 use),
+# licenses/jq/.
+context:
+  version: ${{ jq_version }}
+  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
+  sub: Library/zig-libs/${{ zt }}
+
+package:
+  name: zig-jq
+  version: ${{ version }}
+
+source:
+  # sha256 as computed on download (GitHub release asset)
+  - url: https://github.com/jqlang/jq/releases/download/jq-${{ version }}/jq-${{ version }}.tar.gz
+    sha256: 478c9ca129fd2e3443fe27314b455e211e0d8c60bc8ff7df703873deeee580c2
+  # the package test (tests/pkgtest.zig, tests/smoke/jq.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11): the upstream-zig leg sets ZIG_BIN to PyPI
+      # ziglang's zig; empty means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # configure and make; exact: puts make and llvm_tools in the hash
+    # (variants.yaml). llvm-nm is configure's NM (zig-toolchain configure).
+    - make ==${{ make }}
+    - llvm-tools ==${{ llvm_tools }}
+  host:
+    - zig-oniguruma
+  run_exports:
+    weak:
+      - ${{ pin_subpackage("zig-jq", upper_bound="x.x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libjq.a
+          - ${{ sub }}/include/jq.h
+          - ${{ sub }}/include/jv.h
+          - ${{ sub }}/lib/pkgconfig/libjq.pc
+          - ${{ sub }}/lib/pkgconfig/jq.pc
+          - ${{ sub }}/licenses/jq/COPYING
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library; no libtool archive, no jq program, no man page or docs
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.la"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+  # tests/pkgtest.zig (its header says what it checks), once per module:
+  # libjq.pc and jq.pc (jqr's name) pull oniguruma.pc through Requires
+  # (-lonig, -DONIG_STATIC) and say -lshlwapi -lpthread; the relocated .pc resolves to
+  # existing paths, no absolute prefix in it, no build path in the
+  # archives, no C symbol defined in two archives of the closure, no
+  # dllexport directive, and tests/smoke/jq.c links (and runs, on Windows
+  # of the same arch: a filter with test() and sub() on Oniguruma, a
+  # 24-digit integer literal kept by decNumber). One plain command each for
+  # bash (linux) and cmd.exe (Windows).
+  - script:
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -ljq --require -lonig --require -lshlwapi --require -lpthread --require -DONIG_STATIC ${{ zt }} libjq zig-libs-tests/smoke/jq.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -ljq --require -lonig --require -lshlwapi --require -lpthread --require -DONIG_STATIC ${{ zt }} jq zig-libs-tests/smoke/jq.c
+    files:
+      source:
+        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/smoke/jq.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://jqlang.github.io/jq/
+  # jq: MIT; its bundled decNumber: ICU licence; jv_dtoa.c (David M.
+  # Gay's dtoa): its own permissive notice; all in COPYING
+  license: MIT AND ICU
+  license_file: COPYING
+  summary: libjq (jq JSON query language), static library for Windows built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/jqlang/jq

@@ -396,12 +396,12 @@ jobs:
           - subdir: win-64
             runner: windows-latest
             sysdeps: cmake libboost-headers
-            packages: sf terra gdalraster s2 gmp Rmpfr igraph nloptr units gsl RPostgres png jpeg tiff webp systemfonts textshaping ragg xml2 hdf5r ncdf4 RNetCDF protolite RProtoBuf
+            packages: sf terra gdalraster s2 gmp Rmpfr igraph nloptr units gsl RPostgres png jpeg tiff webp systemfonts textshaping ragg xml2 hdf5r ncdf4 RNetCDF protolite RProtoBuf arrow sodium jqr xslt fftwtools fftw
             pgserver: "16.*"
           - subdir: win-arm64
             runner: windows-11-arm
             sysdeps: cmake libboost-headers
-            packages: sf terra gdalraster s2 gmp Rmpfr igraph nloptr units gsl RPostgres png jpeg tiff webp systemfonts textshaping ragg xml2 hdf5r ncdf4 RNetCDF protolite RProtoBuf
+            packages: sf terra gdalraster s2 gmp Rmpfr igraph nloptr units gsl RPostgres png jpeg tiff webp systemfonts textshaping ragg xml2 hdf5r ncdf4 RNetCDF protolite RProtoBuf arrow sodium jqr xslt fftwtools fftw
             pgserver: ""
     env:
       SUBDIR: ${{ matrix.subdir }}
@@ -416,8 +416,11 @@ jobs:
       # with libiconv, zlib and xz, D125; hdf5r, ncdf4, RNetCDF: hdf5 and
       # netcdf, which bring hdf4, libaec, libcurl, D126, D127; libcurl
       # brings libssh2, nghttp2, libidn2, libpsl, slice3 D130; protolite,
-      # RProtoBuf: protobuf and its protoc, D132)
-      ZIG_LIBS: zig-gdal zig-geos zig-proj zig-onetbb zig-abseil zig-openssl zig-gmp zig-mpfr zig-glpk zig-nlopt zig-udunits2 zig-expat zig-gsl zig-libpq zig-libpng zig-libjpeg zig-libtiff zig-libwebp zig-freetype zig-harfbuzz zig-fribidi zig-libxml2 zig-hdf5 zig-netcdf zig-protobuf
+      # RProtoBuf: protobuf and its protoc, D132; arrow: arrow, which brings
+      # lz4, snappy, re2, utf8proc, thrift, simdjson, uriparser, slice4
+      # D136; sodium: libsodium; jqr: jq, oniguruma; xslt: libxslt;
+      # fftwtools, fftw: fftw, slice4 D138)
+      ZIG_LIBS: zig-gdal zig-geos zig-proj zig-onetbb zig-abseil zig-openssl zig-gmp zig-mpfr zig-glpk zig-nlopt zig-udunits2 zig-expat zig-gsl zig-libpq zig-libpng zig-libjpeg zig-libtiff zig-libwebp zig-freetype zig-harfbuzz zig-fribidi zig-libxml2 zig-hdf5 zig-netcdf zig-protobuf zig-arrow zig-libsodium zig-jq zig-libxslt zig-fftw
     steps:
       - name: Defender exclusions
         shell: pwsh
@@ -503,6 +506,18 @@ jobs:
               grep -F 'using protobuf and libprotoc 29.5' "$(cygpath -u "$R_INSTALL_LOGS")/protolite.out" \
                 || { echo "::error::protolite did not build on zig-protobuf and its protoc"; exit 1; } ;;
           esac
+          # arrow's configure.win downloads CRAN's libarrow (libstdc++,
+          # x86_64 only) unless pkg-config finds arrow.pc; with zig-arrow
+          # it says so and check-versions.R accepts 26.0.1, and it reads
+          # ArrowOptions.cmake for its features (slice4 goal 1)
+          case " $PACKAGES " in
+            *" arrow "*)
+              out="$(cygpath -u "$R_INSTALL_LOGS")/arrow.out"
+              grep -F '*** Trying Arrow C++ found by pkg-config' "$out" \
+                && grep -F 'C++ library version 26.0.1 is supported' "$out" \
+                && ! grep -F 'ArrowOptions.cmake not found' "$out" \
+                || { echo "::error::arrow did not build on zig-arrow through pkg-config"; exit 1; } ;;
+          esac
       - name: Smoke
         timeout-minutes: 10
         run: |
@@ -516,12 +531,29 @@ jobs:
           # shellcheck disable=SC2086
           pixi run --manifest-path "$MANIFEST" "$RSCRIPT" "$(cygpath -m "$GITHUB_WORKSPACE/tests/r/smoke.R")" $PACKAGES | tee smoke.txt
           grep '^SMOKE' smoke.txt | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
+      # Report only (slice4 S4-F3, r-zig-pixi's request 2026-12-02): gert,
+      # ssh and redux download their own libgit2, libssh and hiredis
+      # bundles whatever zig-libs holds; one install of each as published
+      # shows whether that path installs and loads under r-zig. Never fails
+      # the job; the result goes to the step summary.
+      - name: Download-path packages (report only)
+        continue-on-error: true
+        timeout-minutes: 30
+        env:
+          R_INSTALL_LOGS: ${{ runner.temp }}/install-logs-download
+        run: |
+          # no -e: install.R exits 1 when one fails, and the summary must
+          # still be written
+          set +e -uo pipefail
+          pixi run --manifest-path "$MANIFEST" "$RSCRIPT" "$(cygpath -m "$GITHUB_WORKSPACE/tests/r/install.R")" gert ssh redux | tee download-path.txt
+          { echo "### download-path packages (report only)"; grep '^INSTALL' download-path.txt | sed 's/^/- /'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: r-consumer-${{ matrix.subdir }}
           path: |
             ${{ runner.temp }}/install-logs
+            ${{ runner.temp }}/install-logs-download
             ${{ runner.temp }}/consumer/pixi.toml
             ${{ runner.temp }}/consumer/list.txt
           if-no-files-found: warn

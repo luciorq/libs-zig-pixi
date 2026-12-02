@@ -1,0 +1,21 @@
+simdjson.pc: carry -DSIMDJSON_EXCEPTIONS=0 when the library is built with
+SIMDJSON_EXCEPTIONS=OFF. cmake/exception-flags.cmake adds the define as a
+PUBLIC compile definition, so the exported CMake target simdjson::simdjson
+carries it, but simdjson.pc's Cflags get only -DSIMDJSON_THREADS_ENABLED=1.
+The define changes the headers' inline code (common_defs.h defaults it to
+1 whenever the compiler has exceptions on), so a pkg-config consumer must
+see the same value as the library: the same rule upstream already applies
+to SIMDJSON_THREADS_ENABLED.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -303,6 +303,9 @@
+         set(PKGCONFIG_LIBS_PRIVATE "Libs.private: ${CMAKE_THREAD_LIBS_INIT}")
+       endif()
+     endif()
++    if(NOT SIMDJSON_EXCEPTIONS)
++      string(APPEND PKGCONFIG_CFLAGS " -DSIMDJSON_EXCEPTIONS=0")
++    endif()
+ 
+     configure_file("simdjson.pc.in" "simdjson.pc" @ONLY)
+     install(

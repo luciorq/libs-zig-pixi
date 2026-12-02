@@ -1,0 +1,101 @@
+# zig-libsodium: libsodium (crypto library: NaCl-compatible boxes,
+# signatures, hashing, password hashing), static only, for Windows (win-64,
+# win-arm64), cross-built on linux with zig-toolchain through libsodium's
+# own autotools build (slice4 D138, D140: Rtools45's 1.0.21). No
+# dependencies. Installed under the private sub-prefix
+# Library/zig-libs/<zig triple>/ (D2): lib/libsodium.a, include/sodium.h,
+# include/sodium/*.h, lib/pkgconfig/libsodium.pc (closed, relocatable,
+# Cflags -DSODIUM_STATIC, Libs -ladvapi32), licenses/libsodium/.
+context:
+  version: ${{ libsodium_version }}
+  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
+  sub: Library/zig-libs/${{ zt }}
+
+package:
+  name: zig-libsodium
+  version: ${{ version }}
+
+source:
+  # the release tarball (configure generated); the same file as the
+  # GitHub release asset libsodium-<v>.tar.gz
+  - url: https://download.libsodium.org/libsodium/releases/libsodium-${{ version }}.tar.gz
+    sha256: 9e4285c7a419e82dedb0be63a72eea357d6943bc3e28e6735bf600dd4883feaf
+  # the package test (tests/pkgtest.zig, tests/smoke/libsodium.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11): the upstream-zig leg sets ZIG_BIN to PyPI
+      # ziglang's zig; empty means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # exact: puts make and llvm_tools in the hash (variants.yaml);
+    # llvm-nm is libtool's NM (zig-toolchain configure)
+    - make ==${{ make }}
+    - llvm-tools ==${{ llvm_tools }}
+  run_exports:
+    weak:
+      # libsodium keeps its ABI within 1.0.x (soname libsodium.so.26)
+      - ${{ pin_subpackage("zig-libsodium", upper_bound="x.x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libsodium.a
+          - ${{ sub }}/include/sodium.h
+          - ${{ sub }}/include/sodium/export.h
+          - ${{ sub }}/include/sodium/version.h
+          - ${{ sub }}/lib/pkgconfig/libsodium.pc
+          - ${{ sub }}/licenses/libsodium/LICENSE
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library, no libtool archive, no programs
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.la"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+  # tests/pkgtest.zig (its header says what it checks): libsodium.pc gives
+  # -lsodium, -ladvapi32 and -DSODIUM_STATIC; the relocated .pc resolves
+  # to existing paths, no absolute prefix in it, no build path in the
+  # archive, no dllexport directive, and tests/smoke/libsodium.c links
+  # (and runs, on Windows of the same arch: version, known-answer SHA-256
+  # and BLAKE2b, a secretbox and a sign round trip). One plain command for
+  # bash (linux) and cmd.exe (Windows).
+  - script:
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -lsodium --require -ladvapi32 --require -DSODIUM_STATIC ${{ zt }} libsodium zig-libs-tests/smoke/libsodium.c
+    files:
+      source:
+        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/smoke/libsodium.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://libsodium.org/
+  license: ISC
+  license_file: LICENSE
+  summary: libsodium (modern, easy-to-use crypto library), static library for Windows built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/jedisct1/libsodium

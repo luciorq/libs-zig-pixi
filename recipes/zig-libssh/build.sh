@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# libssh's own CMake build (D1), static only (D3), into the sub-prefix (D2),
+# on zig-openssl's libcrypto (slice4 D141: OpenSSL, as Linux, macOS and
+# conda-forge build it; Rtools45's MXE build uses libgcrypt) and zig-zlib
+# from the host env. zig-toolchain's activation script set CMAKE_ARGS,
+# ZIG_LIBS_PREFIX, CC, ...
+set -euo pipefail
+: "${ZIG_LIBS_PREFIX:?zig-toolchain activation did not run}"
+# both zigs (D11): $ZIG_BIN when the upstream-zig leg sets it; either way
+# the zig the wrappers run must be the variant's version
+zig_bin="${ZIG_BIN:-}"; v=$("${zig_bin:-zig}" version)
+echo "zig-libssh: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:-zig}"))"
+[ "$v" = "${ZIG_VERSION}" ] || { echo "zig-libssh: zig is $v, variants.yaml says ${ZIG_VERSION}" >&2; exit 1; }
+
+# BUILD_SHARED_LIBS off builds the one `ssh` target as libssh.a with
+# LIBSSH_STATIC (BUILD_STATIC_LIB would add a second copy). Client only:
+# no server, GSSAPI, examples, tests or benchmarks. WITH_NACL off: libssh
+# then uses OpenSSL's curve25519 instead of looking for a libnacl.
+# OpenSSL and zlib are found by CMake's FindOpenSSL/FindZLIB in the
+# sub-prefix (the toolchain file's CMAKE_FIND_ROOT_PATH);
+# OPENSSL_USE_STATIC_LIBS makes FindOpenSSL add ws2_32 and crypt32 to
+# OpenSSL::Crypto, which libssh's configure checks (EVP_chacha20,
+# EVP_KDF_CTX_new, ...) link with; zig-openssl's libcrypto.a also needs
+# zlib (its c_zlib.obj), which FindOpenSSL does not add, so without -lz
+# every probe fails and libssh quietly drops the features (checked below).
+# The flag reaches only the probes' executables: the build makes no
+# executable.
+cmake -S . -B _build ${CMAKE_ARGS} \
+  -DCMAKE_EXE_LINKER_FLAGS="-L${ZIG_LIBS_PREFIX}/lib -lz" \
+  -DBUILD_SHARED_LIBS=OFF \
+  -DBUILD_STATIC_LIB=OFF \
+  -DWITH_GCRYPT=OFF \
+  -DWITH_MBEDTLS=OFF \
+  -DOPENSSL_USE_STATIC_LIBS=ON \
+  -DWITH_ZLIB=ON \
+  -DWITH_SFTP=ON \
+  -DWITH_SERVER=OFF \
+  -DWITH_GSSAPI=OFF \
+  -DWITH_NACL=OFF \
+  -DWITH_EXAMPLES=OFF \
+  -DUNIT_TESTING=OFF \
+  -DCLIENT_TESTING=OFF \
+  -DSERVER_TESTING=OFF \
+  -DWITH_BENCHMARKS=OFF \
+  -DCMAKE_DISABLE_FIND_PACKAGE_Doxygen=ON
+# the OpenSSL features libssh probes by linking libcrypto: a failed probe
+# (a missing system library in the check's link) would quietly drop them
+for d in HAVE_LIBCRYPTO HAVE_OPENSSL_ECC HAVE_OPENSSL_EVP_KDF_CTX HAVE_OPENSSL_EVP_CHACHA20 HAVE_ECC WITH_ZLIB WITH_SFTP; do
+  grep -q "^#define $d 1\$" _build/config.h \
+    || { echo "zig-libssh: $d not set in config.h" >&2; grep -E "HAVE_|WITH_" _build/config.h >&2; exit 1; }
+done
+! grep -q '^#define WITH_SERVER 1$' _build/config.h \
+  || { echo "zig-libssh: WITH_SERVER is set" >&2; exit 1; }
+cmake --build _build
+cmake --install _build
+
+z="${ZIG_LIBS_PREFIX}"
+rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib
+# lib/cmake/libssh goes: libssh-config.cmake (the export set) names the
+# build's absolute paths of libcrypto.a and libz.a in
+# INTERFACE_LINK_LIBRARIES; consumers read libssh.pc.
+rm -rf "$z/bin" "$z/share" "$z/lib/cmake/libssh"
+rmdir "$z/lib/cmake" 2>/dev/null || true
+
+# libssh.pc says only -lssh: libssh's template has no private fields. The
+# static closure as Rtools45's MXE libssh.pc writes it (Requires: libgcrypt
+# zlib, -liphlpapi -lws2_32, -DLIBSSH_STATIC), with libcrypto for
+# libgcrypt (D141); libcrypto.pc brings OpenSSL's Windows libraries.
+# libssh.h dllimports every function without -DLIBSSH_STATIC.
+pcf="$z/lib/pkgconfig/libssh.pc"
+grep -E '^Libs: .*-lssh *$' "$pcf" >/dev/null && ! grep -qE '^(Requires|Libs\.private|Cflags\.private)' "$pcf" \
+  || { echo "zig-libssh: libssh.pc is not the plain template:" >&2; cat "$pcf" >&2; exit 1; }
+printf 'Requires.private: libcrypto zlib\nCflags.private: -DLIBSSH_STATIC\n' >> "$pcf"
+# advapi32 (GetUserNameA) and shell32 (SHGetSpecialFolderPathA): zig
+# links both by default, named for CONTRACT 3
+zig-toolchain close-pc --libs "-liphlpapi -lws2_32 -ladvapi32 -lshell32" "$pcf"
+install -Dm644 COPYING "$z/licenses/libssh/COPYING"
+install -Dm644 BSD "$z/licenses/libssh/BSD"

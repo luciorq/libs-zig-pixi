@@ -1,0 +1,96 @@
+# zig-uriparser: uriparser (RFC 3986 URI parsing), static only, for
+# Windows (win-64, win-arm64), cross-built on linux with zig-toolchain
+# through uriparser's own CMake build. Apache Arrow C++ requires it
+# (slice4 S4-F2). Installed under the private sub-prefix
+# Library/zig-libs/<zig triple>/ (D2): lib/liburiparser.a,
+# include/uriparser/, lib/pkgconfig/liburiparser.pc (closed, relocatable),
+# lib/cmake/uriparser-<version>/, licenses/uriparser/.
+context:
+  version: ${{ uriparser_version }}
+  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
+  sub: Library/zig-libs/${{ zt }}
+
+package:
+  name: zig-uriparser
+  version: ${{ version }}
+
+source:
+  # Arrow 26.0.1's pin (cpp/thirdparty/versions.txt, same sha256)
+  - url: https://github.com/uriparser/uriparser/releases/download/uriparser-${{ version }}/uriparser-${{ version }}.tar.bz2
+    sha256: dd2e4843f43de6f5aedf430e530f1e2d159eba8ca4d64c2787af1c20f707a9e4
+  # the package test (tests/pkgtest.zig, tests/smoke/uriparser.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11): the upstream-zig leg sets ZIG_BIN to PyPI
+      # ziglang's zig; empty means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # exact: puts cmake and ninja in the hash (variants.yaml)
+    - cmake ==${{ cmake }}
+    - ninja ==${{ ninja }}
+  run_exports:
+    weak:
+      - ${{ pin_subpackage("zig-uriparser", upper_bound="x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/liburiparser.a
+          - ${{ sub }}/include/uriparser/Uri.h
+          - ${{ sub }}/lib/pkgconfig/liburiparser.pc
+          - ${{ sub }}/licenses/uriparser/COPYING.BSD-3-Clause
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library, no programs, no docs
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+  # tests/pkgtest.zig (its header says what it checks): the relocated .pc
+  # resolves to existing paths with URI_STATIC_BUILD in Cflags, no
+  # absolute prefix, no build path in the archive, no C symbol defined
+  # twice, no dllexport directive, and tests/smoke/uriparser.c links (and
+  # runs, on Windows of the same arch: parse, normalize, resolve). One
+  # plain command for bash (linux) and cmd.exe (Windows).
+  - script:
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -luriparser --require -DURI_STATIC_BUILD ${{ zt }} liburiparser zig-libs-tests/smoke/uriparser.c
+    files:
+      source:
+        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/smoke/uriparser.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://uriparser.github.io/
+  # the library; the test suite (LGPL-2.1-or-later) and the fuzzers
+  # (Apache-2.0) are not built
+  license: BSD-3-Clause
+  license_file:
+    - COPYING.BSD-3-Clause
+  summary: uriparser (RFC 3986 URI parsing), static library for Windows built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/uriparser/uriparser

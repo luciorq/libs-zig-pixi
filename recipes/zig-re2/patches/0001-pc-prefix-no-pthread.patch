@@ -1,0 +1,23 @@
+re2.pc for the Windows static build: a prefix= line and no -pthread.
+zig-toolchain close-pc makes a .pc relocatable through its prefix= line
+(prefix=${pcfiledir}/../..), and re2.pc.in has none (includedir and
+libdir are absolute). -pthread: CMakeLists.txt links Threads::Threads
+only if(UNIX); on MinGW re2 uses std::mutex/absl::Mutex and needs no
+pthread library, so the flag (which makes clang add -lpthread for a
+MinGW target) does not belong in a Windows consumer's flags.
+
+--- a/re2.pc.in
++++ b/re2.pc.in
+@@ -1,3 +1,4 @@
++prefix=@CMAKE_INSTALL_PREFIX@
+ includedir=@CMAKE_INSTALL_FULL_INCLUDEDIR@
+ libdir=@CMAKE_INSTALL_FULL_LIBDIR@
+ 
+@@ -5,5 +6,5 @@
+ Description: RE2 is a fast, safe, thread-friendly regular expression engine.
+ Requires: @REQUIRES@
+ Version: @SONAME@.0.0
+-Cflags: -pthread -I${includedir}
+-Libs: -pthread -L${libdir} -lre2
++Cflags: -I${includedir}
++Libs: -L${libdir} -lre2

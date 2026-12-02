@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# libsodium's own autotools configure + make (D1), static only (D3), into
+# the sub-prefix (D2), through `zig-toolchain configure` (slice2 D104), as
+# Rtools45's MXE build (libsodium.mk). Not upstream's build.zig: it
+# hard-codes its config.h answers (HAVE_* and DEV_MODE) instead of probing
+# the target, writes no libsodium.pc and follows zig's build API, which
+# changes between zig versions (slice4 PLAN.md). Only the library, sodium.h,
+# sodium/*.h and libsodium.pc; no tests.
+set -euo pipefail
+: "${ZIG_LIBS_PREFIX:?zig-toolchain activation did not run}"
+# both zigs (D11): $ZIG_BIN when the upstream-zig leg sets it; either way
+# the zig the wrappers run must be the variant's version
+zig_bin="${ZIG_BIN:-}"; v=$("${zig_bin:-zig}" version)
+echo "zig-libsodium: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:-zig}"))"
+[ "$v" = "${ZIG_VERSION}" ] || { echo "zig-libsodium: zig is $v, variants.yaml says ${ZIG_VERSION}" >&2; exit 1; }
+
+z="${ZIG_LIBS_PREFIX}"
+# --without-pthreads: on Windows sodium/core.c locks with a
+# CRITICAL_SECTION (#ifdef _WIN32) and no other file uses pthreads, so the
+# probe only adds "-lpthread -pthread" to Libs.private (Rtools45's
+# libsodium.pc has them) for no symbol. configure leaves out
+# -fstack-protector (no -lssp) and PIE on mingw by itself. The x86_64
+# assembly is off on Windows by configure's own check (Windows calling
+# convention); the SIMD code paths are C with target attributes and
+# runtime CPU detection.
+mkdir -p _build && cd _build
+CFLAGS="-O2 ${CFLAGS}" zig-toolchain configure ../configure --without-pthreads
+make -j"${CPU_COUNT:-2}"
+make install DESTDIR="${PREFIX}/Library"
+cd ..
+
+# lib<n>.a only: no libtool archive
+rm -f "$z"/lib/*.la
+[ ! -e "$z/bin" ] && [ ! -e "$z/share" ] \
+  || { echo "zig-libsodium: unexpected bin/ or share/ in the sub-prefix" >&2; ls -R "$z/bin" "$z/share" >&2 || true; exit 1; }
+
+# libsodium.pc: Libs.private is empty without pthreads (checked).
+# Two words close-pc adds:
+#  -ladvapi32  randombytes (sysrandom and internal) calls RtlGenRandom
+#              (SystemFunction036 in advapi32) and asks for the library
+#              only through `#pragma comment(lib, "advapi32.lib")`;
+#  -DSODIUM_STATIC  sodium/export.h: with it SODIUM_EXPORT is empty. A
+#              MinGW consumer (clang, gcc) gets no dllimport either way
+#              (the dllimport branch is _MSC_VER only), so the define only
+#              matters to an MSVC-style consumer; it states that the
+#              library is static.
+pcf="$z/lib/pkgconfig/libsodium.pc"
+grep -E '^Libs\.private: *$' "$pcf" >/dev/null \
+  || { echo "zig-libsodium: unexpected Libs.private in libsodium.pc:" >&2; cat "$pcf" >&2; exit 1; }
+sed -i -E 's/^(Cflags:.*[^ ]) *$/\1 -DSODIUM_STATIC/' "$pcf"
+grep -E '^Cflags:.* -DSODIUM_STATIC$' "$pcf" >/dev/null \
+  || { echo "zig-libsodium: no Cflags line in libsodium.pc:" >&2; cat "$pcf" >&2; exit 1; }
+zig-toolchain close-pc --libs "-ladvapi32" "$pcf"
+install -Dm644 LICENSE "$z/licenses/libsodium/LICENSE"
