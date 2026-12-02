@@ -17,10 +17,15 @@ z="${ZIG_LIBS_PREFIX}"
 # makes an import library with dlltool (deps/winhttp), which only the
 # build's own links use: DLLTOOL is the toolchain's wrapper (zig dlltool,
 # the triple's machine). SSH: libssh2 (USE_SSH=libssh2), found by
-# find_path/find_library in the sub-prefix (no pkg-config in the build
-# env). Regex: PCRE2 (REGEX_BACKEND=pcre2); libgit2 includes pcre2.h
-# without PCRE2_STATIC, so it goes in CFLAGS or every pcre2 call is a
-# dllimport (`__imp_pcre2_*` undefined at a static link; checked below).
+# find_path/find_library in the sub-prefix. pkg-config is off
+# (PKG_CONFIG_EXECUTABLE=false: FindPkgConfig drops an executable whose
+# --version fails): the build env has none, but CMake finds the host's
+# (the GitHub runner's /usr/bin/pkg-config), and libgit2's
+# find_pkglibraries then stops at libssh2.pc's -lbcrypt ("could not
+# resolve bcrypt", slice4 S4-F7). Regex: PCRE2 (REGEX_BACKEND=pcre2);
+# libgit2 includes pcre2.h without PCRE2_STATIC, so it goes in CFLAGS or
+# every pcre2 call is a dllimport (`__imp_pcre2_*` undefined at a static
+# link; checked below).
 # zlib: zig-zlib (USE_BUNDLED_ZLIB off). The libssh2 probe for
 # libssh2_userauth_publickey_frommemory links libssh2.a, which needs
 # libcrypto and its system libraries: the flags reach only the probes'
@@ -30,6 +35,7 @@ export CFLAGS
 cmake -S . -B _build ${CMAKE_ARGS} \
   -DCMAKE_EXE_LINKER_FLAGS="-L${z}/lib -lcrypto -lz -lws2_32 -lgdi32 -lcrypt32 -lbcrypt -luser32 -ladvapi32" \
   -DDLLTOOL="$(command -v "${DLLTOOL}")" \
+  -DPKG_CONFIG_EXECUTABLE=false \
   -DBUILD_SHARED_LIBS=OFF \
   -DBUILD_TESTS=OFF \
   -DBUILD_CLI=OFF \

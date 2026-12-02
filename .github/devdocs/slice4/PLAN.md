@@ -267,3 +267,34 @@ build paths, the patches and DESIGN's licence table.
   does not add it, so libssh's OpenSSL feature probes failed silently
   (KDF and chacha20 dropped) until build.sh passed `-lz` to the probe
   links.
+
+**S4-F7 V. zig-libgit2 failed in PR #16's CI on the runner's pkg-config (2026-12-02).**
+CI run 46830686268: the cross jobs built and tested every slice-4 recipe
+on both arches until zig-libgit2, the last one, which stopped at
+configure (both arches). The test, r-consumer and build-number alignment
+jobs then failed because those packages were missing.
+```
+-- Found PkgConfig: /usr/bin/pkg-config (found version "2.5.1")
+-- Checking for module 'libssh2'
+--   Found libssh2, version 1.11.1
+CMake Error at cmake/FindPkgLibraries.cmake:17 (message):
+  could not resolve bcrypt
+```
+Cause: rattler-build keeps the system directories on the build PATH.
+FindPkgConfig finds the GitHub runner's /usr/bin/pkg-config, which the
+recipe does not declare. gamma has no system pkg-config, so the local
+builds took libgit2's FindLibSSH2 path. libgit2's find_pkglibraries
+resolves every -l of libssh2.pc with find_library and stops at a Windows
+system library (-lbcrypt) that has no file in the prefix.
+Fix: build.sh passes `-DPKG_CONFIG_EXECUTABLE=false`. A preset
+variable skips the search, and FindPkgConfig drops an executable whose
+--version fails, so the build behaves the same on every host:
+`Could NOT find PkgConfig`, then `Found LibSSH2: .../libssh2.a`. Rebuilt
+on gamma for win-64 and win-arm64: tests pass, and the build strings are
+unchanged (zig_ae30236_0, zig_5301188_0). The repro did not work with a
+pkg-config shim earlier on PATH, because rattler-build drops non-system
+PATH entries. So the evidence for the fix is the mechanism and the
+configure line above, not a local failing run.
+The same CI log shows no other slice-4 recipe using the runner's
+pkg-config. zig-arrow uses the pkgconf its recipe declares (pinned exactly in
+the build env).
