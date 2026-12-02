@@ -4,9 +4,12 @@
    inverse back to n times the input, and a real-to-complex transform;
    the threads API combined into the archives (init_threads,
    plan_with_nthreads(2)). Prints each double/float plan (it names the SIMD
-   codelets picked at run time). Offline; prints OK. */
+   codelets picked at run time); the plan string is plain malloc'd and goes
+   to free() as the FFTW manual says: fftw_free on it corrupts the heap
+   with --with-our-malloc (win-64, slice4 S4-F8). Offline; prints OK. */
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <fftw3.h>
 
 #define N 16
@@ -47,7 +50,7 @@ static const double PI = 3.14159265358979323846;
         if (PRINT) {                                                            \
             char *s = P##_sprint_plan(f);                                       \
             printf(NAME " plan: %s\n", s ? s : "(null)");                       \
-            P##_free(s);                                                        \
+            free(s); /* malloc'd (api/print-plan.c), not P##_free */            \
         }                                                                       \
         R *rin = P##_alloc_real(N);                                             \
         P##_plan r = P##_plan_dft_r2c_1d(N, rin, out, FFTW_ESTIMATE);           \

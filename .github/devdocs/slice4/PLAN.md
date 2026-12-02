@@ -298,3 +298,40 @@ configure line above, not a local failing run.
 The same CI log shows no other slice-4 recipe using the runner's
 pkg-config. zig-arrow uses the pkgconf its recipe declares (pinned exactly in
 the build env).
+
+**S4-F8 V. zig-fftw's smoke freed fftw_sprint_plan's string with fftw_free (2026-12-02).**
+CI run 46876995423 (head e6ccc8b): every job passed except test win-64,
+where 17 packages were tested and 1 failed:
+`pkgtest: FAIL fftw-smoke-x86_64.exe: exited with code 116`, with no
+output. 116 is 0x74, the low byte of 0xC0000374 (STATUS_HEAP_CORRUPTION).
+fftw_sprint_plan returns a plain malloc'd string (api/print-plan.c:33),
+and the FFTW manual says to free it with free(). The smoke passed it to
+fftw_free. With --with-our-malloc (zig-fftw, as Rtools45),
+fftw_free is our_free, which frees the word stored before the pointer.
+The library is correct; the test was wrong. win-arm64 passed by chance.
+Checked on kappa (win-64) with the CI package's archives: the old smoke
+exits -1073740940 (0xC0000374), and the fixed one (free(s)) prints the
+plans (sse2-avx-avx2-avx2_128 codelets) and OK. zig-fftw is unchanged,
+and R's fftw and fftwtools do not call sprint_plan.
+
+**S4-F9 V. PR #16 CI run 46876995423 (head e6ccc8b), read row by row (2026-12-02).**
+- plan: 34 new (the 17 slice-4 packages on both arches, with the build
+  strings of the gamma builds), 84 same recipe, none DIFFERS.
+- cross win-64 and win-arm64, build-number alignment: success.
+- test win-arm64: 17 packages tested, 0 failed; the 16 smoke programs ran
+  OK on Windows arm64 (zig-arrow has none, D143). test win-64: 17 tested,
+  1 failed, zig-fftw's smoke (S4-F8); the other 15 smoke programs ran OK.
+- r-consumer win-64 and win-arm64: all 30 INSTALL rows ok, including
+  arrow 26.0.1.1, sodium 1.4.0, jqr 1.4.0, xslt 1.5.1, fftwtools 0.9.11
+  and fftw 1.0.9 (fftw's `-l fftw3` form works on both arches). arrow's
+  log: `*** Trying Arrow C++ found by pkg-config` and
+  `C++ library version 26.0.1 is supported by R version 26.0.1.1`. Every
+  SMOKE row is PASS: 76 on win-64 and 74 on win-arm64 (the two RPostgres
+  server rows run on win-64 only). The new rows on both arches: arrow
+  (codecs, parquet round trip with each codec, compute/csv/json/dataset),
+  sodium, jqr, xslt, fftwtools and fftw.
+- Download-path packages (report only, download path, not zig-*):
+  win-64 gert 2.5.0 ok, ssh 0.9.4 ok, redux 1.1.5 ok; win-arm64 ssh ok,
+  redux ok, and gert FAILED. gert itself was not the cause: its
+  dependency zip failed when it downloaded rwinlib's zip.exe from GitHub
+  (`HTTP status was '503 Service Unavailable'`, a network error).
