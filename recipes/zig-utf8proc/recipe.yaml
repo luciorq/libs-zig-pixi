@@ -1,0 +1,101 @@
+# zig-utf8proc: utf8proc (libutf8proc), static only, for Windows (win-64,
+# win-arm64), cross-built on linux with zig-toolchain through utf8proc's
+# own CMake build. Installed under the private sub-prefix
+# Library/zig-libs/<zig triple>/ (D2): lib/libutf8proc.a,
+# include/utf8proc.h, lib/pkgconfig/libutf8proc.pc (closed, relocatable,
+# Cflags -DUTF8PROC_STATIC), licenses/utf8proc/. utf8proc's CMake build
+# installs no CMake package config. For Apache Arrow (slice4 D136).
+context:
+  # Arrow 26.0.1's pin; Rtools45 has no utf8proc (slice4 D140)
+  version: ${{ utf8proc_version }}
+  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
+  sub: Library/zig-libs/${{ zt }}
+
+package:
+  name: zig-utf8proc
+  version: ${{ version }}
+
+source:
+  - url: https://github.com/JuliaStrings/utf8proc/releases/download/v${{ version }}/utf8proc-${{ version }}.tar.gz
+    sha256: 276a37dc4d1dd24d7896826a579f4439d1e5fe33603add786bb083cab802e23e
+    patches:
+      # libutf8proc.pc: -DUTF8PROC_STATIC, not -DUTF8PROC_EXPORTS (the
+      # patch says why)
+      - patches/0001-pc-static-define.patch
+  # the package test (tests/pkgtest.zig, tests/smoke/utf8proc.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11): the upstream-zig leg sets ZIG_BIN to PyPI
+      # ziglang's zig; empty means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # exact: puts cmake and ninja in the hash (variants.yaml)
+    - cmake ==${{ cmake }}
+    - ninja ==${{ ninja }}
+  run_exports:
+    weak:
+      - ${{ pin_subpackage("zig-utf8proc", upper_bound="x.x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libutf8proc.a
+          - ${{ sub }}/include/utf8proc.h
+          - ${{ sub }}/lib/pkgconfig/libutf8proc.pc
+          - ${{ sub }}/licenses/utf8proc/LICENSE.md
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library (utf8proc_static.lib), no programs
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+  # tests/pkgtest.zig (its header says what it checks): libutf8proc.pc
+  # gives -DUTF8PROC_STATIC and not the DLL-building -DUTF8PROC_EXPORTS;
+  # the relocated .pc resolves to existing paths, no absolute prefix in
+  # it, no build path in libutf8proc.a, no C symbol defined twice, no
+  # dllexport directive, and tests/smoke/utf8proc.c links (and runs, on
+  # Windows of the same arch: NFC/NFKC_Casefold, category, grapheme
+  # break, the version string). One plain command for bash (linux) and
+  # cmd.exe (Windows).
+  - script:
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -lutf8proc --require -DUTF8PROC_STATIC --forbid -DUTF8PROC_EXPORTS ${{ zt }} libutf8proc zig-libs-tests/smoke/utf8proc.c
+    files:
+      source:
+        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/smoke/utf8proc.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://juliastrings.github.io/utf8proc/
+  # MIT, and the Unicode data license for utf8proc_data.c (LICENSE.md)
+  license: MIT AND Unicode-DFS-2015
+  license_file:
+    - LICENSE.md
+  summary: utf8proc Unicode library, static library for Windows built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/JuliaStrings/utf8proc

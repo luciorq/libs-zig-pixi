@@ -1,0 +1,115 @@
+# zig-re2: RE2 (C++), static only, for Windows (win-64, win-arm64),
+# cross-built on linux with zig-toolchain (C++17, libc++) on zig-abseil,
+# through re2's own CMake build. Installed under the private sub-prefix
+# Library/zig-libs/<zig triple>/ (D2): lib/libre2.a, include/re2/,
+# lib/pkgconfig/re2.pc (closed, relocatable; requires the absl_*.pc
+# modules re2 links), lib/cmake/re2/ (target re2::re2), licenses/re2/.
+# For Apache Arrow (slice4 D136).
+context:
+  # Rtools45 build 6768's re2 (re2.pc 11.0.0, the 2024-07-02 release), not
+  # Arrow's 2023-03-01 (slice4 D140). A conda version has no "-": the tag
+  # is the version with "." -> "-".
+  version: ${{ re2_version }}
+  tag: ${{ re2_version | replace(".", "-") }}
+  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
+  sub: Library/zig-libs/${{ zt }}
+
+package:
+  name: zig-re2
+  version: ${{ version }}
+
+source:
+  - url: https://github.com/google/re2/releases/download/${{ tag }}/re2-${{ tag }}.tar.gz
+    sha256: eb2df807c781601c14a260a507a5bb4509be1ee626024cb45acbd57cb9d4032b
+    patches:
+      # re2.pc: a prefix= line for close-pc, no -pthread (the patch says
+      # why)
+      - patches/0001-pc-prefix-no-pthread.patch
+  # the package test (tests/pkgtest.zig, tests/smoke/re2.cpp), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11): the upstream-zig leg sets ZIG_BIN to PyPI
+      # ziglang's zig; empty means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # exact: puts cmake and ninja in the hash (variants.yaml)
+    - cmake ==${{ cmake }}
+    - ninja ==${{ ninja }}
+  host:
+    # its run_exports pin the same abseil LTS (x.x) at run time
+    - zig-abseil
+  run_exports:
+    weak:
+      # one release per date; re2's ABI (soname 11) can change between
+      # releases: x.x.x
+      - ${{ pin_subpackage("zig-re2", upper_bound="x.x.x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libre2.a
+          - ${{ sub }}/include/re2/re2.h
+          - ${{ sub }}/include/re2/set.h
+          - ${{ sub }}/include/re2/filtered_re2.h
+          - ${{ sub }}/include/re2/stringpiece.h
+          - ${{ sub }}/lib/pkgconfig/re2.pc
+          - ${{ sub }}/lib/cmake/re2/re2Config.cmake
+          - ${{ sub }}/lib/cmake/re2/re2Targets.cmake
+          - ${{ sub }}/licenses/re2/LICENSE
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library, no programs
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+  # tests/pkgtest.zig (its header says what it checks): re2.pc pulls the
+  # absl_*.pc modules through Requires (--require for -lre2, -labsl_base
+  # and abseil's Windows system libraries); no -pthread (--forbid); the
+  # relocated .pc files resolve to existing paths, no absolute prefix in
+  # any, no build path in any archive; the archives use libc++ (--libcxx),
+  # define no C symbol twice and carry no dllexport directives;
+  # tests/smoke/re2.cpp links, and runs on Windows of the same arch: full,
+  # partial and UTF-8 matches with captures, GlobalReplace, RE2::Set and
+  # an invalid pattern's error. One plain command for bash (linux) and
+  # cmd.exe (Windows).
+  - script:
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --libcxx --unique-c-symbols --no-dllexport --require -lre2 --require -labsl_base --require -labsl_synchronization --forbid -pthread ${{ zt }} re2 zig-libs-tests/smoke/re2.cpp
+    files:
+      source:
+        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/smoke/re2.cpp
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://github.com/google/re2
+  license: BSD-3-Clause
+  license_file:
+    - LICENSE
+  summary: RE2 regular expression library (C++), static library for Windows built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/google/re2

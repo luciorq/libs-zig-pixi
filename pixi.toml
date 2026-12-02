@@ -53,8 +53,13 @@ cmd = "rattler-build build --recipe recipes/{{ recipe }} --target-platform {{ su
 # zig-libiconv; zig-libpsl zig-libidn2, zig-libunistring, zig-libiconv;
 # zig-libcurl zig-zlib, zig-zstd, zig-brotli, zig-nghttp2, zig-libssh2,
 # zig-libidn2, zig-libpsl; zig-protobuf zig-abseil; zig-netcdf zig-hdf5,
-# zig-hdf4, zig-libcurl, zig-libxml2, zig-libaec, zig-zlib, zig-libjpeg (their host
-# requirements).
+# zig-hdf4, zig-libcurl, zig-libxml2, zig-libaec, zig-zlib, zig-libjpeg;
+# zig-re2 zig-abseil; zig-arrow zig-zlib, zig-zstd, zig-brotli, zig-bzip2,
+# zig-lz4, zig-snappy, zig-re2, zig-utf8proc, zig-thrift, zig-simdjson,
+# zig-uriparser;
+# zig-hiredis zig-openssl; zig-jq zig-oniguruma; zig-libxslt zig-libxml2;
+# zig-libssh zig-openssl, zig-zlib; zig-libgit2 zig-pcre2, zig-libssh2,
+# zig-openssl, zig-zlib (their host requirements).
 [tasks.build-libs]
 description = "Build every library recipe for <subdir> (win-64 | win-arm64), in dependency order"
 args = [{ arg = "subdir", default = "win-64" }]
@@ -101,6 +106,23 @@ depends-on = [
   { task = "build", args = ["zig-netcdf", "{{ subdir }}"] },
   { task = "build", args = ["zig-libgnurx", "{{ subdir }}"] },
   { task = "build", args = ["zig-protobuf", "{{ subdir }}"] },
+  { task = "build", args = ["zig-lz4", "{{ subdir }}"] },
+  { task = "build", args = ["zig-snappy", "{{ subdir }}"] },
+  { task = "build", args = ["zig-utf8proc", "{{ subdir }}"] },
+  { task = "build", args = ["zig-re2", "{{ subdir }}"] },
+  { task = "build", args = ["zig-thrift", "{{ subdir }}"] },
+  { task = "build", args = ["zig-simdjson", "{{ subdir }}"] },
+  { task = "build", args = ["zig-uriparser", "{{ subdir }}"] },
+  { task = "build", args = ["zig-arrow", "{{ subdir }}"] },
+  { task = "build", args = ["zig-libsodium", "{{ subdir }}"] },
+  { task = "build", args = ["zig-fftw", "{{ subdir }}"] },
+  { task = "build", args = ["zig-hiredis", "{{ subdir }}"] },
+  { task = "build", args = ["zig-oniguruma", "{{ subdir }}"] },
+  { task = "build", args = ["zig-jq", "{{ subdir }}"] },
+  { task = "build", args = ["zig-libxslt", "{{ subdir }}"] },
+  { task = "build", args = ["zig-pcre2", "{{ subdir }}"] },
+  { task = "build", args = ["zig-libssh", "{{ subdir }}"] },
+  { task = "build", args = ["zig-libgit2", "{{ subdir }}"] },
 ]
 
 # One build number per package across subdirs (D17, CONVENTIONS.md). The

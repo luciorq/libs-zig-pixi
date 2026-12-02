@@ -2,9 +2,11 @@
 # M4; slice 2 adds gmp, Rmpfr, igraph, nloptr, units, gsl, RPostgres and
 # the text stack's png, jpeg, tiff, webp, systemfonts, textshaping, ragg,
 # xml2, and the data stack's hdf5r, ncdf4, RNetCDF; slice 3 protobuf's
-# protolite and RProtoBuf): sf, terra, gdalraster, s2, gmp, Rmpfr, igraph,
-# nloptr, units, gsl, RPostgres, png, jpeg, tiff, webp, systemfonts,
-# textshaping, ragg, xml2, hdf5r, ncdf4, RNetCDF, protolite, RProtoBuf.
+# protolite and RProtoBuf; slice 4 arrow, sodium, jqr, xslt, fftwtools and
+# fftw): sf, terra, gdalraster, s2, gmp, Rmpfr, igraph, nloptr, units, gsl,
+# RPostgres, png, jpeg, tiff, webp, systemfonts, textshaping, ragg, xml2,
+# hdf5r, ncdf4, RNetCDF, protolite, RProtoBuf, arrow, sodium, jqr, xslt,
+# fftwtools, fftw.
 # RPostgres' query checks need a server: R_SMOKE_PG names one as libpq
 # connection keywords (e.g. "host=127.0.0.1 port=5432 user=postgres
 # dbname=postgres"); without it they are left out. Run it with the R that
@@ -16,7 +18,7 @@
 args <- commandArgs(trailingOnly = TRUE)
 pkgs <- if (length(args)) args else c("sf", "terra", "gdalraster", "s2", "gmp", "Rmpfr", "igraph", "nloptr", "units", "gsl", "RPostgres",
                                          "png", "jpeg", "tiff", "webp", "systemfonts", "textshaping", "ragg", "xml2", "hdf5r", "ncdf4", "RNetCDF",
-                                         "protolite", "RProtoBuf")
+                                         "protolite", "RProtoBuf", "arrow", "sodium", "jqr", "xslt", "fftwtools", "fftw")
 
 res <- character()
 chk <- function(name, expr) {
@@ -440,6 +442,78 @@ if ("RProtoBuf" %in% pkgs) {
     q <- RProtoBuf::read(d, RProtoBuf::serialize(p, NULL))
     v <- RProtoBuf:::getProtobufLibVersion()
     if (q$name == "zig" && q$id == 42L && v == 5029005L) TRUE else c(q$name, q$id, v)
+  })
+}
+if ("arrow" %in% pkgs) {
+  # zig-arrow 26.0.1 (slice4): configure.win took it through pkg-config
+  # (the r-consumer job greps the install log); arrow_info() lists what
+  # libarrow was built with
+  tryCatch(print(arrow::arrow_info()), error = function(e) cat("arrow_info:", conditionMessage(e), "\n"))
+  chk("arrow: libarrow 26.0.1 with every codec, parquet, dataset, json", {
+    i <- arrow::arrow_info()
+    # (CSV has no capability flag; read_csv_arrow below checks it)
+    caps <- i$capabilities[c("parquet", "dataset", "json", "acero", "lz4", "snappy", "zstd", "brotli", "gzip", "bz2", "re2", "utf8proc")]
+    if (i$build_info$cpp_version == "26.0.1" && all(caps)) TRUE else c(i$build_info$cpp_version, names(caps)[!caps])
+  })
+  chk("arrow: parquet round trip with each codec", {
+    df <- data.frame(x = 1:5, s = c("a", "Bücher", NA, "zig", "arrow"))
+    ok <- vapply(c("uncompressed", "snappy", "gzip", "brotli", "zstd", "lz4"), function(codec) {
+      f <- tempfile(fileext = ".parquet")
+      on.exit(unlink(f))
+      arrow::write_parquet(df, f, compression = codec)
+      identical(as.data.frame(arrow::read_parquet(f)), df)
+    }, logical(1))
+    if (all(ok)) TRUE else names(ok)[!ok]
+  })
+  chk("arrow: compute (utf8 upper, regex), csv, json, dataset", {
+    t <- arrow::arrow_table(s = c("Bücher", "arrow"))
+    up <- as.vector(arrow::call_function("utf8_upper", t$s))
+    rx <- as.vector(arrow::call_function("match_substring_regex", t$s, options = list(pattern = "^a.*w$")))
+    csv <- tempfile(fileext = ".csv"); json <- tempfile(fileext = ".json"); d <- tempfile()
+    on.exit(unlink(c(csv, json, d), recursive = TRUE))
+    writeLines(c("a,b", "1,x", "2,y"), csv)
+    writeLines(c('{"a": 1}', '{"a": 2}'), json)
+    # a hive-partitioned dataset written file by file: write_dataset()
+    # needs dplyr, which is only a Suggests of arrow
+    for (g in 1:2) {
+      dir.create(file.path(d, paste0("g=", g)), recursive = TRUE)
+      arrow::write_parquet(data.frame(v = if (g == 1) 1:2 else 3L), file.path(d, paste0("g=", g), "part-0.parquet"))
+    }
+    ds <- as.data.frame(arrow::open_dataset(d))
+    n <- sum(ds$v > 1)
+    identical(up, c("BÜCHER", "ARROW")) && identical(rx, c(FALSE, TRUE)) &&
+      nrow(arrow::read_csv_arrow(csv)) == 2 && nrow(arrow::read_json_arrow(json)) == 2 && n == 2L && identical(sort(unique(ds$g)), 1:2)
+  })
+}
+if ("sodium" %in% pkgs) {
+  chk("sodium: sha256 and a secretbox round trip", {
+    k <- sodium::random(32); msg <- charToRaw("zig-libs")
+    sodium::bin2hex(sodium::sha256(charToRaw("abc"))) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" &&
+      identical(sodium::data_decrypt(sodium::data_encrypt(msg, k), k), msg)
+  })
+}
+if ("jqr" %in% pkgs) {
+  # test() goes through Oniguruma
+  chk("jqr: jq filter with an Oniguruma regex", {
+    identical(as.character(jqr::jq('{"a": ["bbb", "c"]}', '[.a[] | test("^b+$")]')), "[true,false]")
+  })
+}
+if ("xslt" %in% pkgs) {
+  chk("xslt: a transform with an EXSLT function", {
+    style <- xml2::read_xml('<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:str="http://exslt.org/strings"><xsl:output method="text"/><xsl:template match="/"><xsl:value-of select="count(str:tokenize(\'a,b,c\', \',\'))"/></xsl:template></xsl:stylesheet>')
+    trimws(xslt::xml_xslt(xml2::read_xml("<a/>"), style)) == "3"
+  })
+}
+if ("fftwtools" %in% pkgs) {
+  chk("fftwtools: fftw against R's fft", {
+    x <- c(1, 2, 3, 4, 5.5)
+    isTRUE(all.equal(fftwtools::fftw(x), fft(x)))
+  })
+}
+if ("fftw" %in% pkgs) {
+  chk("fftw: FFT against R's fft", {
+    x <- c(1, 2, 3, 4, 5.5)
+    isTRUE(all.equal(fftw::FFT(x), fft(x)))
   })
 }
 

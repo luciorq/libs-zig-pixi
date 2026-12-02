@@ -248,6 +248,23 @@ Written by `zig-toolchain close-pc` after install [consumer §1, §3]:
 | zig-hdf5 (slice 2) | BSD-3-Clause (HDF5) | |
 | zig-netcdf (slice 2) | BSD-3-Clause (netCDF) | |
 | zig-glpk (slice 2) | **GPL-3.0-or-later** | internal zlib (Zlib), AMD and COLAMD (SuiteSparse, LGPL-2.1-or-later), MiniSat (MIT); their READMEs/LICENSE in `licenses/glpk/` |
+| zig-lz4 (slice 4) | BSD-2-Clause (the library; lz4's GPL programs are not built) | |
+| zig-snappy (slice 4) | BSD-3-Clause | |
+| zig-utf8proc (slice 4) | MIT AND Unicode-DFS-2015 | |
+| zig-re2 (slice 4) | BSD-3-Clause | |
+| zig-thrift (slice 4) | Apache-2.0 | |
+| zig-simdjson (slice 4) | Apache-2.0 OR MIT | |
+| zig-uriparser (slice 4) | BSD-3-Clause (the library; the LGPL test suite and Apache fuzzers are not built) | |
+| zig-arrow (slice 4) | Apache-2.0 | Arrow's vendored code (flatbuffers, xxhash, datetime, double-conversion, fast_float, utfcpp, pcg, musl's strptime, ...); its notices are in LICENSE.txt and NOTICE.txt, both in `licenses/arrow/` |
+| zig-libsodium (slice 4) | ISC | |
+| zig-fftw (slice 4) | **GPL-2.0-or-later** | |
+| zig-hiredis (slice 4) | BSD-3-Clause | |
+| zig-oniguruma (slice 4) | BSD-2-Clause | |
+| zig-jq (slice 4) | MIT AND ICU | decNumber (ICU licence) and jv_dtoa.c (David M. Gay's notice), in jq's COPYING |
+| zig-libxslt (slice 4) | MIT | |
+| zig-pcre2 (slice 4) | BSD-3-Clause WITH PCRE2-exception | |
+| zig-libssh (slice 4) | LGPL-2.1-or-later | |
+| zig-libgit2 (slice 4) | GPL-2.0-only WITH GCC-exception-2.0 (the linking exception allows static linking into any program) | bundled xdiff, ntlmclient, llhttp, SHA-1 collision detection (MIT), wildmatch (BSD), winhttp definitions: their notices in libgit2's COPYING (its bundled zlib and PCRE are not used: zig-zlib, zig-pcre2) |
 
   Slice 2 (slice2 PLAN.md D105, user 2026-11-23): the GPL and LGPL
   libraries the Rtools45 tree served without redistributing them (gsl and

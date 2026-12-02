@@ -1,0 +1,103 @@
+# zig-oniguruma: Oniguruma (regular expression library), static only, for
+# Windows (win-64, win-arm64), cross-built on linux with zig-toolchain
+# through Oniguruma's own autotools configure (D1), run by `zig-toolchain
+# configure` (slice2 D104); for zig-jq (slice4 D138), Rtools45's version
+# (D140). No POSIX API (Rtools45 has no onigposix.h), no onig-config, no
+# samples. Installed under the private sub-prefix
+# Library/zig-libs/<zig triple>/ (D2): lib/libonig.a, include/oniguruma.h,
+# include/oniggnu.h, lib/pkgconfig/oniguruma.pc (closed, relocatable,
+# -DONIG_STATIC in Cflags), licenses/oniguruma/.
+context:
+  version: ${{ oniguruma_version }}
+  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
+  sub: Library/zig-libs/${{ zt }}
+
+package:
+  name: zig-oniguruma
+  version: ${{ version }}
+
+source:
+  # sha256 as computed on download (GitHub release asset)
+  - url: https://github.com/kkos/oniguruma/releases/download/v${{ version }}/onig-${{ version }}.tar.gz
+    sha256: 28cd62c1464623c7910565fb1ccaaa0104b2fe8b12bcd646e81f73b47535213e
+  # the package test (tests/pkgtest.zig, tests/smoke/oniguruma.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11): the upstream-zig leg sets ZIG_BIN to PyPI
+      # ziglang's zig; empty means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # configure and make; exact: puts make and llvm_tools in the hash
+    # (variants.yaml). llvm-nm is configure's NM (zig-toolchain configure).
+    - make ==${{ make }}
+    - llvm-tools ==${{ llvm_tools }}
+  run_exports:
+    weak:
+      # libonig.so.5 across 6.x
+      - ${{ pin_subpackage("zig-oniguruma", upper_bound="x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libonig.a
+          - ${{ sub }}/include/oniguruma.h
+          - ${{ sub }}/include/oniggnu.h
+          - ${{ sub }}/lib/pkgconfig/oniguruma.pc
+          - ${{ sub }}/licenses/oniguruma/COPYING
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library; no libtool archive, no .def file, no onig-config, no
+        # POSIX API header, no docs
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.la"
+          - "**/*.def"
+          - "**/*.exe"
+          - ${{ sub }}/include/onigposix.h
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+  # tests/pkgtest.zig (its header says what it checks): oniguruma.pc says
+  # -lonig and -DONIG_STATIC; the relocated .pc resolves to existing paths,
+  # no absolute prefix in it, no build path in the archive, no dllexport
+  # directive, and tests/smoke/oniguruma.c links (and runs, on Windows of
+  # the same arch: UTF-8 search with named groups, a Unicode property, a
+  # case-insensitive match). One plain command for bash (linux) and cmd.exe
+  # (Windows).
+  - script:
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -lonig --require -DONIG_STATIC ${{ zt }} oniguruma zig-libs-tests/smoke/oniguruma.c
+    files:
+      source:
+        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/smoke/oniguruma.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://github.com/kkos/oniguruma
+  license: BSD-2-Clause
+  license_file: COPYING
+  summary: Oniguruma (regular expression library), static library for Windows built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/kkos/oniguruma

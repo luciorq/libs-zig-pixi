@@ -1,0 +1,22 @@
+SIMDJSON_DEVELOPMENT_CHECKS in Debug builds only, as the comment above it
+says. Upstream adds it as a PUBLIC definition for every GCC/Clang build,
+Release included, so libsimdjson.a is built with the development checks
+and the exported target simdjson::simdjson gives them to every consumer,
+while simdjson.pc does not. The macro changes the layout of On-Demand
+iterator classes (json_iterator.h, array_iterator.h, object_iterator.h),
+so a pkg-config consumer compiled without it (common_defs.h leaves it
+unset in optimized builds) would not match the archive. Generator
+expression: the Release archive, the exported target in a Release
+consumer and simdjson.pc all go without it.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -211,7 +211,7 @@
+   # We still want to enable development checks in Debug mode
+   simdjson_add_props(
+       target_compile_definitions PUBLIC
+-      SIMDJSON_DEVELOPMENT_CHECKS
++      $<$<CONFIG:Debug>:SIMDJSON_DEVELOPMENT_CHECKS>
+   )
+   endif()
+ 

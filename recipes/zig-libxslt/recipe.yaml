@@ -1,0 +1,120 @@
+# zig-libxslt: libxslt and libexslt (XSLT 1.0 and the EXSLT extensions),
+# static only, for Windows (win-64, win-arm64), cross-built on linux with
+# zig-toolchain through libxslt's own autotools configure (D1), run by
+# `zig-toolchain configure` (slice2 D104), on zig-libxml2 (slice4 D138),
+# Rtools45's version (D140). For CRAN's xslt. No xsltproc, no Python
+# bindings, no EXSLT crypto, no plugins, no docs. Installed under the
+# private sub-prefix Library/zig-libs/<zig triple>/ (D2): lib/libxslt.a,
+# lib/libexslt.a, include/libxslt/, include/libexslt/,
+# lib/pkgconfig/libxslt.pc and libexslt.pc (closed, relocatable,
+# Requires libxml-2.0, -DLIBXSLT_STATIC / -DLIBEXSLT_STATIC in Cflags),
+# licenses/libxslt/.
+context:
+  version: ${{ libxslt_version }}
+  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
+  sub: Library/zig-libs/${{ zt }}
+
+package:
+  name: zig-libxslt
+  version: ${{ version }}
+
+source:
+  # sha256 as in download.gnome.org's libxslt-<version>.sha256sum
+  - url: https://download.gnome.org/sources/libxslt/${{ (version | split("."))[:2] | join(".") }}/libxslt-${{ version }}.tar.xz
+    sha256: 5a3d6b383ca5afc235b171118e90f5ff6aa27e9fea3303065231a6d403f0183a
+  # the package test (tests/pkgtest.zig, tests/smoke/libxslt.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11): the upstream-zig leg sets ZIG_BIN to PyPI
+      # ziglang's zig; empty means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # configure and make; exact: puts make and llvm_tools in the hash
+    # (variants.yaml). llvm-nm is configure's NM (zig-toolchain configure).
+    # pkgconf finds zig-libxml2 for configure (zig-toolchain configure's
+    # PKG_CONFIG; PKG_CONFIG_LIBDIR is the host's zig-libs).
+    - make ==${{ make }}
+    - llvm-tools ==${{ llvm_tools }}
+    - pkgconf ==${{ pkgconf }}
+  host:
+    - zig-libxml2
+  run_exports:
+    weak:
+      # libxslt.so.1 / libexslt.so.0 within 1.1.x
+      - ${{ pin_subpackage("zig-libxslt", upper_bound="x.x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libxslt.a
+          - ${{ sub }}/lib/libexslt.a
+          - ${{ sub }}/include/libxslt/xslt.h
+          - ${{ sub }}/include/libxslt/xsltconfig.h
+          - ${{ sub }}/include/libxslt/transform.h
+          - ${{ sub }}/include/libexslt/exslt.h
+          - ${{ sub }}/include/libexslt/exsltconfig.h
+          - ${{ sub }}/lib/pkgconfig/libxslt.pc
+          - ${{ sub }}/lib/pkgconfig/libexslt.pc
+          - ${{ sub }}/licenses/libxslt/Copyright
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library; no libtool archive, no xsltproc, no xslt-config or
+        # xsltConf.sh, no CMake config, no docs or man pages
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.la"
+          - "**/*.exe"
+          - ${{ sub }}/lib/xsltConf.sh
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+          - ${{ sub }}/lib/cmake/**
+  # tests/pkgtest.zig (its header says what it checks): libexslt.pc (the
+  # module xslt asks for) pulls libxslt.pc, libxml-2.0.pc and through it
+  # iconv.pc, zlib.pc and liblzma.pc (--require -l<n> for each), with the
+  # three static defines; the relocated .pc files resolve to existing
+  # paths, no absolute prefix in them, no build path in the archives, no
+  # C symbol defined in two archives of the closure, no dllexport
+  # directive, and tests/smoke/libxslt.c links (and runs, on Windows of the
+  # same arch: an XSLT transform with a template, a key and an EXSLT
+  # str:tokenize, math:max and date:year call). The second run checks
+  # libxslt.pc alone. One plain command each for bash (linux) and cmd.exe
+  # (Windows).
+  - script:
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -lexslt --require -lxslt --require -lxml2 --require -liconv --require -lz --require -llzma --require -DLIBXML_STATIC --require -DLIBXSLT_STATIC --require -DLIBEXSLT_STATIC ${{ zt }} libexslt zig-libs-tests/smoke/libxslt.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -lxslt --require -lxml2 --require -DLIBXML_STATIC --require -DLIBXSLT_STATIC --forbid -lexslt ${{ zt }} libxslt
+    files:
+      source:
+        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/smoke/libxslt.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://gitlab.gnome.org/GNOME/libxslt
+  license: MIT
+  license_file: Copyright
+  summary: libxslt and libexslt (XSLT 1.0 with EXSLT), static libraries for Windows built with zig (private zig-libs sub-prefix)
+  repository: https://gitlab.gnome.org/GNOME/libxslt

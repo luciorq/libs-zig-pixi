@@ -1,0 +1,18 @@
+Pass 0, not NULL, as CertOpenSystemStore's first argument (hProv, an
+HCRYPTPROV_LEGACY: an integer type). In C, NULL is ((void *)0), and clang
+(since 15, so zig's) makes the pointer-to-integer conversion an error
+(-Wint-conversion), so ssl.c does not compile for Windows. Rtools45's MXE
+build passes -Wno-int-conversion instead; the patch fixes the call. Same
+meaning: 0 asks for the default provider.
+
+--- a/ssl.c	2026-12-02 00:32:28.020470060 -0500
++++ b/ssl.c	2026-12-02 00:32:28.648467763 -0500
+@@ -288,7 +288,7 @@
+     if (capath || cacert_filename) {
+ #ifdef _WIN32
+         if (0 == strcmp(cacert_filename, "wincert")) {
+-            win_store = CertOpenSystemStore(NULL, "Root");
++            win_store = CertOpenSystemStore(0, "Root");
+             if (!win_store) {
+                 if (error) *error = REDIS_SSL_CTX_OS_CERTSTORE_OPEN_FAILED;
+                 goto error;

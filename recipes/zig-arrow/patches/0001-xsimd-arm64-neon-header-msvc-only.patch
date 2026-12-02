@@ -1,0 +1,17 @@
+xsimd 14.2.0 includes <arm64_neon.h> for any _WIN32 arm64 target. That
+header is MSVC's; clang targeting aarch64-windows-gnu (zig, MinGW) has
+only the standard <arm_neon.h>, so Arrow's NEON kernels fail with
+"'arm64_neon.h' file not found" on win-arm64. Take MSVC's header only
+under MSVC proper (slice4 S4-F4).
+
+--- a/include/xsimd/types/xsimd_neon_register.hpp
++++ b/include/xsimd/types/xsimd_neon_register.hpp
+@@ -18,7 +18,7 @@
+ #include "./xsimd_register.hpp"
+ 
+ #if XSIMD_WITH_NEON
+-#if defined(_WIN32) && XSIMD_WITH_NEON64
++#if defined(_MSC_VER) && !defined(__clang__) && XSIMD_WITH_NEON64
+ #include <arm64_neon.h>
+ #else
+ #include <arm_neon.h>

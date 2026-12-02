@@ -1,0 +1,101 @@
+# zig-lz4: LZ4 (liblz4), static only, for Windows (win-64, win-arm64),
+# cross-built on linux with zig-toolchain through lz4's own CMake build
+# (build/cmake). Installed under the private sub-prefix
+# Library/zig-libs/<zig triple>/ (D2): lib/liblz4.a,
+# include/{lz4,lz4hc,lz4frame,lz4file}.h, lib/pkgconfig/liblz4.pc (closed,
+# relocatable), lib/cmake/lz4/ (targets LZ4::lz4_static and LZ4::lz4),
+# licenses/lz4/. For Apache Arrow (slice4 D136).
+context:
+  # Rtools45 build 6768 and Arrow 26.0.1's pin (slice4 D140)
+  version: ${{ lz4_version }}
+  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
+  sub: Library/zig-libs/${{ zt }}
+
+package:
+  name: zig-lz4
+  version: ${{ version }}
+
+source:
+  - url: https://github.com/lz4/lz4/releases/download/v${{ version }}/lz4-${{ version }}.tar.gz
+    sha256: 537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b
+  # the package test (tests/pkgtest.zig, tests/smoke/lz4.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11): the upstream-zig leg sets ZIG_BIN to PyPI
+      # ziglang's zig; empty means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # exact: puts cmake and ninja in the hash (variants.yaml)
+    - cmake ==${{ cmake }}
+    - ninja ==${{ ninja }}
+  run_exports:
+    weak:
+      - ${{ pin_subpackage("zig-lz4", upper_bound="x.x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/liblz4.a
+          - ${{ sub }}/include/lz4.h
+          - ${{ sub }}/include/lz4hc.h
+          - ${{ sub }}/include/lz4frame.h
+          - ${{ sub }}/include/lz4file.h
+          - ${{ sub }}/lib/pkgconfig/liblz4.pc
+          - ${{ sub }}/lib/cmake/lz4/lz4Config.cmake
+          - ${{ sub }}/lib/cmake/lz4/lz4Targets.cmake
+          - ${{ sub }}/licenses/lz4/LICENSE
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library, no programs (lz4.exe), no man pages
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+  # tests/pkgtest.zig (its header says what it checks): the relocated .pc
+  # resolves to existing paths, no absolute prefix in it, no build path in
+  # liblz4.a, no C symbol defined twice, no dllexport directive, and
+  # tests/smoke/lz4.c links (and runs, on Windows of the same arch: block
+  # and frame round trips, the header against the library version). One
+  # plain command for bash (linux) and cmd.exe (Windows).
+  - script:
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -llz4 ${{ zt }} liblz4 zig-libs-tests/smoke/lz4.c
+    files:
+      source:
+        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/smoke/lz4.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://lz4.org/
+  # the library (lib/) is BSD-2-Clause; lz4's programs (GPL-2.0-or-later)
+  # are not built
+  license: BSD-2-Clause
+  license_file:
+    - lib/LICENSE
+  summary: LZ4 compression library, static library for Windows built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/lz4/lz4

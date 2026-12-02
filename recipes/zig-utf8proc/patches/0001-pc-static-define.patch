@@ -1,0 +1,17 @@
+libutf8proc.pc for a static build: Cflags -DUTF8PROC_STATIC instead of
+-DUTF8PROC_EXPORTS. CMakeLists.txt builds libutf8proc.a with
+UTF8PROC_STATIC as a PUBLIC define, but the .pc template gives consumers
+-DUTF8PROC_EXPORTS (the define for building the DLL), so on Windows a
+consumer's utf8proc.h declares every function __declspec(dllexport) and
+it re-exports them. With UTF8PROC_STATIC, utf8proc.h defines
+UTF8PROC_DLLEXPORT as nothing; Arrow's Windows build passes the same
+define (FindUtf8proc.cmake, CRAN's PKGBUILD).
+
+--- a/libutf8proc.pc.cmakein
++++ b/libutf8proc.pc.cmakein
+@@ -7,4 +7,4 @@
+ Description: UTF8 processing
+ Version: @PROJECT_VERSION@
+ Libs: -L${libdir} -lutf8proc
+-Cflags: -I${includedir} -DUTF8PROC_EXPORTS
++Cflags: -I${includedir} -DUTF8PROC_STATIC

@@ -1,0 +1,161 @@
+# zig-arrow: Apache Arrow C++ (libarrow, compute, acero, dataset,
+# parquet), static only, for Windows (win-64, win-arm64), cross-built on
+# linux with zig-toolchain through Arrow's own CMake build (cpp/). The
+# C++ release of CRAN's arrow 26.0.1.1 (r-zig-pixi's request, slice4
+# PLAN.md). Features: compute, acero, dataset, parquet, csv, json and the
+# local filesystem; no S3, GCS, Azure, Flight, Gandiva or mimalloc
+# (slice4 D142). Every compression and text library is a zig-* package
+# (D136); rapidjson, xsimd and Boost's headers are build-only inputs
+# (D139).
+# Installed under the private sub-prefix Library/zig-libs/<zig triple>/
+# (D2): lib/libarrow*.a and libparquet.a, include/arrow, include/parquet,
+# lib/pkgconfig/{arrow,arrow-compute,arrow-acero,arrow-dataset,
+# arrow-csv,arrow-json,arrow-filesystem,parquet}.pc (closed),
+# lib/cmake/{Arrow,ArrowCompute,ArrowAcero,ArrowDataset,Parquet}/ with
+# ArrowOptions.cmake (arrow's configure.win reads it), licenses/arrow/.
+context:
+  version: ${{ arrow_version }}
+  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
+  sub: Library/zig-libs/${{ zt }}
+
+package:
+  name: zig-arrow
+  version: ${{ version }}
+
+source:
+  - url: https://archive.apache.org/dist/arrow/arrow-${{ version }}/apache-arrow-${{ version }}.tar.gz
+    sha256: 1dd1b6701d9de58a4ed82b107539682f46ef6b9e22747e18e03204125c05a987
+  # header-only build inputs (D139), the versions Arrow 26.0.1 pins in
+  # cpp/thirdparty/versions.txt (same sha256); installed into a build-local
+  # prefix by build.sh, not packaged
+  - url: https://github.com/xtensor-stack/xsimd/archive/14.2.0.tar.gz
+    sha256: 21e841ab684b05331e81e7f782431753a029ef7b7d9d6d3ddab837e7782a40ee
+    target_directory: _hdr-src/xsimd
+    patches:
+      # MSVC's <arm64_neon.h> only under MSVC; clang on MinGW arm64 has
+      # <arm_neon.h> (the patch says why)
+      - patches/0001-xsimd-arm64-neon-header-msvc-only.patch
+  - url: https://github.com/miloyip/rapidjson/archive/232389d4f1012dddec4ef84861face2d2ba85709.tar.gz
+    sha256: b9290a9a6d444c8e049bd589ab804e0ccf2b05dc5984a19ed5ae75d090064806
+    target_directory: _hdr-src/rapidjson
+  # Boost headers: parquet's thrift_internal.h includes thrift's
+  # TProtocol.h, which includes Boost (thrift/TUuid.h); Arrow's
+  # FindThriftAlt adds no Boost for a found Thrift. Header-only, build only
+  # (D139), the same pin as zig-thrift (Arrow's versions.txt)
+  - url: https://github.com/boostorg/boost/releases/download/boost-${{ boost_version }}/boost-${{ boost_version }}-cmake.tar.gz
+    sha256: f51707c27359a0df0cac1beada86de31bb5eed5e8285592dadec384df99c2984
+    target_directory: _hdr-src/boost
+  # the package test (tests/pkgtest.zig), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11): the upstream-zig leg sets ZIG_BIN to PyPI
+      # ziglang's zig; empty means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+      BOOST_VERSION: ${{ boost_version }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # exact: puts cmake and ninja in the hash (variants.yaml)
+    - cmake ==${{ cmake }}
+    - ninja ==${{ ninja }}
+    # Arrow asks pkg-config which zig-* modules to name in arrow.pc's and
+    # parquet.pc's Requires (else it writes absolute archive paths);
+    # exact: in the hash (variants.yaml)
+    - pkgconf ==${{ pkgconf }}
+  host:
+    - zig-zlib
+    - zig-zstd
+    - zig-brotli
+    - zig-bzip2
+    - zig-lz4
+    - zig-snappy
+    - zig-re2
+    - zig-utf8proc
+    - zig-thrift
+    - zig-simdjson
+    - zig-uriparser
+  run_exports:
+    weak:
+      # Arrow's C++ ABI changes with every major release; R's
+      # check-versions.R accepts the same major version
+      - ${{ pin_subpackage("zig-arrow", upper_bound="x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libarrow.a
+          - ${{ sub }}/lib/libarrow_compute.a
+          - ${{ sub }}/lib/libarrow_acero.a
+          - ${{ sub }}/lib/libarrow_dataset.a
+          - ${{ sub }}/lib/libparquet.a
+          - ${{ sub }}/include/arrow/api.h
+          - ${{ sub }}/include/arrow/compute/api.h
+          - ${{ sub }}/include/arrow/acero/api.h
+          - ${{ sub }}/include/arrow/dataset/api.h
+          - ${{ sub }}/include/parquet/arrow/reader.h
+          - ${{ sub }}/lib/pkgconfig/arrow.pc
+          - ${{ sub }}/lib/pkgconfig/arrow-compute.pc
+          - ${{ sub }}/lib/pkgconfig/arrow-acero.pc
+          - ${{ sub }}/lib/pkgconfig/arrow-dataset.pc
+          - ${{ sub }}/lib/pkgconfig/parquet.pc
+          - ${{ sub }}/lib/cmake/Arrow/ArrowConfig.cmake
+          - ${{ sub }}/lib/cmake/Arrow/ArrowOptions.cmake
+          - ${{ sub }}/licenses/arrow/LICENSE.txt
+          - ${{ sub }}/licenses/arrow/NOTICE.txt
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library, no programs; every third-party library is a zig-*
+        # package, so no libarrow_bundled_dependencies.a
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.exe"
+          - ${{ sub }}/lib/libarrow_bundled_dependencies.a
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+  # tests/pkgtest.zig (its header says what it checks): the five .pc
+  # modules arrow's configure.win asks for pull the whole closure through
+  # Requires (zig-simdjson, zig-thrift, zig-re2 with abseil, ...), with
+  # CRAN's five static defines in Cflags (--require); the archives use
+  # libc++ (--libcxx), define no C symbol twice and carry no dllexport
+  # directives. No smoke program (slice4 D143): Arrow 26's headers need
+  # C++20 (std::span) and pkgtest compiles with zig's default standard;
+  # r-consumer installs R's arrow (CXX_STD = CXX20) on both Windows arches
+  # and its smoke runs compute, CSV, JSON, Parquet with each codec and a
+  # dataset.
+  - script:
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --libcxx --unique-c-symbols --no-dllexport --require -DARROW_STATIC --require -DARROW_COMPUTE_STATIC --require -DPARQUET_STATIC --require -DARROW_DS_STATIC --require -DARROW_ACERO_STATIC --require -larrow --require -lparquet --require -larrow_compute --require -larrow_acero --require -larrow_dataset --require -lthrift --require -lre2 --require -lutf8proc --require -lsnappy --require -llz4 --require -lsimdjson --require -luriparser --require -lole32 ${{ zt }} arrow,parquet,arrow-compute,arrow-acero,arrow-dataset
+    files:
+      source:
+        - zig-libs-tests/pkgtest.zig
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://arrow.apache.org/
+  license: Apache-2.0
+  license_file:
+    - LICENSE.txt
+    - NOTICE.txt
+  summary: Apache Arrow C++ (arrow, compute, acero, dataset, parquet), static libraries for Windows built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/apache/arrow

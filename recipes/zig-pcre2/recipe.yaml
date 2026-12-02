@@ -1,0 +1,108 @@
+# zig-pcre2: PCRE2 (Perl compatible regular expressions, 2nd API), static
+# only, for Windows (win-64, win-arm64), cross-built on linux with
+# zig-toolchain through PCRE2's own CMake build: the 8-bit library and its
+# POSIX wrapper (what Rtools45 ships, with the 16-bit one), plus the 16-
+# and 32-bit libraries (one CMake option each), Unicode on, no JIT (as
+# Rtools45), no pcre2grep, pcre2test or docs. Installed under the private
+# sub-prefix Library/zig-libs/<zig triple>/ (D2):
+# lib/{libpcre2-8,libpcre2-16,libpcre2-32,libpcre2-posix}.a,
+# include/{pcre2,pcre2posix}.h, lib/pkgconfig/libpcre2-{8,16,32,posix}.pc
+# (closed, relocatable, -DPCRE2_STATIC in Cflags), lib/cmake/pcre2/,
+# licenses/pcre2/.
+context:
+  version: ${{ pcre2_version }}
+  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
+  sub: Library/zig-libs/${{ zt }}
+
+package:
+  name: zig-pcre2
+  version: ${{ version }}
+
+source:
+  - url: https://github.com/PCRE2Project/pcre2/releases/download/pcre2-${{ version }}/pcre2-${{ version }}.tar.bz2
+    sha256: 47fe8c99461250d42f89e6e8fdaeba9da057855d06eb7fc08d9ca03fd08d7bc7
+  # the package test (tests/pkgtest.zig, tests/smoke/pcre2.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11): the upstream-zig leg sets ZIG_BIN to PyPI
+      # ziglang's zig; empty means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # exact: puts cmake and ninja in the hash (variants.yaml)
+    - cmake ==${{ cmake }}
+    - ninja ==${{ ninja }}
+  run_exports:
+    weak:
+      # the 10.x API and ABI are stable (soname libpcre2-8.so.0 since 10.0)
+      - ${{ pin_subpackage("zig-pcre2", upper_bound="x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libpcre2-8.a
+          - ${{ sub }}/lib/libpcre2-16.a
+          - ${{ sub }}/lib/libpcre2-32.a
+          - ${{ sub }}/lib/libpcre2-posix.a
+          - ${{ sub }}/include/pcre2.h
+          - ${{ sub }}/include/pcre2posix.h
+          - ${{ sub }}/lib/pkgconfig/libpcre2-8.pc
+          - ${{ sub }}/lib/pkgconfig/libpcre2-16.pc
+          - ${{ sub }}/lib/pkgconfig/libpcre2-32.pc
+          - ${{ sub }}/lib/pkgconfig/libpcre2-posix.pc
+          - ${{ sub }}/lib/cmake/pcre2/pcre2-config.cmake
+          - ${{ sub }}/licenses/pcre2/LICENCE.md
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library; no pcre2grep/pcre2test, no pcre2-config script, no docs
+        # or man pages
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+  # tests/pkgtest.zig (its header says what it checks): the four relocated
+  # .pc files resolve to existing paths (libpcre2-posix pulls libpcre2-8
+  # through Requires), -DPCRE2_STATIC in Cflags, no absolute prefix, no
+  # build path in the archives, no C symbol defined in two of them, no
+  # dllexport directive, and tests/smoke/pcre2.c links (and runs, on
+  # Windows of the same arch: the 8-, 16- and 32-bit libraries compile and
+  # match a Unicode pattern, the POSIX wrapper, no JIT). One plain command
+  # for bash (linux) and cmd.exe (Windows).
+  - script:
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -DPCRE2_STATIC --require -lpcre2-8 --require -lpcre2-16 --require -lpcre2-32 --require -lpcre2-posix ${{ zt }} libpcre2-8,libpcre2-16,libpcre2-32,libpcre2-posix zig-libs-tests/smoke/pcre2.c
+    files:
+      source:
+        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/smoke/pcre2.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://pcre2project.github.io/pcre2/
+  license: BSD-3-Clause WITH PCRE2-exception
+  license_file: LICENCE.md
+  summary: PCRE2 (Perl compatible regular expressions; 8-, 16-, 32-bit and POSIX libraries), static libraries for Windows built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/PCRE2Project/pcre2

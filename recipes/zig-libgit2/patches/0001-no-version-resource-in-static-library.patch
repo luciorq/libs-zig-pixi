@@ -1,0 +1,23 @@
+No VERSIONINFO resource in the static library (zig-libgit2). git2.rc is
+git2.dll's version resource; libgit2 adds it to libgit2package for every
+Windows build, so a static build puts git2.rc.res into libgit2.a, an
+archive member without symbols that a link never pulls. Compiling it also
+fails on x86_64 with zig rc, the toolchain's windres: winver.h pulls
+mingw-w64's malloc.h, which includes the compiler's mm_malloc.h for x86,
+a clang resource header the rc preprocessor does not have
+("malloc.h:138:10: fatal error: 'mm_malloc.h' not found").
+
+--- a/src/libgit2/CMakeLists.txt
++++ b/src/libgit2/CMakeLists.txt
+@@ -27,8 +27,9 @@
+ list(SORT SRC_GIT2)
+ target_sources(libgit2 PRIVATE ${SRC_GIT2})
+ 
+-if(WIN32 AND NOT CYGWIN)
+-	# Add resource information on Windows
++if(WIN32 AND NOT CYGWIN AND BUILD_SHARED_LIBS)
++	# Add resource information on Windows (zig-libgit2: to the DLL only;
++	# a static archive never links a symbol-less resource member)
+ 	set(SRC_RC "git2.rc")
+ endif()
+ 

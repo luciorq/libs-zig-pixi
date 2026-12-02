@@ -34,7 +34,16 @@ they differ from this summary.
   zig-nghttp2 1.68.0, zig-libidn2 2.3.8, zig-libunistring 1.4.1,
   zig-libpsl 0.21.5 (D130), zig-libgnurx 2.6.1 (regex.pc, D131) and
   zig-protobuf 29.5 (protobuf.pc, protobuf-lite.pc, utf8_range.pc, with
-  protoc.exe; D132).
+  protoc.exe; D132); from slice 4 (slice4/PLAN.md) zig-arrow 26.0.1
+  (arrow.pc, parquet.pc, arrow-compute.pc, arrow-acero.pc,
+  arrow-dataset.pc and lib/cmake/Arrow/ArrowOptions.cmake; its headers
+  need C++20) on zig-lz4 1.10.0, zig-snappy 1.2.2, zig-re2 2024.07.02,
+  zig-utf8proc 2.10.0, zig-thrift 0.24.0, zig-simdjson 4.6.4 and
+  zig-uriparser 1.0.2 (D136); zig-libsodium 1.0.21, zig-fftw 3.3.10
+  (fftw3, fftw3f, fftw3l), zig-hiredis 1.3.0 (with hiredis_ssl),
+  zig-oniguruma 6.9.8, zig-jq 1.7.1 (libjq.pc and jq.pc), zig-libxslt
+  1.1.43 (libxslt.pc, libexslt.pc), zig-pcre2 10.47, zig-libssh 0.11.3
+  (OpenSSL) and zig-libgit2 1.9.2 (D138).
   `zig-toolchain`
   (linux-64) is the build tool, not for consumers.
 - Only published builds are part of the contract. A consumer never
@@ -55,8 +64,9 @@ they differ from this summary.
   protoc, below), `bin/` and GDAL's
   plugin directory, asserted in zig-gdal (all), zig-proj (`.exe`) and
   zig-openssl (`.exe`, `bin/`); `lib/pkgconfig/*.pc`;
-  `lib/cmake/` where upstream installs one (abseil, expat, GEOS, oneTBB;
-  not OpenSSL, PROJ, GDAL); `share/proj` (`proj.db`, `proj.ini` and
+  `lib/cmake/` where upstream installs one (abseil, expat, GEOS, oneTBB,
+  protobuf; slice 4: lz4, snappy, re2, thrift, simdjson, uriparser, pcre2,
+  arrow; not OpenSSL, PROJ, GDAL, libssh, libgit2); `share/proj` (`proj.db`, `proj.ini` and
   PROJ's other resource files) and
   `share/gdal`; `licenses/<pkg>/`.
 - No file is shared with a conda-forge package, and no header name
@@ -122,7 +132,13 @@ Written by `zig-toolchain close-pc` (toolchain/src/closepc.zig):
   (`std::__1`); never MSVC, never libstdc++. A consumer that links them
   compiles its own C++ with libc++ (r-zig-pixi does on Windows,
   CXX-STDLIB.md there).
-- `-mcpu=baseline`, no `-march=native` (toolchain/src/flags.zig); no
+- `-mcpu=baseline`, no `-march=native` (toolchain/src/flags.zig). One
+  exception: zig-arrow on win-64 compiles with Arrow's default
+  ARROW_SIMD_LEVEL SSE4_2 (`-msse4.2 -mxsave`), as CRAN's libarrow does,
+  so it needs an SSE4.2 CPU; its AVX2/AVX-512 kernels are chosen at run
+  time (slice4 D144). Code that includes thrift's protocol headers
+  (zig-thrift) needs Boost headers of its own; arrow's and parquet's
+  installed headers do not include thrift (slice4 S4-F1). No
   dllexport directive, checked by pkgtest `--no-dllexport` for the C++
   packages (abseil, onetbb, geos, proj, gdal).
 - Built and published with conda-forge zig (exact pin in variants.yaml);
