@@ -335,3 +335,66 @@ and R's fftw and fftwtools do not call sprint_plan.
   redux ok, and gert FAILED. gert itself was not the cause: its
   dependency zip failed when it downloaded rwinlib's zip.exe from GitHub
   (`HTTP status was '503 Service Unavailable'`, a network error).
+
+**S4-F10 V. The slice-4 publish (2026-12-02).** PR #16 merged (main
+45a9989). Its last PR run, 46915812430 on 7edd8d8, passed every job.
+
+There were two runs on main:
+- Push run 46935564406 (the merge, 18:05:21Z) passed every job and
+  skipped publish, as S3-F9 expects: it was created before
+  `CONDA_PUBLISH` was set.
+- Dispatch run 46972177040 (21:14:30Z) published. Per-row results:
+  - test: 17 packages tested and 0 failed on each subdir; the 16 smoke
+    programs ran OK on each (zig-arrow has none, D143);
+  - r-consumer: the 30 zig-* installs ok on both subdirs, with the
+    packages from the run's channel and r-zig build 14;
+  - smoke: 76/76 PASS on win-64 and 74/74 on win-arm64;
+  - download path (report only): gert, ssh and redux ok on win-64. On
+    win-arm64, ssh and redux are ok and gert FAILED, the third time, each
+    for the same reason (below);
+  - publish: zig-toolchain was "published, same recipe", the 34 slice-4
+    files were "new", and the upload check reported "verified on
+    universe: 34 of 34".
+
+All 17 packages are in universe's win-64 and win-arm64 repodata (17 per
+subdir, checked with `curl -L`: universe answers 303 to the storage
+host, so a check without -L sees no file). The build strings are the
+ones in S4-F9's plan row and the zig-arrow recipe tests:
+
+| package | version | win-64 | win-arm64 |
+|---|---|---|---|
+| zig-arrow | 26.0.1 | zig_3bca3fa_0 | zig_6fd7b4f_0 |
+| zig-lz4 | 1.10.0 | zig_57e2c18_0 | zig_ab293f7_0 |
+| zig-snappy | 1.2.2 | zig_d430834_0 | zig_a112d13_0 |
+| zig-utf8proc | 2.10.0 | zig_7a4aeb4_0 | zig_0bc3244_0 |
+| zig-re2 | 2024.07.02 | zig_2874abb_0 | zig_645c66d_0 |
+| zig-thrift | 0.24.0 | zig_5d1b15c_0 | zig_4a887b9_0 |
+| zig-simdjson | 4.6.4 | zig_2ef8ef2_0 | zig_07b6e72_0 |
+| zig-uriparser | 1.0.2 | zig_abe3a05_0 | zig_436a616_0 |
+| zig-libsodium | 1.0.21 | zig_53f5356_0 | zig_08ea668_0 |
+| zig-fftw | 3.3.10 | zig_33d6499_0 | zig_9d95bf9_0 |
+| zig-hiredis | 1.3.0 | zig_7eb89f0_0 | zig_9637308_0 |
+| zig-oniguruma | 6.9.8 | zig_4f2cd2a_0 | zig_3f55b3f_0 |
+| zig-jq | 1.7.1 | zig_22c8083_0 | zig_f02c4a6_0 |
+| zig-libxslt | 1.1.43 | zig_c0d279a_0 | zig_c28ce7c_0 |
+| zig-pcre2 | 10.47 | zig_3f024c7_0 | zig_2608fdf_0 |
+| zig-libssh | 0.11.3 | zig_cc83c40_0 | zig_cbe7a2f_0 |
+| zig-libgit2 | 1.9.2 | zig_ae30236_0 | zig_5301188_0 |
+
+`CONDA_PUBLISH` was deleted after the run. The strings went to
+r-zig-pixi-ed the same day. They checked all 17 in both subdirs'
+repodata, and zig-arrow's 11 zig-* dependencies. Their next step is
+zig-arrow in their Windows stress env (the `arrow:ziglibs` row, their
+ST12), after their build 15 (r-zig-pixi PR #61).
+
+gert on win-arm64 (download path, not zig-*): CRAN's zip package
+downloads https://github.com/rwinlib/zip/blob/master/zip.exe?raw=true
+(tools/getzipexe.R) and got `HTTP status was '503 Service Unavailable'`.
+That happened in all three runs on win-arm64, while win-64 passed. The
+failure is not specific to arm64. r-zig-pixi-ed saw the same 503 on an
+x64 runner (their stress job 143309599437, 2026-12-02 10:43Z). From a
+host that is not a runner, the URL answers 302, then 200 (3 of 3). So it
+is github.com refusing some hosted-runner requests on that redirect.
+Their decision, recorded in their build-15 DECISIONS.md: no code change;
+rerun only a job that fails on it. A cached zip.exe is a possible next
+wave item. Nothing to do here: the download-path step is report only.
