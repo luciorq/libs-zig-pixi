@@ -19,13 +19,15 @@ echo "zig-libtiff: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin
 # Findliblzma's, which does not carry liblzma.pc's -DLZMA_API_STATIC, so it
 # goes in CFLAGS: lzma.h dllimports without it for compilers that are not
 # GNU-like (zig cc is, so this keeps the objects as the .pc describes them).
-# tiff-cxx OFF: no libtiffxx (the R packages use the C API only).
+# tiff-cxx ON (slice5 D155): libtiffxx.a (tif_stream.cxx, TIFFStreamOpen
+# in tiffio.hxx), compiled by zig c++ against zig's libc++. CRAN unigd's
+# Makevars.win links a literal -ltiffxx, as Rtools45 ships it.
 CFLAGS="${CFLAGS} -DLZMA_API_STATIC" cmake -S . -B _build ${CMAKE_ARGS} \
   -Dtiff-tools=OFF \
   -Dtiff-tests=OFF \
   -Dtiff-contrib=OFF \
   -Dtiff-docs=OFF \
-  -Dtiff-cxx=OFF \
+  -Dtiff-cxx=ON \
   -Dtiff-opengl=OFF \
   -Dzlib=ON \
   -Dlibdeflate=ON \
@@ -60,5 +62,27 @@ rmdir "$z/lib/cmake" 2>/dev/null || true
 # libtiff-4.pc: Requires.private names every codec module (zlib libdeflate
 # libjpeg liblzma libzstd libwebp); close-pc moves them into Requires,
 # which a static -ltiff needs.
-zig-toolchain close-pc "$z/lib/pkgconfig/libtiff-4.pc"
+#
+# libtiffxx.pc (slice5 D155; libtiff and Rtools45 ship none): C consumers
+# keep libtiff-4.pc without the C++ runtime; libtiffxx.pc is -ltiffxx and
+# one -lc++ on top of it (Requires: libtiff-4), for a consumer that asks
+# pkg-config for the C++ API and for the package test's closure. unigd
+# passes -ltiffxx itself next to libtiff-4's flags and links through
+# zig c++, which brings libc++. Its variable lines are libtiff-4.pc's
+# (install prefix), so close-pc makes both relocatable the same way.
+pc="$z/lib/pkgconfig"
+v=$(sed -n 's/^Version: *//p' "$pc/libtiff-4.pc")
+[ -n "$v" ] || { echo "zig-libtiff: no Version in libtiff-4.pc" >&2; exit 1; }
+{
+  grep -E '^(prefix|exec_prefix|libdir|includedir)=' "$pc/libtiff-4.pc"
+  echo
+  echo "Name: libtiffxx"
+  echo "Description: Tag Image File Format (TIFF) library, C++ stream API (TIFFStreamOpen)"
+  echo "Version: ${v}"
+  echo "Requires: libtiff-4 = ${v}"
+  echo 'Libs: -L${libdir} -ltiffxx'
+  echo 'Cflags: -I${includedir}'
+} > "$pc/libtiffxx.pc"
+zig-toolchain close-pc "$pc/libtiff-4.pc"
+zig-toolchain close-pc --libs "-lc++" "$pc/libtiffxx.pc"
 install -Dm644 LICENSE.md "$z/licenses/libtiff/LICENSE.md"

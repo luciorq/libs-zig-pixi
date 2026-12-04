@@ -1,0 +1,19 @@
+fontconfig 2.17.1's meson build compiles the internal pattern library
+(fcpat.c, bundled into libfontconfig) with -DFcPublic=__declspec(dllexport)
+-DDLL_EXPORT on every Windows build, also a static one (the main sources
+get the same flags only through c_shared_args). In libfontconfig.a the
+FcPattern* objects then carry -export: directives: a consumer DLL would
+re-export them, and MinGW's auto-export of the DLL's own symbols stops
+(tests/pkgtest.zig --no-dllexport). Static builds take no export flags.
+
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -14,7 +14,7 @@
+                                     pattern_sources,
+                                     include_directories: incbase,
+                                     dependencies: [deps],
+-                                    c_args: win_export_args
++                                    c_args: get_option('default_library') == 'static' ? [] : win_export_args
+                     )
+ 
+ fc_sources = files([

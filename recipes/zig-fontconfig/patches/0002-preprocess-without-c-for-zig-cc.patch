@@ -1,0 +1,26 @@
+fcobjshash.h's gperf input is the C preprocessor's output of
+src/fcobjshash.gperf.h, made with meson's cc.preprocess(). meson runs it as
+`<cc> -E -P -xc ... -o <out> -c <in>`; clang lets -E win over -c, but
+`zig cc` takes the last mode flag, so it compiles the header instead and
+fails ("expected identifier or '('" at gperf's `%{`). A custom_target that
+runs the same compiler with -E and without -c gives the same output. The
+-I paths are the build and source roots (where fontconfig/fontconfig.h and
+src/fcobjs.h are); -P drops line markers, so no path reaches the output.
+
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -49,7 +49,13 @@
+ 
+ 
+ 
+-fcobjshash_h = cc.preprocess('fcobjshash.gperf.h', include_directories: incbase)
++fcobjshash_h = custom_target('fcobjshash.gperf.h.i',
++  input: 'fcobjshash.gperf.h',
++  output: 'fcobjshash.gperf.h.i',
++  command: cc.cmd_array() + ['-E', '-P', '-xc',
++    '-I' + meson.project_build_root(), '-I' + meson.project_source_root(),
++    '@INPUT@', '-o', '@OUTPUT@'],
++)
+ fcobjshash_gperf = custom_target(
+   input: fcobjshash_h,
+   output: 'fcobjshash.gperf',

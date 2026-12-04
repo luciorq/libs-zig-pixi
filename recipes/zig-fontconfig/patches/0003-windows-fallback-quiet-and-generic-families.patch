@@ -1,0 +1,81 @@
+zig-fontconfig's Windows fallback config (libs-zig-pixi slice5 D152,
+S5-F11), Windows builds only (_WIN32):
+
+1. FcInitLoadOwnConfig: with FONTCONFIG_FILE unset and no fonts.conf found
+   (FONTCONFIG_PATH's dirs, then <exe dir>\fonts), load the compiled-in
+   fallback without printing "Fontconfig error: Cannot load default config
+   file: No such file: (null)" (CRAN's Windows binaries print nothing). The
+   default-config parse still runs with complain off, which returns FcTrue
+   for a missing file and initialises the Win32 getters (fcxml.c
+   _ensureWin32GettersReady: SHGetFolderPathA) that the fallback's
+   WINDOWSUSERFONTDIR and LOCAL_APPDATA_FONTCONFIG_CACHE need. A fonts.conf
+   that exists (malformed or not) and a set FONTCONFIG_FILE behave as
+   upstream, errors included.
+2. FcInitFallbackConfig: generic families, which the fallback had none of
+   (sans-serif matched a CJK font): "sans" -> sans-serif and "mono" ->
+   monospace (R's family names), then sans-serif, serif and monospace bound
+   (binding="same", as 30-metric-aliases.conf) to the Windows core fonts
+   first, followed by their metric-compatible families, so a font set
+   installed later can take over:
+     sans-serif: Arial, Liberation Sans, Arimo, Helvetica, DejaVu Sans
+     serif:      Times New Roman, Liberation Serif, Tinos, Times, DejaVu Serif
+     monospace:  Courier New, Liberation Mono, Cousine, Courier, DejaVu Sans Mono
+
+--- a/src/fcinit.c
++++ b/src/fcinit.c
+@@ -51,6 +51,26 @@
+ 	"</include>"
+ 	"  <include ignore_missing=\"yes\" prefix=\"xdg\">fontconfig/conf.d</include>"
+ 	"  <include ignore_missing=\"yes\" prefix=\"xdg\">fontconfig/fonts.conf</include>"
++#ifdef _WIN32
++	/* Generic families for a Windows install without fonts.conf (zig-fontconfig,
++	 * libs-zig-pixi slice5 D152): R's names first (par(family = "sans"/"mono")),
++	 * then each generic family bound to the Windows core font, followed by the
++	 * metric-compatible families of 30-metric-aliases.conf, so a font set
++	 * installed later can take over. */
++	"  <alias binding=\"same\"><family>sans</family>"
++	"<prefer><family>sans-serif</family></prefer></alias>"
++	"  <alias binding=\"same\"><family>mono</family>"
++	"<prefer><family>monospace</family></prefer></alias>"
++	"  <alias binding=\"same\"><family>sans-serif</family><prefer>"
++	"<family>Arial</family><family>Liberation Sans</family><family>Arimo</family>"
++	"<family>Helvetica</family><family>DejaVu Sans</family></prefer></alias>"
++	"  <alias binding=\"same\"><family>serif</family><prefer>"
++	"<family>Times New Roman</family><family>Liberation Serif</family><family>Tinos</family>"
++	"<family>Times</family><family>DejaVu Serif</family></prefer></alias>"
++	"  <alias binding=\"same\"><family>monospace</family><prefer>"
++	"<family>Courier New</family><family>Liberation Mono</family><family>Cousine</family>"
++	"<family>Courier</family><family>DejaVu Sans Mono</family></prefer></alias>"
++#endif
+ 	"</fontconfig>";
+ 
+     config = FcConfigCreate();
+@@ -108,6 +128,28 @@
+ 
+     FcInitDebug();
+ 
++#ifdef _WIN32
++    /* zig-fontconfig (libs-zig-pixi slice5 D152): with FONTCONFIG_FILE unset
++     * and no fonts.conf in FONTCONFIG_PATH or <exe dir>\fonts, use the
++     * fallback config without "Fontconfig error: Cannot load default config
++     * file". The parse still runs, with complain off: it returns FcTrue for
++     * the missing file and sets up the Win32 getters (SHGetFolderPathA) that
++     * the fallback's WINDOWSUSERFONTDIR and LOCAL_APPDATA_FONTCONFIG_CACHE
++     * need. A fonts.conf that exists, or a FONTCONFIG_FILE that is set, is
++     * loaded and reported as upstream. */
++    if (!getenv ("FONTCONFIG_FILE")) {
++	FcChar8 *file = FcConfigGetFilename (config, NULL);
++
++	if (!file) {
++	    const FcChar8 *sysroot = FcConfigGetSysRoot (config);
++
++	    (void)FcConfigParseAndLoad (config, 0, FcFalse);
++	    return FcInitFallbackConfigWithFilter (config, sysroot);
++	}
++	FcStrFree (file);
++    }
++#endif
++
+     if (!FcConfigParseAndLoad (config, 0, FcTrue)) {
+ 	const FcChar8 *sysroot = FcConfigGetSysRoot (config);
+ 	FcConfig      *fallback = FcInitFallbackConfigWithFilter (config, sysroot);

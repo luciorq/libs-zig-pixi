@@ -4,7 +4,8 @@
 # the host env (ARROW_DEPENDENCY_SOURCE=SYSTEM, slice4 D136); xsimd and
 # rapidjson are header-only build inputs installed into a build-local
 # prefix first (D139). The feature set is CRAN's Windows libarrow
-# (ci/scripts/PKGBUILD) without S3, GCS and mimalloc (slice4 D142).
+# (ci/scripts/PKGBUILD) without S3 and GCS; mimalloc from the zig-mimalloc
+# package (slice5 D150, patch 0002), not Arrow's vendored build.
 # zig-toolchain's activation script set CMAKE_ARGS, ZIG_LIBS_PREFIX, CXX, ...
 set -euo pipefail
 : "${ZIG_LIBS_PREFIX:?zig-toolchain activation did not run}"
@@ -90,7 +91,8 @@ EOF
 # apply: compute, acero, dataset, filesystem, csv, json, parquet; every
 # codec (lz4, snappy, zlib, zstd, brotli, bz2) and re2/utf8proc on, all as
 # static SYSTEM packages; CMAKE_UNITY_BUILD off ("some compute
-# functionality segfaults"); no jemalloc or mimalloc; no S3/GCS/Azure;
+# functionality segfaults"); mimalloc (as CRAN's libarrow) through
+# patch 0002, no jemalloc; no S3/GCS/Azure;
 # no parquet encryption (it needs OpenSSL; R's arrow does not expose it).
 # ARROW_PACKAGE_KIND makes the build say what it is in arrow::GetBuildInfo.
 cmake -S cpp -B _build ${CMAKE_ARGS} -G Ninja \
@@ -129,7 +131,7 @@ cmake -S cpp -B _build ${CMAKE_ARGS} -G Ninja \
   -DARROW_ORC=OFF \
   -DARROW_IPC=ON \
   -DARROW_JEMALLOC=OFF \
-  -DARROW_MIMALLOC=OFF \
+  -DARROW_MIMALLOC=ON \
   -DARROW_USE_GLOG=OFF \
   -DARROW_WITH_BACKTRACE=OFF \
   -DARROW_WITH_OPENTELEMETRY=OFF \
@@ -149,6 +151,12 @@ cmake -S cpp -B _build ${CMAKE_ARGS} -G Ninja \
   -DARROW_BZ2_USE_SHARED=OFF \
   -DARROW_THRIFT_USE_SHARED=OFF \
   -DARROW_RE2_LINKAGE=static
+# patch 0002: mimalloc comes from mimalloc.pc; the vendored path would
+# add an ExternalProject (a download) named mimalloc_ep
+grep -q '^MIMALLOC_FOUND:INTERNAL=1$' _build/CMakeCache.txt \
+  || { echo "zig-arrow: mimalloc.pc was not found" >&2; exit 1; }
+! grep -q 'mimalloc_ep' _build/build.ninja \
+  || { echo "zig-arrow: Arrow configured its vendored mimalloc (mimalloc_ep)" >&2; exit 1; }
 cmake --build _build
 cmake --install _build
 
@@ -175,6 +183,9 @@ pcd="$z/lib/pkgconfig"
 grep -q '^Requires:.*liburiparser' "$pcd/arrow.pc" && ! grep -q '^Requires:.*simdjson' "$pcd/arrow.pc" \
   || { echo "zig-arrow: arrow.pc's Requires changed:" >&2; cat "$pcd/arrow.pc" >&2; exit 1; }
 sed -i 's/^\(Requires:.*\)$/\1 simdjson/' "$pcd/arrow.pc"
+# patch 0002 names zig-mimalloc's module in arrow.pc's Requires
+grep -q '^Requires:.* mimalloc\( \|$\)' "$pcd/arrow.pc" \
+  || { echo "zig-arrow: arrow.pc does not require mimalloc:" >&2; cat "$pcd/arrow.pc" >&2; exit 1; }
 # libarrow.a imports CoTaskMemFree (ole32), which zig does not link by
 # default and Arrow's CMake export does not name (R's arrow adds -lole32
 # itself in configure.win; other consumers would not): in arrow.pc's Libs

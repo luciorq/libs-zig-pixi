@@ -1,0 +1,163 @@
+# zig-cairo: cairo (2D vector graphics: image, PNG, PDF, PostScript, SVG
+# and Win32 surfaces), static only, for Windows (win-64, win-arm64),
+# cross-built on linux with zig-toolchain through cairo's own meson build
+# (D1), on zig-pixman, zig-freetype, zig-fontconfig, zig-libpng and
+# zig-zlib. Version 1.18.6, the cairo of r-zig's own winCairo.dll (slice5
+# D149, S5-F4); the features Rtools45's cairo has for packages (D148,
+# D149): FreeType, fontconfig, Win32 (GDI) and DirectWrite font backends;
+# image, recording, PNG, PDF, PS, SVG, script, tee and Win32 surfaces. The
+# DirectWrite backend is C++: cairo.pc names zig's libc++ (-lc++).
+# Installed under the private sub-prefix Library/zig-libs/<zig triple>/
+# (D2): lib/libcairo.a and lib/libcairo-script-interpreter.a,
+# include/cairo/*.h, lib/pkgconfig/cairo.pc (closed, relocatable; Cflags
+# -DCAIRO_WIN32_STATIC_BUILD) and upstream's per-feature .pc files
+# (cairo-ft, cairo-fc, cairo-png, cairo-pdf, ...), licenses/cairo/. For R
+# packages (Cairo, unigd; later magick and rsvg through librsvg).
+context:
+  version: ${{ cairo_version }}
+  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
+  sub: Library/zig-libs/${{ zt }}
+
+package:
+  name: zig-cairo
+  version: ${{ version }}
+
+source:
+  # the release tarball (the sha256 is cairographics.org's own
+  # cairo-<v>.tar.xz.sha256sum, and r-zig's zigbuild/cairo.zig's)
+  - url: https://cairographics.org/releases/cairo-${{ version }}.tar.xz
+    sha256: 1c767308174337a74694da0f3ec069c271452163a1ef4540964c50c301f157d4
+    patches:
+      # CAIRO_WIN32_STATIC_BUILD for the C++ DirectWrite source too (else
+      # its public functions are dllexport) and in cairo.pc's Cflags (else
+      # consumers declare cairo's API dllimport); the patch says why
+      - patches/0001-static-build-define-for-cpp-and-cairo-pc.patch
+  # the package test (tests/pkgtest.zig, tests/smoke/cairo.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11): the upstream-zig leg sets ZIG_BIN to PyPI
+      # ziglang's zig; empty means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # meson and ninja; python runs meson and cairo's version.py (the
+    # project version); pkgconf finds the zig-* dependencies for meson
+    # (the cross file's pkg-config; PKG_CONFIG_LIBDIR is the host's
+    # zig-libs, never a build machine's .pc files, slice4 S4-F7). Exact:
+    # in the hash (variants.yaml).
+    - meson ==${{ meson }}
+    - ninja ==${{ ninja }}
+    - python ==${{ python }}
+    - pkgconf ==${{ pkgconf }}
+  host:
+    - zig-pixman
+    - zig-freetype
+    - zig-fontconfig
+    - zig-libpng
+    - zig-zlib
+  run_exports:
+    weak:
+      # libcairo.so.2 since 1.0; new API comes with minor releases
+      - ${{ pin_subpackage("zig-cairo", upper_bound="x.x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libcairo.a
+          - ${{ sub }}/lib/libcairo-script-interpreter.a
+          - ${{ sub }}/include/cairo/cairo.h
+          - ${{ sub }}/include/cairo/cairo-features.h
+          - ${{ sub }}/include/cairo/cairo-ft.h
+          - ${{ sub }}/include/cairo/cairo-win32.h
+          - ${{ sub }}/include/cairo/cairo-dwrite.h
+          - ${{ sub }}/include/cairo/cairo-pdf.h
+          - ${{ sub }}/include/cairo/cairo-ps.h
+          - ${{ sub }}/include/cairo/cairo-svg.h
+          - ${{ sub }}/include/cairo/cairo-script.h
+          - ${{ sub }}/include/cairo/cairo-tee.h
+          - ${{ sub }}/include/cairo/cairo-script-interpreter.h
+          - ${{ sub }}/lib/pkgconfig/cairo.pc
+          - ${{ sub }}/lib/pkgconfig/cairo-ft.pc
+          - ${{ sub }}/lib/pkgconfig/cairo-fc.pc
+          - ${{ sub }}/lib/pkgconfig/cairo-png.pc
+          - ${{ sub }}/lib/pkgconfig/cairo-pdf.pc
+          - ${{ sub }}/lib/pkgconfig/cairo-ps.pc
+          - ${{ sub }}/lib/pkgconfig/cairo-svg.pc
+          - ${{ sub }}/lib/pkgconfig/cairo-script.pc
+          - ${{ sub }}/lib/pkgconfig/cairo-tee.pc
+          - ${{ sub }}/lib/pkgconfig/cairo-win32.pc
+          - ${{ sub }}/lib/pkgconfig/cairo-win32-font.pc
+          - ${{ sub }}/lib/pkgconfig/cairo-dwrite-font.pc
+          - ${{ sub }}/lib/pkgconfig/cairo-script-interpreter.pc
+          - ${{ sub }}/licenses/cairo/COPYING
+          - ${{ sub }}/licenses/cairo/COPYING-LGPL-2.1
+          - ${{ sub }}/licenses/cairo/COPYING-MPL-1.1
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library, no programs (csi-replay, csi-exec are built, not
+        # installed), no cairo-gobject (glib off)
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+          - ${{ sub }}/lib/cmake/**
+          - ${{ sub }}/lib/pkgconfig/cairo-gobject.pc
+  # tests/pkgtest.zig (its header says what it checks): every .pc cairo
+  # installs, in one pkgconf call; cairo.pc pulls zig-pixman's pixman-1,
+  # zig-fontconfig's fontconfig (with freetype2, expat), zig-libpng's
+  # libpng and zig-zlib's zlib through Requires, and names -lc++ (the
+  # DirectWrite backend) and the Windows libraries; Cflags carries
+  # -DCAIRO_WIN32_STATIC_BUILD. Not --libcxx: the C++ object uses only
+  # the C++ ABI runtime (no std::__1 symbol), so that check finds nothing
+  # to look at. The relocated .pc files resolve to existing paths, no
+  # absolute prefix in them, no build path in the archives, no C symbol
+  # defined in two archives of the closure, no dllexport directive, and
+  # tests/smoke/cairo.c links (and runs, on Windows of the same arch:
+  # image surface fills and strokes checked pixel by pixel, text through
+  # cairo-ft on a fontconfig-matched "sans-serif", through the toy font
+  # "Arial" (DirectWrite) and through the Win32 GDI font backend, PNG
+  # written to memory and read back, PDF, SVG, PS and CairoScript to
+  # memory streams, a recording surface replayed). One plain command for
+  # bash (linux) and cmd.exe (Windows).
+  - script:
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -DCAIRO_WIN32_STATIC_BUILD --require -lcairo --require -lcairo-script-interpreter --require -lpixman-1 --require -lfontconfig --require -lfreetype --require -lpng16 --require -lz --require -lc++ --require -lole32 --require -luser32 --require -lgdi32 --require -lmsimg32 --require -ldwrite --require -ld2d1 --require -lwindowscodecs --forbid -lstdc++ --forbid -lintl ${{ zt }} cairo,cairo-ft,cairo-fc,cairo-png,cairo-pdf,cairo-ps,cairo-svg,cairo-script,cairo-tee,cairo-win32,cairo-win32-font,cairo-dwrite-font,cairo-script-interpreter zig-libs-tests/smoke/cairo.c
+    files:
+      source:
+        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/smoke/cairo.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://www.cairographics.org/
+  # COPYING: the user's choice of LGPL 2.1 or MPL 1.1
+  license: LGPL-2.1-only OR MPL-1.1
+  license_file:
+    - COPYING
+    - COPYING-LGPL-2.1
+    - COPYING-MPL-1.1
+  summary: cairo (2D graphics library), static library for Windows built with zig (private zig-libs sub-prefix)
+  repository: https://gitlab.freedesktop.org/cairo/cairo

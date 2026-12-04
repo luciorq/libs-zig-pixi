@@ -1,0 +1,19 @@
+From: zig-poppler recipe
+Subject: [PATCH] gfile.cc: include <cstdlib> for _MAX_PATH
+
+openFile() (the _WIN32 branch) uses _MAX_PATH, which MinGW-w64 defines in
+stdlib.h. gfile.cc does not include it and gets it by accident through
+windows.h: on x86_64 the x86 intrinsics headers (mm_malloc.h) include
+stdlib.h, on aarch64-windows-gnu nothing does, so the aarch64 build fails
+with "use of undeclared identifier '_MAX_PATH'" (gfile.cc:190).
+
+--- a/goo/gfile.cc
++++ b/goo/gfile.cc
+@@ -45,6 +45,7 @@
+ #    include <pwd.h>
+ #endif // _WIN32
+ #include <cstdio>
++#include <cstdlib>
+ #include <limits>
+ #include "GooString.h"
+ #include "gfile.h"

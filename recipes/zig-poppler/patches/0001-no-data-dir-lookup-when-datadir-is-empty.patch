@@ -1,0 +1,40 @@
+From: zig-poppler recipe
+Subject: [PATCH] no data directory lookup when POPPLER_DATADIR is empty
+
+zig-poppler builds with ENABLE_RELOCATABLE=OFF (that option defines
+DllMain in libpoppler.a, which a static archive must not do) and
+POPPLER_DATADIR "" (the default is the install prefix, a build path).
+Upstream then appends "/nameToUnicode", "/cidToUnicode", "/unicodeMap",
+"/cMap" and "/cidfmap" to the empty string, which on Windows are
+directories at the root of the current drive. With this patch an empty
+data directory means none: the encoding files come only from
+poppler::set_data_dir() / GlobalParamsIniter::setCustomDataDir(), as
+pdftools does on Windows (R/onload.R, set_poppler_data()).
+
+--- a/poppler/GlobalParams.cc
++++ b/poppler/GlobalParams.cc
+@@ -460,6 +460,12 @@
+ void GlobalParams::scanEncodingDirs()
+ {
+     std::string dataRoot = !popplerDataDir.empty() ? popplerDataDir : std::string { POPPLER_DATADIR };
++    // no compiled-in data directory (zig-poppler builds with
++    // POPPLER_DATADIR ""): without poppler::set_data_dir() there is nothing
++    // to scan, rather than "/cMap" etc. at the root of the current drive
++    if (dataRoot.empty()) {
++        return;
++    }
+ 
+     std::error_code ec; // if ec is set, we also get the end iterator, so that's kind of okay.  If not creating with a error code, we get an exception if poppler data is missing
+     for (const auto &entry : std::filesystem::directory_iterator { dataRoot + "/nameToUnicode", ec }) {
+--- a/poppler/GlobalParamsWin.cc
++++ b/poppler/GlobalParamsWin.cc
+@@ -377,7 +377,8 @@
+     const std::string fileName = std::string(dataRoot).append("/cidfmap");
+ 
+     // try to open file
+-    const std::unique_ptr<GooFile> file = GooFile::open(fileName);
++    // no compiled-in data directory (POPPLER_DATADIR ""): no cidfmap
++    const std::unique_ptr<GooFile> file = dataRoot.empty() ? nullptr : GooFile::open(fileName);
+ 
+     if (file) {
+         Parser *parser;

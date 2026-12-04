@@ -3,8 +3,9 @@
 # linux with zig-toolchain through Arrow's own CMake build (cpp/). The
 # C++ release of CRAN's arrow 26.0.1.1 (r-zig-pixi's request, slice4
 # PLAN.md). Features: compute, acero, dataset, parquet, csv, json and the
-# local filesystem; no S3, GCS, Azure, Flight, Gandiva or mimalloc
-# (slice4 D142). Every compression and text library is a zig-* package
+# local filesystem, and the mimalloc memory pool from zig-mimalloc
+# (slice5 D150; build 0 had none, slice4 D142); no S3, GCS, Azure, Flight
+# or Gandiva. Every compression and text library is a zig-* package
 # (D136); rapidjson, xsimd and Boost's headers are build-only inputs
 # (D139).
 # Installed under the private sub-prefix Library/zig-libs/<zig triple>/
@@ -25,6 +26,10 @@ package:
 source:
   - url: https://archive.apache.org/dist/arrow/arrow-${{ version }}/apache-arrow-${{ version }}.tar.gz
     sha256: 1dd1b6701d9de58a4ed82b107539682f46ef6b9e22747e18e03204125c05a987
+    patches:
+      # ARROW_MIMALLOC takes zig-mimalloc through pkg-config, not Arrow's
+      # vendored ExternalProject (the patch says why)
+      - patches/0002-mimalloc-from-pkg-config.patch
   # header-only build inputs (D139), the versions Arrow 26.0.1 pins in
   # cpp/thirdparty/versions.txt (same sha256); installed into a build-local
   # prefix by build.sh, not packaged
@@ -51,7 +56,8 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  # 1: ARROW_MIMALLOC on, zig-mimalloc (slice5 D150)
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -90,6 +96,8 @@ requirements:
     - zig-thrift
     - zig-simdjson
     - zig-uriparser
+    # Arrow's mimalloc memory pool (slice5 D150; patch 0002)
+    - zig-mimalloc
   run_exports:
     weak:
       # Arrow's C++ ABI changes with every major release; R's
@@ -135,13 +143,17 @@ tests:
   # Requires (zig-simdjson, zig-thrift, zig-re2 with abseil, ...), with
   # CRAN's five static defines in Cflags (--require); the archives use
   # libc++ (--libcxx), define no C symbol twice and carry no dllexport
-  # directives. No smoke program (slice4 D143): Arrow 26's headers need
-  # C++20 (std::span) and pkgtest compiles with zig's default standard;
+  # directives; arrow.pc requires mimalloc (-lmimalloc, slice5 D150), and
+  # libarrow.a holds no mimalloc copy of its own (--unique-c-symbols
+  # against libmimalloc.a). No smoke program (slice4 D143): Arrow 26's
+  # headers need C++20 (std::span) and pkgtest compiles with zig's default
+  # standard;
   # r-consumer installs R's arrow (CXX_STD = CXX20) on both Windows arches
   # and its smoke runs compute, CSV, JSON, Parquet with each codec and a
-  # dataset.
+  # dataset. tests/smoke/arrow-pool.cpp (default pool is mimalloc) is
+  # linked outside the recipe test, with -std=c++20.
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --libcxx --unique-c-symbols --no-dllexport --require -DARROW_STATIC --require -DARROW_COMPUTE_STATIC --require -DPARQUET_STATIC --require -DARROW_DS_STATIC --require -DARROW_ACERO_STATIC --require -larrow --require -lparquet --require -larrow_compute --require -larrow_acero --require -larrow_dataset --require -lthrift --require -lre2 --require -lutf8proc --require -lsnappy --require -llz4 --require -lsimdjson --require -luriparser --require -lole32 ${{ zt }} arrow,parquet,arrow-compute,arrow-acero,arrow-dataset
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --libcxx --unique-c-symbols --no-dllexport --require -DARROW_STATIC --require -DARROW_COMPUTE_STATIC --require -DPARQUET_STATIC --require -DARROW_DS_STATIC --require -DARROW_ACERO_STATIC --require -larrow --require -lparquet --require -larrow_compute --require -larrow_acero --require -larrow_dataset --require -lthrift --require -lre2 --require -lutf8proc --require -lsnappy --require -llz4 --require -lsimdjson --require -luriparser --require -lmimalloc --require -lole32 ${{ zt }} arrow,parquet,arrow-compute,arrow-acero,arrow-dataset
     files:
       source:
         - zig-libs-tests/pkgtest.zig

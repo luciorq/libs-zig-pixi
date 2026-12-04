@@ -1,0 +1,114 @@
+# zig-lcms2: Little CMS 2 (colour management engine, MIT), static only,
+# for Windows (win-64, win-arm64), cross-built on linux with zig-toolchain
+# through lcms2's own meson build (slice5 D145, D146: Rtools45's 2.18).
+# The library alone: no utilities (jpgicc, tificc, linkicc, transicc,
+# psicc), so no libjpeg/libtiff; no fast-float or threaded plugins (GPL-3,
+# the core is MIT). Installed under the private sub-prefix
+# Library/zig-libs/<zig triple>/ (D2): lib/liblcms2.a, include/lcms2.h,
+# include/lcms2_plugin.h, lib/pkgconfig/lcms2.pc (closed, relocatable),
+# licenses/lcms2/.
+context:
+  version: ${{ lcms2_version }}
+  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
+  sub: Library/zig-libs/${{ zt }}
+  # the other arch's sub-prefix: must stay empty (a failed build of the
+  # other subdir left files in the shared host prefix while the build task
+  # used --no-build-id, slice5 S5-F6; kept as a guard)
+  other: Library/zig-libs/${{ "x86_64-windows-gnu" if target_platform == "win-arm64" else "aarch64-windows-gnu" }}
+
+package:
+  name: zig-lcms2
+  version: ${{ version }}
+
+source:
+  # the release asset (GitHub release lcms<version>; the same file as
+  # sourceforge's lcms/<version>/lcms2-<version>.tar.gz)
+  - url: https://github.com/mm2/Little-CMS/releases/download/lcms${{ version }}/lcms2-${{ version }}.tar.gz
+    sha256: ee67be3566f459362c1ee094fde2c159d33fa0390aa4ed5f5af676f9e5004347
+  # the package test (tests/pkgtest.zig, tests/smoke/lcms2.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11): the upstream-zig leg sets ZIG_BIN to PyPI
+      # ziglang's zig; empty means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # exact: puts the build tools in the hash (variants.yaml); pkgconf is
+    # the cross file's pkg-config (no dependency is looked up: jpeg and
+    # tiff are disabled)
+    - meson ==${{ meson }}
+    - ninja ==${{ ninja }}
+    - python ==${{ python }}
+    - pkgconf ==${{ pkgconf }}
+  run_exports:
+    weak:
+      # lcms2 keeps its ABI within 2.x (soname liblcms2.so.2); new
+      # functions arrive in minor releases
+      - ${{ pin_subpackage("zig-lcms2", upper_bound="x.x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/liblcms2.a
+          - ${{ sub }}/include/lcms2.h
+          - ${{ sub }}/include/lcms2_plugin.h
+          - ${{ sub }}/lib/pkgconfig/lcms2.pc
+          - ${{ sub }}/licenses/lcms2/LICENSE
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library, no utilities, no GPL-3 plugins
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+          - ${{ sub }}/lib/liblcms2_fast_float*
+          - ${{ sub }}/lib/liblcms2_threaded*
+          - ${{ sub }}/lib/cmake/**
+          - ${{ other }}/**
+  # tests/pkgtest.zig (its header says what it checks): lcms2.pc gives
+  # -llcms2 alone (no -ljpeg, -ltiff, -lpthread: liblcms2.a uses Win32
+  # critical sections, not pthreads, on Windows); the relocated .pc
+  # resolves to existing paths, no absolute prefix in it, no build path in
+  # the archive, no dllexport directive, and tests/smoke/lcms2.c links
+  # (and runs, on Windows of the same arch: sRGB and Lab v4 profiles, an
+  # sRGB->Lab->sRGB round trip on known colours, a profile saved to memory
+  # and reopened). One plain command for bash (linux) and cmd.exe
+  # (Windows).
+  - script:
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -llcms2 --forbid -ljpeg --forbid -ltiff --forbid -lpthread --forbid -pthread ${{ zt }} lcms2 zig-libs-tests/smoke/lcms2.c
+    files:
+      source:
+        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/smoke/lcms2.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://www.littlecms.com/
+  license: MIT
+  license_file: LICENSE
+  summary: Little CMS 2 colour management library, static library for Windows built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/mm2/Little-CMS
