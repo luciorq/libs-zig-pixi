@@ -43,7 +43,23 @@ they differ from this summary.
   (fftw3, fftw3f, fftw3l), zig-hiredis 1.3.0 (with hiredis_ssl),
   zig-oniguruma 6.9.8, zig-jq 1.7.1 (libjq.pc and jq.pc), zig-libxslt
   1.1.43 (libxslt.pc, libexslt.pc), zig-pcre2 10.47, zig-libssh 0.11.3
-  (OpenSSL) and zig-libgit2 1.9.2 (D138).
+  (OpenSSL) and zig-libgit2 1.9.2 (D138); from slice 5 (slice5/PLAN.md)
+  zig-libzmq 4.3.5 (libzmq.pc, CURVE through libsodium, no IPC or DRAFT),
+  zig-libarchive 3.8.5 (OpenSSL digests, CNG for zip AES),
+  zig-mariadb-connector-c 3.2.7 (libmariadbclient.pc and libmariadb.pc,
+  OpenSSL TLS, every client plugin built in), zig-mimalloc 3.4.1 (no
+  malloc override; zig-arrow 26.0.1 build 1 uses it for its default
+  memory pool, D150), zig-pixman 0.46.4, zig-fontconfig 2.17.1 (a
+  compiled-in Windows fallback config: Windows and per-user font
+  folders, no message when no fonts.conf exists, sans/sans-serif Arial,
+  serif Times New Roman, mono/monospace Courier New, D152), zig-cairo
+  1.18.6 (FreeType, fontconfig, Win32, DirectWrite, PNG, PDF, PS, SVG,
+  script; cairo.pc carries -DCAIRO_WIN32_STATIC_BUILD, D149), zig-lcms2
+  2.18, zig-openjpeg 2.5.4 (libopenjp2.pc, -DOPJ_STATIC), zig-poppler
+  26.01.0 (poppler.pc and poppler-cpp.pc, Splash, Windows font lookup,
+  no signatures) and zig-poppler-data 0.4.12 (poppler-data.pc's
+  poppler_datadir); zig-libtiff 4.7.1 build 1 adds libtiffxx.a and
+  libtiffxx.pc (D155).
   `zig-toolchain`
   (linux-64) is the build tool, not for consumers.
 - Only published builds are part of the contract. A consumer never
@@ -66,9 +82,11 @@ they differ from this summary.
   zig-openssl (`.exe`, `bin/`); `lib/pkgconfig/*.pc`;
   `lib/cmake/` where upstream installs one (abseil, expat, GEOS, oneTBB,
   protobuf; slice 4: lz4, snappy, re2, thrift, simdjson, uriparser, pcre2,
-  arrow; not OpenSSL, PROJ, GDAL, libssh, libgit2); `share/proj` (`proj.db`, `proj.ini` and
-  PROJ's other resource files) and
-  `share/gdal`; `licenses/<pkg>/`.
+  arrow; not OpenSSL, PROJ, GDAL, libssh, libgit2, nor any slice-5
+  library); `share/proj` (`proj.db`, `proj.ini` and
+  PROJ's other resource files),
+  `share/gdal` and `share/poppler` (zig-poppler-data's encoding files,
+  which pdftools copies into itself at install time); `licenses/<pkg>/`.
 - No file is shared with a conda-forge package, and no header name
   collides with one zig ships (CONVENTIONS.md, DESIGN.md 5.4).
 - PROJ and GDAL embed their resource files, so they work without
