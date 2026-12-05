@@ -51,7 +51,7 @@ No agent-instruction file (such as `AGENTS.md`) anywhere in the repo. Rules go h
 
 - Names are `zig-<upstream name>`.
 - Static archives `lib<n>.a` only: no DLL, no `lib<n>.dll.a`, no `<n>.lib`. The recipe test asserts their absence.
-- Everything installs under `<envdir>/zig-libs/<zig-triple>/` (`<envdir>` = `$PREFIX/Library` on Windows, `$PREFIX` on unix). No file in common with any conda-forge package; no header name that zig itself ships.
+- Everything installs under `<envdir>/zig-libs/<zig-triple>/` (`<envdir>` = `$PREFIX/Library` on Windows, `$PREFIX` on unix). The one exception is a noarch data package that follows conda-forge's layout for its kind (zig-font-ttf-liberation: `fonts/`, `etc/fonts/conf.avail/`; CONTRACT.md 2, slice6 D162). No file in common with any conda-forge package; no header name that zig itself ships.
 - Host requirements contain only zig-* packages.
 - Licence files in `about.license_file` and under `zig-libs/<triple>/licenses/<pkg>/`.
 
