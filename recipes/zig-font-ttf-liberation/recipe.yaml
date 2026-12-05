@@ -1,0 +1,84 @@
+# zig-font-ttf-liberation: the Liberation 2.1.5 fonts (Sans, Serif, Mono;
+# metric-compatible with Arial, Times New Roman and Courier New), the one
+# font set r-zig bundles on every OS (slice6 PLAN.md; slice5 D154, D158).
+# Data only and noarch: generic, so one package serves all six subdirs.
+# This is the one package outside CONTRACT 2's Library/zig-libs/<triple>/
+# layout (D162): conda-forge's font-ttf-* layout instead, the same
+# relative paths on every OS:
+#   fonts/liberation/Liberation{Sans,Serif,Mono}-{Regular,Bold,Italic,BoldItalic}.ttf
+#   etc/fonts/conf.avail/30-zig-liberation-aliases.conf  (alias rules only,
+#     no <dir>; not in conf.d, so nothing enables it by itself: r-zig's
+#     fonts.conf includes it unless R_ZIG_SYSTEM_FONTS is set, D163)
+#   share/licenses/zig-font-ttf-liberation/LICENSE
+# Built on linux-64 in CI's toolchain job (D164); no compiler.
+context:
+  version: ${{ liberation_version }}
+
+package:
+  name: zig-font-ttf-liberation
+  version: ${{ version }}
+
+source:
+  # upstream attaches the release tarballs to the release notes (GitHub
+  # "files"), not as release assets
+  - url: https://github.com/liberationfonts/liberation-fonts/files/7261482/liberation-fonts-ttf-${{ version }}.tar.gz
+    sha256: 7191c669bf38899f73a2094ed00f7b800553364f90e2637010a69c0e268f25d0
+  - path: 30-zig-liberation-aliases.conf
+    target_directory: conf
+
+build:
+  number: 0
+  noarch: generic
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    - mkdir -p "$PREFIX/fonts/liberation" "$PREFIX/etc/fonts/conf.avail" "$PREFIX/share/licenses/zig-font-ttf-liberation"
+    - install -m 644 Liberation*.ttf "$PREFIX/fonts/liberation/"
+    - install -m 644 conf/30-zig-liberation-aliases.conf "$PREFIX/etc/fonts/conf.avail/"
+    - install -m 644 LICENSE "$PREFIX/share/licenses/zig-font-ttf-liberation/LICENSE"
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - fonts/liberation/LiberationSans-Regular.ttf
+          - fonts/liberation/LiberationSans-Bold.ttf
+          - fonts/liberation/LiberationSans-Italic.ttf
+          - fonts/liberation/LiberationSans-BoldItalic.ttf
+          - fonts/liberation/LiberationSerif-Regular.ttf
+          - fonts/liberation/LiberationSerif-Bold.ttf
+          - fonts/liberation/LiberationSerif-Italic.ttf
+          - fonts/liberation/LiberationSerif-BoldItalic.ttf
+          - fonts/liberation/LiberationMono-Regular.ttf
+          - fonts/liberation/LiberationMono-Bold.ttf
+          - fonts/liberation/LiberationMono-Italic.ttf
+          - fonts/liberation/LiberationMono-BoldItalic.ttf
+          - etc/fonts/conf.avail/30-zig-liberation-aliases.conf
+          - share/licenses/zig-font-ttf-liberation/LICENSE
+        # nothing enables the aliases by itself (D163), and nothing goes
+        # under Library/ (the same relative paths on every OS)
+        not_exists:
+          - etc/fonts/conf.d/**
+          - etc/fonts/fonts.conf
+          - Library/**
+  # The alias file does what r-zig's fonts.conf relies on, with
+  # conda-forge's fontconfig and its stock conf.d rules (60-latin.conf
+  # prefers DejaVu, from font-ttf-dejavu): included before conf.d, it
+  # makes sans-serif/serif/monospace and R's sans/mono resolve to
+  # Liberation; without it they resolve to DejaVu, and Liberation is
+  # still found by name (the R_ZIG_SYSTEM_FONTS case). test-fonts.sh says
+  # how.
+  - script:
+      - bash test-fonts.sh
+    files:
+      recipe:
+        - test-fonts.sh
+    requirements:
+      run:
+        - fontconfig
+        - font-ttf-dejavu
+
+about:
+  homepage: https://github.com/liberationfonts/liberation-fonts
+  license: OFL-1.1
+  license_file: LICENSE
+  summary: Liberation 2.1.5 fonts (Sans, Serif, Mono; metric-compatible with Arial, Times New Roman, Courier New), the font set r-zig bundles on every OS
