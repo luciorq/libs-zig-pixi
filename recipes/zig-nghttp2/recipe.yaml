@@ -1,15 +1,19 @@
 # zig-nghttp2: nghttp2's HTTP/2 C library (libnghttp2), static only, for
-# Windows (win-64, win-arm64), cross-built on linux with zig-toolchain
-# through nghttp2's own CMake build, the library only (ENABLE_LIB_ONLY: no
+# Windows (win-64, win-arm64), linux (linux-64, linux-aarch64) and macOS
+# (osx-64, osx-arm64), cross-built on linux with zig-toolchain through
+# nghttp2's own CMake build, the library only (ENABLE_LIB_ONLY: no
 # nghttp/nghttpd/nghttpx/h2load, no HPACK tools, examples, tests or docs),
 # for libcurl's HTTP/2 (slice3 D130). Installed under the private
-# sub-prefix Library/zig-libs/<zig triple>/ (D2): lib/libnghttp2.a,
-# include/nghttp2/, lib/pkgconfig/libnghttp2.pc (closed, relocatable,
-# -DNGHTTP2_STATICLIB in Cflags), licenses/nghttp2/.
+# sub-prefix zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7
+# D168): lib/libnghttp2.a, include/nghttp2/, lib/pkgconfig/libnghttp2.pc
+# (closed, relocatable, -DNGHTTP2_STATICLIB in Cflags), licenses/nghttp2/.
 context:
   version: ${{ nghttp2_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
 
 package:
   name: zig-nghttp2
@@ -19,13 +23,13 @@ source:
   # sha256 as the GitHub release asset's digest
   - url: https://github.com/nghttp2/nghttp2/releases/download/v${{ version }}/nghttp2-${{ version }}.tar.xz
     sha256: 5511d3128850e01b5b26ec92bf39df15381c767a63441438b25ad6235def902c
-  # the package test (tests/pkgtest.zig, tests/smoke/nghttp2.c), for
+  # the package test (tests/pkgtest2.zig, tests/smoke/nghttp2.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -62,28 +66,32 @@ tests:
           - ${{ sub }}/lib/pkgconfig/libnghttp2.pc
           - ${{ sub }}/licenses/nghttp2/COPYING
         # static only (D3): no DLL, no import library, no MSVC-named
-        # library; no programs, no docs, no CMake config
+        # library, no shared object or dylib; no programs, no docs, no
+        # CMake config
         not_exists:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.exe"
           - ${{ sub }}/bin/**
           - ${{ sub }}/share/**
           - ${{ sub }}/lib/cmake/**
-  # tests/pkgtest.zig (its header says what it checks): the relocated .pc
+  # tests/pkgtest2.zig (its header says what it checks): the relocated .pc
   # resolves to existing paths, has -DNGHTTP2_STATICLIB (nghttp2.h
-  # dllimports every function without it), no absolute prefix in it, no
-  # build path in libnghttp2.a, no C symbol in two archives, no dllexport
-  # directive, and tests/smoke/nghttp2.c links (and runs, on Windows of the
-  # same arch: the version, an HPACK deflate/inflate round trip, a client
-  # session's connection preface and SETTINGS frame). One plain command for
-  # bash (linux) and cmd.exe (Windows).
+  # dllimports every function without it on Windows), no absolute prefix
+  # in it, no build path in libnghttp2.a, no C symbol in two archives, no
+  # dllexport directive, and tests/smoke/nghttp2.c links
+  # (and runs where the host has the target's OS and arch: the version, an
+  # HPACK deflate/inflate round trip, a client session's connection preface
+  # and SETTINGS frame; on linux it also links into a shared object). One
+  # plain command for bash (linux) and cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -DNGHTTP2_STATICLIB --require -lnghttp2 ${{ zt }} libnghttp2 zig-libs-tests/smoke/nghttp2.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -DNGHTTP2_STATICLIB --require -lnghttp2 ${{ zt }} libnghttp2 zig-libs-tests/smoke/nghttp2.c
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/pkgtest2.zig
         - zig-libs-tests/smoke/nghttp2.c
     requirements:
       build:
@@ -95,5 +103,5 @@ about:
   homepage: https://nghttp2.org/
   license: MIT
   license_file: COPYING
-  summary: nghttp2 HTTP/2 C library, static library for Windows built with zig (private zig-libs sub-prefix)
+  summary: nghttp2 HTTP/2 C library, static library built with zig (private zig-libs sub-prefix)
   repository: https://github.com/nghttp2/nghttp2

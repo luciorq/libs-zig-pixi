@@ -7,7 +7,9 @@
 # x86_64: MMX, SSE2 (always on for x86_64) and SSSE3 (compile test), each
 # in its own archive built with -mmmx/-msse2/-mssse3 and chosen at run time
 # by pixman-x86.c's cpuid; aarch64: A64 NEON (pixman-arma64-neon-asm*.S),
-# used unconditionally (NEON is part of AArch64).
+# used unconditionally (NEON is part of AArch64); the same on linux and
+# macOS (pixman-arma64-neon-asm*.S assemble for ELF and Mach-O,
+# pixman-arm-asm.h).
 set -euo pipefail
 : "${ZIG_LIBS_PREFIX:?zig-toolchain activation did not run}"
 : "${ZIG_TOOLCHAIN_MESON_CROSS:?zig-toolchain activation did not run}"
@@ -23,7 +25,8 @@ case "${ZIG_TOOLCHAIN_TARGET}" in
   *) echo "zig-pixman: unknown target ${ZIG_TOOLCHAIN_TARGET}" >&2; exit 1 ;;
 esac
 # -Dtls=enabled: pixman-compiler.h's TLS macro (__declspec(thread) or
-# __thread), not its TlsAlloc/mutex fallback for MinGW.
+# __thread), not its TlsAlloc/mutex fallback for MinGW (nor the pthread
+# key fallback on linux and macOS).
 CFLAGS="-O2 ${CFLAGS}" \
 meson setup _build . \
   --cross-file "${ZIG_TOOLCHAIN_MESON_CROSS}" \
@@ -41,7 +44,7 @@ for m in "${want[@]}"; do
     || { echo "zig-pixman: ${m} is not on" >&2; exit 1; }
 done
 ninja -C _build -j"${CPU_COUNT:-2}"
-meson install -C _build --destdir "${PREFIX}/Library"
+meson install -C _build --destdir "${ZIG_LIBS_DESTDIR}"
 
 # meson's pixman-1.pc: Cflags -I${includedir}/pixman-1 -pthread, Libs
 # -lpixman-1, Libs.private -lm -pthread (meson.build's find_library('m')

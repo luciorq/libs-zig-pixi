@@ -1,0 +1,107 @@
+zig-libs (slice7 D187): default CA file and dir on linux and macOS when
+SSL_CERT_FILE / SSL_CERT_DIR are unset: $CONDA_PREFIX/ssl/cacert.pem alone
+when present, else the OS bundles and /etc/ssl/certs on linux. Windows
+(_WIN32) and VMS code is unchanged; OPENSSLDIR (openssl.cnf, modules)
+stays neutral.
+
+--- a/crypto/x509/x509_def.c
++++ b/crypto/x509/x509_def.c
+@@ -65,6 +65,78 @@
+ }
+ #endif
+ 
++#if !defined(_WIN32) && !defined(OPENSSL_SYS_VMS)
++/*
++ * zig-libs (libs-zig-pixi slice7 D187): OPENSSLDIR is the neutral
++ * /zig-libs/<dir>/ssl, which does not exist. by_file.c and by_dir.c read
++ * SSL_CERT_FILE and SSL_CERT_DIR first and call these defaults only when
++ * they are unset. The default CA file is the first regular file of
++ * $CONDA_PREFIX/ssl/cacert.pem (conda's ca-certificates) and the OS
++ * bundles below. Only when no env bundle was found (the OS branch), the
++ * default CA dir is /etc/ssl/certs on linux when it is a directory: with
++ * an env bundle, its CAs alone are trusted. Otherwise the upstream
++ * OPENSSLDIR paths. Chosen once per process.
++ */
++# include <string.h>
++# include <sys/stat.h>
++
++# define ZIG_LIBS_CONDA_CA "/ssl/cacert.pem"
++
++static char zig_libs_cert_file[4096];
++static const char *zig_libs_cert_fileptr = X509_CERT_FILE;
++static const char *zig_libs_cert_dirptr = X509_CERT_DIR;
++
++static const char *const zig_libs_os_files[] = {
++# if defined(__linux__)
++    "/etc/ssl/certs/ca-certificates.crt", /* Debian, Ubuntu, Arch */
++    "/etc/pki/tls/certs/ca-bundle.crt",   /* Fedora, RHEL */
++    "/etc/ssl/ca-bundle.pem",             /* openSUSE */
++    "/etc/pki/tls/cacert.pem",            /* OpenELEC */
++    "/etc/ssl/cert.pem",                  /* Alpine */
++# elif defined(__APPLE__)
++    "/etc/ssl/cert.pem",
++# endif
++    NULL
++};
++
++static int zig_libs_is(const char *path, mode_t type)
++{
++    struct stat st;
++
++    return stat(path, &st) == 0 && (st.st_mode & S_IFMT) == type;
++}
++
++static CRYPTO_ONCE zig_libs_paths_init = CRYPTO_ONCE_STATIC_INIT;
++DEFINE_RUN_ONCE_STATIC(do_zig_libs_paths_setup)
++{
++    const char *cp = ossl_safe_getenv("CONDA_PREFIX");
++    int found = 0, env = 0;
++    size_t i;
++
++    if (cp != NULL && cp[0] != '\0'
++        && strlen(cp) + sizeof(ZIG_LIBS_CONDA_CA) <= sizeof(zig_libs_cert_file)) {
++        OPENSSL_strlcpy(zig_libs_cert_file, cp, sizeof(zig_libs_cert_file));
++        OPENSSL_strlcat(zig_libs_cert_file, ZIG_LIBS_CONDA_CA,
++                        sizeof(zig_libs_cert_file));
++        if (zig_libs_is(zig_libs_cert_file, S_IFREG)) {
++            zig_libs_cert_fileptr = zig_libs_cert_file;
++            found = env = 1;
++        }
++    }
++    for (i = 0; !found && zig_libs_os_files[i] != NULL; i++) {
++        if (zig_libs_is(zig_libs_os_files[i], S_IFREG)) {
++            zig_libs_cert_fileptr = zig_libs_os_files[i];
++            found = 1;
++        }
++    }
++# if defined(__linux__)
++    if (!env && zig_libs_is("/etc/ssl/certs", S_IFDIR))
++        zig_libs_cert_dirptr = "/etc/ssl/certs";
++# endif
++    return 1;
++}
++#endif
++
+ const char *X509_get_default_private_dir(void)
+ {
+ #if defined (_WIN32)
+@@ -90,6 +162,9 @@
+ #if defined (_WIN32)
+     RUN_ONCE(&openssldir_setup_init, do_openssldir_setup);
+     return x509_cert_dirptr;
++#elif !defined(OPENSSL_SYS_VMS)
++    RUN_ONCE(&zig_libs_paths_init, do_zig_libs_paths_setup);
++    return zig_libs_cert_dirptr;
+ #else
+     return X509_CERT_DIR;
+ #endif
+@@ -100,6 +175,9 @@
+ #if defined (_WIN32)
+     RUN_ONCE(&openssldir_setup_init, do_openssldir_setup);
+     return x509_cert_fileptr;
++#elif !defined(OPENSSL_SYS_VMS)
++    RUN_ONCE(&zig_libs_paths_init, do_zig_libs_paths_setup);
++    return zig_libs_cert_fileptr;
+ #else
+     return X509_CERT_FILE;
+ #endif

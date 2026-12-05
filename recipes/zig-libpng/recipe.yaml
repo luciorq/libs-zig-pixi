@@ -1,14 +1,18 @@
-# zig-libpng: libpng, static only, for Windows (win-64, win-arm64),
-# cross-built on linux with zig-toolchain through libpng's own CMake build
-# (D1), on zig-zlib. Installed under the private sub-prefix
-# Library/zig-libs/<zig triple>/ (D2): lib/libpng16.a and lib/libpng.a,
+# zig-libpng: libpng, static only, for Windows (win-64, win-arm64), linux
+# (linux-64, linux-aarch64) and macOS (osx-64, osx-arm64), cross-built on
+# linux with zig-toolchain through libpng's own CMake build (D1), on
+# zig-zlib. Installed under the private sub-prefix zig-libs/<dir>/ (D2;
+# Library/zig-libs/ on Windows, slice7 D168): lib/libpng16.a and lib/libpng.a,
 # include/{png,pngconf,pnglibconf}.h and include/libpng16/,
 # lib/pkgconfig/{libpng16,libpng}.pc (closed, relocatable, Requires:
 # zlib), licenses/libpng/.
 context:
   version: ${{ libpng_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
 
 package:
   name: zig-libpng
@@ -17,13 +21,13 @@ package:
 source:
   - url: https://download.sourceforge.net/libpng/libpng-${{ version }}.tar.xz
     sha256: 01c9d8a303c941ec2c511c14312a3b1d36cedb41e2f5168ccdaa85d53b887805
-  # the package test (tests/pkgtest.zig, tests/smoke/libpng.c), for
+  # the package test (tests/pkgtest2.zig, tests/smoke/libpng.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -67,26 +71,29 @@ tests:
           - ${{ sub }}/lib/pkgconfig/libpng.pc
           - ${{ sub }}/licenses/libpng/LICENSE
         # static only (D3): no DLL, no import library, no MSVC-named
-        # library; no programs, no libpng-config scripts, no man pages
+        # library, no shared object or dylib; no programs, no libpng-config scripts, no man pages
         not_exists:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.exe"
           - ${{ sub }}/bin/**
           - ${{ sub }}/share/**
-  # tests/pkgtest.zig (its header says what it checks): libpng.pc pulls
+  # tests/pkgtest2.zig (its header says what it checks): libpng.pc pulls
   # zig-zlib's zlib.pc through Requires (--require -lz); the relocated .pc
   # resolves to existing paths, no absolute prefix in it, no build path in
   # the archives, no C symbol in both libpng16.a and libz.a, no dllexport
-  # directive, and tests/smoke/libpng.c links (and runs, on Windows of the
-  # same arch: an RGBA PNG written to memory and read back). One plain
-  # command for bash (linux) and cmd.exe (Windows).
+  # directive, and tests/smoke/libpng.c links (and runs where the host has
+  # the target's OS and arch: an RGBA PNG written to memory and read back;
+  # on linux it also links into a shared object). One plain command for
+  # bash (linux) and cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -lz ${{ zt }} libpng zig-libs-tests/smoke/libpng.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lz ${{ zt }} libpng zig-libs-tests/smoke/libpng.c
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/pkgtest2.zig
         - zig-libs-tests/smoke/libpng.c
     requirements:
       build:
@@ -98,5 +105,5 @@ about:
   homepage: http://www.libpng.org/pub/png/libpng.html
   license: libpng-2.0
   license_file: LICENSE
-  summary: libpng (PNG reference library), static library for Windows built with zig (private zig-libs sub-prefix)
+  summary: libpng (PNG reference library), static library built with zig (private zig-libs sub-prefix)
   repository: https://github.com/pnggroup/libpng

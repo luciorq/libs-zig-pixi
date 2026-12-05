@@ -25,17 +25,20 @@ cmake --build _build
 cmake --install _build
 
 z="${ZIG_LIBS_PREFIX}"
-# lib<n>.a only. lib/cmake/nghttp2 goes: consumers (libcurl's CMake
-# included) read libnghttp2.pc. share/ holds nghttp2's docs (README,
-# fetch-ocsp-response) and man pages.
-rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib
+# lib<n>.a only (no import library, .so or .dylib). lib/cmake/nghttp2
+# goes: consumers (libcurl's CMake included) read libnghttp2.pc. share/
+# holds nghttp2's docs (README, fetch-ocsp-response) and man pages.
+rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib "$z"/lib/*.so* "$z"/lib/*.dylib
 rm -rf "$z/bin" "$z/share" "$z/lib/cmake/nghttp2"
 rmdir "$z/lib/cmake" 2>/dev/null || true
 
 # libnghttp2.pc has no -DNGHTTP2_STATICLIB (the CMake target carries it as
 # a usage requirement only): without it nghttp2.h declares every function
 # __declspec(dllimport) on _WIN32, and a static link fails with undefined
-# __imp_nghttp2_* symbols. It goes into Cflags, as Rtools45's .pc has it.
+# __imp_nghttp2_* symbols. It goes into Cflags, as Rtools45's .pc has it;
+# on linux and macOS it stays too (one .pc for every OS): it defines
+# NGHTTP2_EXTERN empty, as nghttp2.h does there by default, and keeps the
+# header off its __has_declspec_attribute(dllimport) branch.
 pcf="$z/lib/pkgconfig/libnghttp2.pc"
 sed -i -E 's|^Cflags: (.*)$|Cflags: \1 -DNGHTTP2_STATICLIB|' "$pcf"
 grep -E '^Cflags:.* -DNGHTTP2_STATICLIB$' "$pcf" >/dev/null \
