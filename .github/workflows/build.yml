@@ -11,14 +11,18 @@ name: build
 #               A dispatch can force recipes (`recipes`) or all (`full`);
 #               the `full-ci` label builds all
 #   toolchain   zig-toolchain for linux-64 into a local channel, per leg
+#               (artifact channel-toolchain-<env>, with the noarch packages)
 #   cross       the selected library recipes, in build-libs order, for
-#               win-64 and win-arm64 on linux (pixi run build; its recipe
-#               tests run there too); dependencies not built in the run
-#               come from universe
-#   test        each built package's tests on windows-latest (win-64) and
-#               windows-11-arm (win-arm64): rattler-build test
-#               --package-file, which links and runs the smoke executable
-#               natively with that subdir's conda-forge zig
+#               win-64 and win-arm64, and the selected recipes ported to
+#               linux and macOS (slice7 D179) also for linux-64,
+#               linux-aarch64, osx-64 and osx-arm64, all on linux (pixi run
+#               build; its recipe tests run there too); dependencies not
+#               built in the run come from universe
+#   test        each built package's tests on a runner of its subdir:
+#               windows-latest, windows-11-arm, ubuntu-latest,
+#               ubuntu-24.04-arm, macos-15-intel, macos-15 (rattler-build
+#               test --package-file, which links and runs the smoke
+#               executable natively with that subdir's conda-forge zig)
 #   alignment   one build number per package across subdirs
 #   publish     the default leg's packages to prefix.dev universe (M5,
 #               PLAN.md D30), only on main with CONDA_PUBLISH set
@@ -103,7 +107,10 @@ jobs:
     outputs:
       envs: ${{ steps.legs.outputs.envs }}
       recipes: ${{ steps.recipes.outputs.recipes }}
+      recipes_unix: ${{ steps.recipes.outputs.recipes_unix }}
       any: ${{ steps.recipes.outputs.any }}
+      unix: ${{ steps.recipes.outputs.unix }}
+      subdirs: ${{ steps.recipes.outputs.subdirs }}
     steps:
       - name: Legs (default; upstream-zig when gated)
         id: legs
@@ -186,7 +193,7 @@ jobs:
         run: rm -rf "out/$PIXI_ENV/bld" "out/$PIXI_ENV/src_cache" "out/$PIXI_ENV/test"
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: channel-linux-64-${{ matrix.env }}
+          name: channel-toolchain-${{ matrix.env }}
           path: |
             out/${{ matrix.env }}/linux-64
             out/${{ matrix.env }}/noarch
@@ -209,12 +216,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        subdir: [win-64, win-arm64]
+        # the Windows pair, plus the four linux/macOS subdirs when plan
+        # selected a recipe ported to them (slice7 D179)
+        subdir: ${{ fromJSON(needs.plan.outputs.subdirs) }}
         env: ${{ fromJSON(needs.plan.outputs.envs) }}
     env:
       SUBDIR: ${{ matrix.subdir }}
       PIXI_ENV: ${{ matrix.env }}
-      RECIPES: ${{ needs.plan.outputs.recipes }}
+      # a Windows leg builds every selected recipe, a linux/macOS leg the
+      # ported ones
+      RECIPES: ${{ startsWith(matrix.subdir, 'win-') && needs.plan.outputs.recipes || needs.plan.outputs.recipes_unix }}
       # one zig global cache for every recipe of the job (the target's C
       # runtime and libc++, built once; slice2 D115), passed to the build
       # scripts by each recipe's LIBS_ZIG_CACHE env.get
@@ -240,10 +251,12 @@ jobs:
             zig-cross-${{ matrix.subdir }}-${{ matrix.env }}-${{ hashFiles('variants.yaml') }}-
             zig-cross-${{ matrix.subdir }}-${{ matrix.env }}-
       # the toolchain job's channel (linux-64 zig-toolchain built by the
-      # same env's zig), as the start of this job's channel
+      # same env's zig), as the start of this job's channel. The linux-64
+      # leg's own artifact then carries zig-toolchain too (the same file);
+      # publish takes it from channel-toolchain-<env>
       - uses: actions/download-artifact@v8.0.2
         with:
-          name: channel-linux-64-${{ matrix.env }}
+          name: channel-toolchain-${{ matrix.env }}
           path: out/${{ matrix.env }}
       # the recipes plan selected, in build-libs order (D129); the build
       # task takes the other zig-* dependencies from universe. rattler-build
@@ -282,22 +295,20 @@ jobs:
     # !cancelled() and plan only: one failed toolchain or cross leg fails
     # only its own test leg (at the artifact download), not all of them
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.any == 'true' }}
-    runs-on: ${{ matrix.runner }}
+    # one runner per subdir (a map, not matrix include: an include entry
+    # for a subdir plan did not select would add that leg)
+    runs-on: ${{ fromJSON('{"win-64":"windows-latest","win-arm64":"windows-11-arm","linux-64":"ubuntu-latest","linux-aarch64":"ubuntu-24.04-arm","osx-64":"macos-15-intel","osx-arm64":"macos-15"}')[matrix.subdir] }}
     timeout-minutes: 200
     strategy:
       fail-fast: false
       matrix:
-        subdir: [win-64, win-arm64]
+        subdir: ${{ fromJSON(needs.plan.outputs.subdirs) }}
         env: ${{ fromJSON(needs.plan.outputs.envs) }}
-        include:
-          - subdir: win-64
-            runner: windows-latest
-          - subdir: win-arm64
-            runner: windows-11-arm
     env:
       SUBDIR: ${{ matrix.subdir }}
     steps:
       - name: Defender exclusions
+        if: runner.os == 'Windows'
         shell: pwsh
         continue-on-error: true
         # flang-pixi's: real-time scanning of every object file slows zig
@@ -319,13 +330,14 @@ jobs:
           path: channel
       # zig's per-user global cache, which every package's pkgtest shares
       # (the C runtime and libc++ for the smoke links, pkgtest.zig itself;
-      # slice2 D115): the test env keeps LOCALAPPDATA. Written on main only.
+      # slice2 D115): the test env keeps LOCALAPPDATA (Windows) and HOME
+      # (~/.cache/zig on linux and macOS). Written on main only.
       - uses: actions/cache/restore@v6.1.0
         with:
-          path: ~/AppData/Local/zig
-          key: zig-test-${{ matrix.subdir }}-${{ matrix.env }}-${{ hashFiles('variants.yaml', 'tests/pkgtest.zig') }}-${{ github.sha }}
+          path: ${{ runner.os == 'Windows' && '~/AppData/Local/zig' || '~/.cache/zig' }}
+          key: zig-test-${{ matrix.subdir }}-${{ matrix.env }}-${{ hashFiles('variants.yaml', 'tests/pkgtest.zig', 'tests/pkgtest2.zig') }}-${{ github.sha }}
           restore-keys: |
-            zig-test-${{ matrix.subdir }}-${{ matrix.env }}-${{ hashFiles('variants.yaml', 'tests/pkgtest.zig') }}-
+            zig-test-${{ matrix.subdir }}-${{ matrix.env }}-${{ hashFiles('variants.yaml', 'tests/pkgtest.zig', 'tests/pkgtest2.zig') }}-
             zig-test-${{ matrix.subdir }}-${{ matrix.env }}-
       # Each package's stored tests (recipes/*/recipe.yaml `tests:`): for a
       # library, tests/pkgtest.zig, run with this subdir's conda-forge zig,
@@ -343,7 +355,11 @@ jobs:
       - name: rattler-build test each package
         timeout-minutes: 180
         run: |
-          chan="file:///$(cygpath -m "$PWD")/channel"
+          if [ "$RUNNER_OS" = Windows ]; then
+            chan="file:///$(cygpath -m "$PWD")/channel"
+          else
+            chan="file://$PWD/channel"
+          fi
           failed=() n=0
           for f in channel/"$SUBDIR"/*.conda; do
             n=$((n + 1))
@@ -362,8 +378,8 @@ jobs:
       - uses: actions/cache/save@v6.1.0
         if: always() && github.event_name == 'push' && github.ref_name == 'main'
         with:
-          path: ~/AppData/Local/zig
-          key: zig-test-${{ matrix.subdir }}-${{ matrix.env }}-${{ hashFiles('variants.yaml', 'tests/pkgtest.zig') }}-${{ github.sha }}
+          path: ${{ runner.os == 'Windows' && '~/AppData/Local/zig' || '~/.cache/zig' }}
+          key: zig-test-${{ matrix.subdir }}-${{ matrix.env }}-${{ hashFiles('variants.yaml', 'tests/pkgtest.zig', 'tests/pkgtest2.zig') }}-${{ github.sha }}
 
   # R packages built from source against this run's packages (DESIGN 9.1
   # item 4; slice2 PLAN.md D102, D113): r-zig-slim and r-zig-toolchain
@@ -593,11 +609,20 @@ jobs:
         with:
           pattern: channel-*-default
           path: channels
+      # two groups when this run built a recipe ported to linux and macOS
+      # (slice7 D179): every package in both Windows subdirs, a ported one
+      # in all four linux/macOS subdirs too
       - name: zig-toolchain check-alignment
-        run: pixi run --locked check-alignment "$(echo channels/channel-*-default)"
+        env:
+          UNIX: ${{ needs.plan.outputs.unix }}
+        run: |
+          expect="--expect=win-64,win-arm64"
+          [ "$UNIX" = true ] && expect="$expect --expect=linux-64,linux-aarch64,osx-64,osx-arm64"
+          pixi run --locked check-alignment "$(echo channels/channel-*-default)" https://prefix.dev/universe "$expect"
 
   # Uploads the default leg's packages (zig-toolchain for linux-64, the
-  # noarch packages, every library for win-64 and win-arm64; only those
+  # noarch packages, every library for win-64 and win-arm64, the ported
+  # ones also for linux-64, linux-aarch64, osx-64 and osx-arm64; only those
   # not yet published, D96)
   # to prefix.dev universe by trusted publishing (OIDC): `id-token: write`,
   # here only, lets rattler-build mint a short-lived token, no stored key.
@@ -644,8 +669,8 @@ jobs:
       # never a channel-*-upstream-zig one (same file names, D29)
       - uses: actions/download-artifact@v8.0.2
         with:
-          name: channel-linux-64-default
-          path: channels/linux-64
+          name: channel-toolchain-default
+          path: channels/toolchain
       - uses: actions/download-artifact@v8.0.2
         if: needs.plan.outputs.any == 'true'
         with:
@@ -656,31 +681,61 @@ jobs:
         with:
           name: channel-win-arm64-default
           path: channels/win-arm64
+      # the linux and macOS legs (slice7 D179), when plan selected a ported
+      # recipe
+      - uses: actions/download-artifact@v8.0.2
+        if: needs.plan.outputs.unix == 'true'
+        with:
+          name: channel-linux-64-default
+          path: channels/linux-64
+      - uses: actions/download-artifact@v8.0.2
+        if: needs.plan.outputs.unix == 'true'
+        with:
+          name: channel-linux-aarch64-default
+          path: channels/linux-aarch64
+      - uses: actions/download-artifact@v8.0.2
+        if: needs.plan.outputs.unix == 'true'
+        with:
+          name: channel-osx-64-default
+          path: channels/osx-64
+      - uses: actions/download-artifact@v8.0.2
+        if: needs.plan.outputs.unix == 'true'
+        with:
+          name: channel-osx-arm64-default
+          path: channels/osx-arm64
       # The pre-upload guard (D29). Both legs give the same file names and
       # build strings (M0-F8), so the leg is read from each package's
       # info/recipe/rendered_recipe.yaml: the upstream-zig leg's has
       # `ZIG_BIN: <ziglang path>` in build.script.env (the default leg's
       # has no ZIG_BIN, the empty default is dropped), and its build_prefix
       # is under the leg's output dir, $LIBS_ZIG_OUT/bld for the default
-      # leg. Also: only zig-toolchain for linux-64, at least one library
-      # per Windows subdir when plan selected recipes (none otherwise,
-      # D129), index.json's subdir matches the directory, and noarch (from
-      # the linux-64 artifact, slice6 D164) holds only the noarch recipes'
-      # packages (zig-font-ttf-*), at least one.
+      # leg. Also: the toolchain artifact holds only zig-toolchain for
+      # linux-64 and only the noarch recipes' packages (zig-font-ttf-*,
+      # slice6 D164), at least one of each; at least one library per
+      # Windows subdir when plan selected recipes, and per linux/macOS
+      # subdir when it selected a ported one (none otherwise, D129,
+      # slice7 D179); index.json's subdir matches the directory. The
+      # linux-64 leg's artifact carries the toolchain job's zig-toolchain
+      # too (its channel's start); that copy is skipped here.
       - name: Guard (default leg only, D29)
         env:
           ANY: ${{ needs.plan.outputs.any }}
+          UNIX: ${{ needs.plan.outputs.unix }}
         run: |
           : > publish.txt
           bad=0
-          for sd in linux-64 noarch win-64 win-arm64; do
+          for sd in toolchain noarch win-64 win-arm64 linux-64 linux-aarch64 osx-64 osx-arm64; do
             n=0
             case "$sd" in
-              noarch) dir=channels/linux-64/noarch ;;
+              toolchain) dir=channels/toolchain/linux-64 ;;
+              noarch) dir=channels/toolchain/noarch ;;
               *) dir=channels/"$sd"/"$sd" ;;
             esac
             for f in "$dir"/*.conda; do
               [ -e "$f" ] || continue
+              case "$sd:$(basename "$f")" in
+                linux-64:zig-toolchain-*) continue ;;
+              esac
               n=$((n + 1))
               info=$(unzip -Z1 "$f" 'info-*.tar.zst')
               rendered=$(unzip -p "$f" "$info" | tar --zstd -xOf - info/recipe/rendered_recipe.yaml)
@@ -694,8 +749,10 @@ jobs:
                 "$LIBS_ZIG_OUT"/bld/*) ;;
                 *) why+=("build_prefix=${prefix:-none}") ;;
               esac
-              [ "$subdir" = "$sd" ] || why+=("index.json subdir=$subdir")
-              if [ "$sd" = linux-64 ]; then
+              want=$sd
+              [ "$sd" = toolchain ] && want=linux-64
+              [ "$subdir" = "$want" ] || why+=("index.json subdir=$subdir")
+              if [ "$sd" = toolchain ]; then
                 case "$(basename "$f")" in
                   zig-toolchain-*) ;;
                   *) why+=("not zig-toolchain") ;;
@@ -715,8 +772,8 @@ jobs:
               fi
             done
             echo "$sd: $n package(s)"
-            case "$sd:$ANY" in
-              linux-64:*|noarch:*|win-*:true) [ "$n" -gt 0 ] || { echo "::error::no packages for $sd"; bad=1; } ;;
+            case "$sd:$ANY:$UNIX" in
+              toolchain:*|noarch:*|win-*:true:*|linux-*:*:true|osx-*:*:true) [ "$n" -gt 0 ] || { echo "::error::no packages for $sd"; bad=1; } ;;
               *) [ "$n" -eq 0 ] || { echo "::error::$sd packages although plan selected none"; bad=1; } ;;
             esac
           done

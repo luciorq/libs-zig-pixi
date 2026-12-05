@@ -2,7 +2,7 @@
 """Which library recipes a CI run builds (slice2 PLAN.md D129, D115).
 
 For every recipe of pixi.toml's build-libs list (dependency order) and
-every Windows subdir, render the recipe (rattler-build --render-only: the
+each of its subdirs, render the recipe (rattler-build --render-only: the
 file name, which holds the variant hash and the build number) and look the
 file up on universe:
 
@@ -14,15 +14,22 @@ file up on universe:
                build.number (R15; the publish job's D96 check, moved to the
                start of the run)
 
-A recipe is built for both subdirs when either needs it (one build number
-per package across subdirs, D17). --force names recipes to build anyway
+A recipe's subdirs: win-64 and win-arm64; a recipe ported to linux and
+macOS (slice7 D179: its tests run tests/pkgtest2.zig, D177) also
+linux-64, linux-aarch64, osx-64 and osx-arm64. A recipe is built for all
+its subdirs when any needs it (one build number per package across
+subdirs, D17). --force names recipes to build anyway
 (their D96 state is still checked), --full builds every recipe. Dependents
 of a rebuilt recipe are not rebuilt (D129): static archives do not embed
 their dependencies, and a variant pin they use changes their hash.
 
 Prints a table, appends it to $GITHUB_STEP_SUMMARY when set, and writes
-`recipes=<space-separated, in build order>` and `any=true|false` to
-$GITHUB_OUTPUT when set. Exit 1 on a DIFFERS row, an unknown --force name
+to $GITHUB_OUTPUT when set: `recipes=<space-separated, in build order>`
+(every selected recipe: the Windows legs build them), `recipes_unix=`
+(the selected ported ones: the linux and macOS legs build them),
+`any=true|false`, `unix=true|false`, and `subdirs=<JSON list>` (the cross
+and test legs: the Windows pair when any, plus the four linux/macOS
+subdirs when unix). Exit 1 on a DIFFERS row, an unknown --force name
 or a universe error. Run it from the repo root; it calls
 `pixi run --locked rattler-build`.
 """
@@ -41,7 +48,8 @@ import urllib.error
 import urllib.request
 import zipfile
 
-SUBDIRS = ["win-64", "win-arm64"]
+WIN = ["win-64", "win-arm64"]
+UNIX = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64"]
 # the files rattler-build writes into info/recipe/ itself (build paths,
 # timestamps, the runner's virtual packages; the variant is in the hash)
 GENERATED = {"rendered_recipe.yaml", "variant_config.yaml"}
@@ -49,6 +57,12 @@ GENERATED = {"rendered_recipe.yaml", "variant_config.yaml"}
 # numbered dir per test entry (zig-libtiff has two since slice5 D155; a
 # test after the first was missed while only 0/ was read)
 TEST_FILES = re.compile(r"etc/conda/test-files/(?P<name>[^/]+)/[0-9]+/zig-libs-tests/")
+
+
+def ported(recipe):
+    """Built for linux and macOS too (slice7 D179): its tests run pkgtest2."""
+    with open(os.path.join("recipes", recipe, "recipe.yaml")) as f:
+        return "zig-libs-tests/pkgtest2.zig" in f.read()
 
 
 def build_order():
@@ -147,10 +161,11 @@ def main():
     if unknown:
         sys.exit(f"--force: not in build-libs: {' '.join(sorted(unknown))}")
 
-    rows, build, bad = [], [], False
+    rows, build, build_unix, bad = [], [], [], False
     for recipe in order:
         states = []
-        for sd in SUBDIRS:
+        unix = ported(recipe)
+        for sd in WIN + (UNIX if unix else []):
             fn = render(recipe, sd, a.universe)
             try:
                 conda = fetch(f"{a.universe}/{sd}/{fn}")
@@ -172,18 +187,24 @@ def main():
             rows.append((recipe, sd, fn, state))
         if a.full or recipe in force or any(s != "same recipe" for s in states):
             build.append(recipe)
+            if unix:
+                build_unix.append(recipe)
 
     lines = ["| recipe | subdir | file | universe |", "|---|---|---|---|"]
     lines += [f"| {r} | {sd} | `{fn}` | {s} |" for r, sd, fn, s in rows]
     why = "full" if a.full else ("forced: " + " ".join(sorted(force)) if force else "auto")
-    lines += ["", f"build ({why}): {' '.join(build) or 'nothing'}"]
+    lines += ["", f"build ({why}): {' '.join(build) or 'nothing'}",
+              f"linux and macOS too: {' '.join(build_unix) or 'none'}"]
+    subdirs = (WIN if build else []) + (UNIX if build_unix else [])
     print("\n".join(lines))
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
             f.write("\n".join(lines) + "\n")
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-            f.write(f"recipes={' '.join(build)}\nany={'true' if build else 'false'}\n")
+            f.write(f"recipes={' '.join(build)}\nrecipes_unix={' '.join(build_unix)}\n"
+                    f"any={'true' if build else 'false'}\nunix={'true' if build_unix else 'false'}\n"
+                    f"subdirs={json.dumps(subdirs)}\n")
     for r, sd, fn, s in rows:
         if s.startswith(("DIFFERS", "ERROR")):
             print(f"::error::{r} {sd} {fn}: {s}")
