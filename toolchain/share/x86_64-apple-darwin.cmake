@@ -33,6 +33,12 @@ set(CMAKE_LINKER       "${_ZT_BIN}/x86_64-apple-darwin-ld" CACHE FILEPATH "")
 # R packages are shared objects: every object of a static archive is PIC
 # (the cc/c++ wrappers add -fPIC for linux anyway; slice7 D176).
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+# Imported targets' include dirs as -I, not -isystem (slice7 D188): zig
+# searches its own libc headers before -isystem dirs, and those include
+# zlib.h 1.2.12 and iconv.h for macOS (any-darwin-any) and glibc's iconv.h
+# for linux, which would shadow zig-zlib's and zig-libiconv's
+# (ZLIB::ZLIB, Iconv::Iconv). pkg-config consumers get -I already.
+set(CMAKE_NO_SYSTEM_FROM_IMPORTED ON)
 
 # The sub-prefix: $ZIG_LIBS_PREFIX (activation script), else conda's host
 # prefix layout.
