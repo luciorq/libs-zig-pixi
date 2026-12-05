@@ -36,6 +36,10 @@ source:
       # families (sans/sans-serif, serif, mono/monospace) bound to Arial,
       # Times New Roman and Courier New, then metric-compatible families
       - patches/0003-windows-fallback-quiet-and-generic-families.patch
+      # Windows: no local AppData folder (a process started without
+      # USERPROFILE): skip the per-user font dir and that cache dir
+      # without a "SHGetFolderPathA failed" error (slice5 S5-F28, D160)
+      - patches/0004-windows-no-appdata-quiet.patch
   # the package test (tests/pkgtest.zig, tests/smoke/fontconfig.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
