@@ -265,3 +265,7 @@ poppler_version:
   - "26.01.0"
 poppler_data_version:
   - "0.4.12"
+
+# slice6 (D158: the font set r-zig bundles on every OS)
+liberation_version:
+  - "2.1.5"

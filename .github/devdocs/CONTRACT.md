@@ -59,7 +59,8 @@ they differ from this summary.
   26.01.0 (poppler.pc and poppler-cpp.pc, Splash, Windows font lookup,
   no signatures) and zig-poppler-data 0.4.12 (poppler-data.pc's
   poppler_datadir); zig-libtiff 4.7.1 build 1 adds libtiffxx.a and
-  libtiffxx.pc (D155).
+  libtiffxx.pc (D155); from slice 6 (slice6/PLAN.md)
+  zig-font-ttf-liberation 2.1.5, the one noarch package (section 2).
   `zig-toolchain`
   (linux-64) is the build tool, not for consumers.
 - Only published builds are part of the contract. A consumer never
@@ -71,6 +72,25 @@ they differ from this summary.
 
 ## 2. What a package installs
 
+- zig-font-ttf-liberation is the exception to everything below (slice6
+  D162, D163): noarch: generic, one package for all six subdirs, data
+  only, no dependencies, in conda-forge's font-ttf-* layout with the same
+  relative paths on every OS (on Windows under `%PREFIX%`, not
+  `Library`):
+  - `fonts/liberation/Liberation{Sans,Serif,Mono}-{Regular,Bold,Italic,BoldItalic}.ttf`
+    (Liberation 2.1.5, metric-compatible with Arial, Times New Roman and
+    Courier New);
+  - `etc/fonts/conf.avail/30-zig-liberation-aliases.conf`: alias rules
+    only, no `<dir>`: sans and sans-serif to Liberation Sans, serif to
+    Liberation Serif, mono and monospace to Liberation Mono. It is not in
+    `conf.d`, so nothing enables it by itself. A config that wants it
+    adds `<prefix>/fonts/liberation` (or `<prefix>/fonts`) as a `<dir>`
+    and includes the file BEFORE the stock `conf.d` (the first `<prefer>`
+    processed wins: slice6 S6-F2);
+  - `share/licenses/zig-font-ttf-liberation/LICENSE` (OFL-1.1).
+  zig-fontconfig does not scan it on Windows (D165): R packages that use
+  fontconfig keep the Windows fonts; r-zig loads the fonts into R's own
+  devices (section 6).
 - Everything under `<envdir>/zig-libs/<triple>/`; `<envdir>` is
   `$PREFIX/Library` on Windows. Triples: `x86_64-windows-gnu` (win-64),
   `aarch64-windows-gnu` (win-arm64) (CONVENTIONS.md; recipes'
@@ -256,6 +276,16 @@ libcurl's undefined symbols;
 (b) `libregex.a` (with `libgnurx.a` and `regex.h`, slice3 D131) keeps
 its name: Rhtslib names `-lregex`, rzig never drops it, and a missing
 archive is a link error (lld: unable to find library -lregex).
+
+- zig-font-ttf-liberation (planned for r-zig build 16, else 17; slice6
+  S6-F3, as r-zig-pixi described it): on every OS, R's own graphics
+  devices use the bundled Liberation fonts for sans, serif and mono
+  unless `R_ZIG_SYSTEM_FONTS=true`. On Windows R loads
+  `<prefix>\fonts\liberation\*.ttf` privately
+  (`AddFontResourceExW(..., FR_PRIVATE)`, from `R_HOME\..\..\..`) and
+  sets the `windowsFonts()` defaults; on unix its fonts.conf scans the
+  fonts and includes the alias file. R packages that use fontconfig
+  (Cairo, unigd, systemfonts) keep their own fonts (r-zig B16-D42).
 
 ## 7. Testing responsibilities
 

@@ -33,6 +33,13 @@ ZIG_BIN = ""
 description = "Build zig-toolchain for linux-64 into $LIBS_ZIG_OUT"
 cmd = "rattler-build build --recipe recipes/zig-toolchain -m variants.yaml --output-dir $LIBS_ZIG_OUT -c conda-forge"
 
+# The noarch packages (slice6 D164): data only, no zig-* dependency, built
+# on linux-64 next to zig-toolchain (CI's toolchain job) every run; the
+# publish job uploads one only when its file is new (D96).
+[tasks.build-noarch]
+description = "Build the noarch recipes (zig-font-ttf-liberation) into $LIBS_ZIG_OUT"
+cmd = "rattler-build build --recipe recipes/zig-font-ttf-liberation -m variants.yaml --output-dir $LIBS_ZIG_OUT -c conda-forge"
+
 # No --no-build-id (slice5 D151, S5-F6): rattler-build then gives every
 # build its own timestamped work dir under $LIBS_ZIG_OUT/bld. With a fixed
 # dir, a failed win-arm64 build left its host prefix behind and the next
