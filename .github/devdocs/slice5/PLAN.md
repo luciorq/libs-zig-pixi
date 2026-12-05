@@ -95,6 +95,7 @@ open rows.
 | D157 | fontconfig 2.17's implicit-init warning (S5-F21) | A ★ no patch: as linux and conda-forge, only for consumers that call cairo-ft before any fontconfig call; B patch zig-fontconfig to drop that fprintf; C patch zig-cairo to create the fontconfig config on first cairo-ft use | A, dated 2026-12-04; revisit with B if the r-consumer runs of Cairo/unigd show the line | parity with linux (the same line appears there); no consumer seen with it yet | my default |
 | D158 | Which font set D154 bundles | a ★ Liberation 2.1.x (Sans/Serif/Mono; OFL-1.1): metric-compatible with Arial / Times New Roman / Courier New, so text widths match CRAN's Windows binaries and D152; not on conda-forge (S5-F25), we package it; b Croscore Arimo/Tinos/Cousine (Apache-2.0 / OFL; same metrics, newer hinting, also not on conda-forge); c DejaVu (already on conda-forge as part of fonts-conda-ecosystem; its metrics match none of the Windows/macOS defaults) | a, user 2026-12-04 (r-zig-pixi agrees, S5-F26) | a keeps Windows layouts unchanged and is what most linux distros ship for Arial/Times/Courier | user |
 | D159 | Where and when D154 is built | a ★ a later slice: libs-zig-pixi packages the fonts (one noarch package) and zig-fontconfig's fallback lists them first and finds their dir; r-zig wires fonts.conf on linux/macOS, private font loading (AddFontResourceEx FR_PRIVATE) for the GDI devices on Windows, and the system-fonts switch (its build 16+); slice 5 ships as is (D152's fallback already falls through to the Windows core fonts) ; b add it to slice 5 now (holds the slice-5 PR for a new package, a fontconfig rebuild and another VM round) | a, 2026-12-04, my default | the fontconfig change for the font dir and the reorder are one rebuild in the fonts slice; slice 5 is tested as it stands | my default |
+| D160 | `SHGetFolderPathA failed` from zig-fontconfig's Windows fallback when the process has no USERPROFILE (S5-F28) | a ★ patch fcxml.c (0004): skip WINDOWSUSERFONTDIR and the LOCAL_APPDATA cache dir quietly when the lookup fails, as a missing <dir> is silent elsewhere; the fallback's xdg <cachedir> takes over; b let the recipe test tolerate the line (R users in a minimal environment, e.g. a service or a sandboxed CI step, would still see it); c fall back to %LOCALAPPDATA% / %USERPROFILE% (both unset in the same environments) | a, 2026-12-04 | same aim as D152 (no stderr line where CRAN's binaries print none); fonts still come from C:\Windows\Fonts | my default |
 
 Later slices (not this one; ranked by packages enabled and the pain
 they remove): ImageMagick 7.1.2 with a delegate set chosen against
@@ -535,3 +536,35 @@ with no <dir>, so r-zig chooses the dirs each tree scans and its opt-out
 can drop the aliases. (3) Tell r-zig the exact lookup zig-fontconfig's
 Windows fallback uses to find the font dir, so R's Windows device wiring
 uses the same place.
+
+**S5-F27 V. PR #18 CI, r-consumer (run 47437275350, 2026-12-04).**
+win-64: 84 of 85 R checks PASS; win-arm64: 82 of 83 (its PostgreSQL
+test cluster step is skipped, so the two RPostgres server checks are left
+out). Both pass every new slice-5 check (clustermq,
+rzmq, archive, RMariaDB, RMySQL, unigd, pdftools, and arrow's mimalloc
+pool). The one ERROR on both is the Cairo check's own fault: `plot()` on a
+200x100 CairoPNG fails with "figure margins too large" (at 72 dpi R's
+default margins need more than 100 px). Reproduced with R's png() on
+linux at 200x100; 480x360 works. Fix in tests/r/smoke.R: 480x360, and
+the device is now closed even when plot() fails. The Windows VM smoke
+(S5-F21) tested the C library, not this R check. pdftools prints
+poppler's "No display font" lines for fonts not installed on the runner
+(as Rtools45; S5-F20).
+
+**S5-F28 I. zig-fontconfig's recipe test fails on the GitHub Windows
+runners (PR #18 run 47437275350, test win-64 and test win-arm64,
+2026-12-04).** 13 packages tested on each, 1 failed: zig-fontconfig. Its
+smoke saw `Fontconfig error: "memory", line 2: SHGetFolderPathA failed`
+and the same for line 3 (zig-cairo's smoke printed both too, but does not
+check stderr). Lines 2 and 3 of the compiled-in fallback are
+FC_DEFAULT_FONTS (`<dir>WINDOWSUSERFONTDIR</dir>`) and FC_CACHEDIR
+(LOCAL_APPDATA_FONTCONFIG_CACHE); fcxml.c prints that error when
+SHGetFolderPathA(CSIDL_LOCAL_APPDATA) fails. Matching was still right
+(sans/sans-serif Arial, serif Times New Roman, mono Courier New; 865
+fonts). Not seen on the delta and omicron VMs (S5-F20) nor in R on the
+same runners (r-consumer logs have no Fontconfig line). Cause (I): the
+rattler-build test runs the smoke in a reduced environment (HOME is
+%SRC_DIR%: font dir %SRC_DIR%/.local/share/fonts), and
+SHGetFolderPath expands the registry's %USERPROFILE%\AppData\Local with
+the process environment. Fix: patch 0004 (D160); the next CI run is the
+check, in the same environment.
