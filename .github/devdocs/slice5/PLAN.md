@@ -568,3 +568,30 @@ rattler-build test runs the smoke in a reduced environment (HOME is
 SHGetFolderPath expands the registry's %USERPROFILE%\AppData\Local with
 the process environment. Fix: patch 0004 (D160); the next CI run is the
 check, in the same environment.
+
+**S5-F29 V. On Windows the Cairo R package does no fontconfig matching
+(PR #18 run 47452500084, r-consumer win-arm64, 2026-12-04).** With the
+S5-F27 fix the plot draws. The check then FAILs with no output:
+CairoFontMatch("sans") printed nothing. Cairo 1.7-0's src/cairogd.h
+sets USE_CAIRO_FT only when `CAIRO_HAS_FT_FONT && !defined(_WIN32)`, so
+a Windows build without -DUSE_CAIRO_FT=1 uses cairo's Win32 font backend.
+cairo_font_match() then only warns "not installed with font matching
+capability". That is the same as CRAN's binary (S5-F11), so this is
+parity, not a defect. This corrects S5-F22's note that "Cairo's font
+matching" tells zig-libs from the r-windows bundle: it does not. The check
+now draws with CairoPNG (480x360; its title and labels must ink over 100
+pixels, read back with png::readPNG), CairoPDF and CairoSVG. The logic
+was checked on linux with base png(type = "cairo"), cairo_pdf() and
+svg() (1697 dark pixels). Font matching through zig-fontconfig stays
+covered by zig-fontconfig's and zig-cairo's recipe tests (cairo-ft:
+sans-serif -> Arial). Turning USE_CAIRO_FT on for Windows would differ
+from CRAN, so it is left as is.
+
+**S5-F30 I. r-zig round 5 changes how its linux tree finds fontconfig
+(r-zig-pixi-ed, 2026-12-04).** The linux standalone tree's TLS stack and
+fontconfig get private sonames (.so. -> .rz.). R's cairo module now loads
+the tree's fonts.conf itself, so etc/Renviron no longer sets FONTCONFIG_*
+(or CURL_CA_BUNDLE). This supersedes the F76 setup in S5-F24. For the
+D154 fonts slice: the bundled fonts reach R on linux through the tree's
+fonts.conf, which r-zig controls (S5-F26). r-zig build 15 is not yet on
+universe.
