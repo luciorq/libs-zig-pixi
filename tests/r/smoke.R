@@ -588,7 +588,10 @@ if ("Cairo" %in% pkgs) {
   # zig-fontconfig's D152 aliases
   chk("Cairo: CairoPNG and fontconfig matching (sans -> Arial)", local({
     f <- tempfile(fileext = ".png"); on.exit(unlink(f))
-    Cairo::CairoPNG(f, width = 200, height = 100); plot(1:10, main = "zig"); dev.off()
+    # 480x360: at 200x100 (72 dpi) plot()'s default margins do not fit
+    # ("figure margins too large", PR #18 r-consumer win-64)
+    Cairo::CairoPNG(f, width = 480, height = 360); d <- dev.cur()
+    tryCatch(plot(1:10, main = "zig"), finally = dev.off(d))
     # CairoFontMatch() prints its matches and returns NULL
     m <- capture.output(Cairo::CairoFontMatch("sans", sort = FALSE))
     sig <- readBin(f, "raw", 8)
