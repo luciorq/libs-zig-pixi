@@ -171,6 +171,12 @@ jobs:
           cache-write: ${{ github.event_name == 'push' && github.ref_name == 'main' }}
       - name: Build zig-toolchain
         run: pixi run --locked -e "$PIXI_ENV" build-toolchain 2>&1 | tee build.log
+      # the noarch packages (slice6 D164): data only, built every run; the
+      # publish job uploads one only when its file is new (D96). The
+      # default leg only: upstream zig does not touch them.
+      - name: Build the noarch packages
+        if: matrix.env == 'default'
+        run: pixi run --locked -e "$PIXI_ENV" build-noarch
       - uses: ./.github/actions/which-zig
         with:
           log: build.log
@@ -590,8 +596,9 @@ jobs:
       - name: zig-toolchain check-alignment
         run: pixi run --locked check-alignment "$(echo channels/channel-*-default)"
 
-  # Uploads the default leg's packages (zig-toolchain for linux-64, every
-  # library for win-64 and win-arm64; only those not yet published, D96)
+  # Uploads the default leg's packages (zig-toolchain for linux-64, the
+  # noarch packages, every library for win-64 and win-arm64; only those
+  # not yet published, D96)
   # to prefix.dev universe by trusted publishing (OIDC): `id-token: write`,
   # here only, lets rattler-build mint a short-lived token, no stored key.
   # Requires luciorq/libs-zig-pixi / build.yml registered as a Trusted
@@ -657,16 +664,22 @@ jobs:
       # is under the leg's output dir, $LIBS_ZIG_OUT/bld for the default
       # leg. Also: only zig-toolchain for linux-64, at least one library
       # per Windows subdir when plan selected recipes (none otherwise,
-      # D129), index.json's subdir matches the directory.
+      # D129), index.json's subdir matches the directory, and noarch (from
+      # the linux-64 artifact, slice6 D164) holds only the noarch recipes'
+      # packages (zig-font-ttf-*), at least one.
       - name: Guard (default leg only, D29)
         env:
           ANY: ${{ needs.plan.outputs.any }}
         run: |
           : > publish.txt
           bad=0
-          for sd in linux-64 win-64 win-arm64; do
+          for sd in linux-64 noarch win-64 win-arm64; do
             n=0
-            for f in channels/"$sd"/"$sd"/*.conda; do
+            case "$sd" in
+              noarch) dir=channels/linux-64/noarch ;;
+              *) dir=channels/"$sd"/"$sd" ;;
+            esac
+            for f in "$dir"/*.conda; do
               [ -e "$f" ] || continue
               n=$((n + 1))
               info=$(unzip -Z1 "$f" 'info-*.tar.zst')
@@ -688,6 +701,12 @@ jobs:
                   *) why+=("not zig-toolchain") ;;
                 esac
               fi
+              if [ "$sd" = noarch ]; then
+                case "$(basename "$f")" in
+                  zig-font-ttf-*) ;;
+                  *) why+=("not a noarch recipe") ;;
+                esac
+              fi
               if [ "${#why[@]}" -gt 0 ]; then
                 echo "::error::$f: ${why[*]}"
                 bad=1
@@ -697,7 +716,7 @@ jobs:
             done
             echo "$sd: $n package(s)"
             case "$sd:$ANY" in
-              linux-64:*|win-*:true) [ "$n" -gt 0 ] || { echo "::error::no packages for $sd"; bad=1; } ;;
+              linux-64:*|noarch:*|win-*:true) [ "$n" -gt 0 ] || { echo "::error::no packages for $sd"; bad=1; } ;;
               *) [ "$n" -eq 0 ] || { echo "::error::$sd packages although plan selected none"; bad=1; } ;;
             esac
           done
