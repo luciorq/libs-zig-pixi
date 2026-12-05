@@ -17,8 +17,10 @@ v=$("$zig" version)
 echo "zig-toolchain: ZIG_BIN='${ZIG_BIN:-}' zig version: $v ($(command -v "$zig"))"
 "$zig" build test
 "$zig" build -Doptimize=safe -Dtarget="${zt}" -Dcpu=baseline --prefix "${PREFIX}"
-for t in x86_64-w64-mingw32 aarch64-w64-mingw32; do
-  for tool in $("${PREFIX}/bin/zig-toolchain" tools); do
+# every triple (x86_64-w64-mingw32 ... aarch64-apple-darwin, target.zig);
+# a linux or macOS triple gets no dlltool, windres or rc (slice7 D173)
+for t in $("${PREFIX}/bin/zig-toolchain" triples); do
+  for tool in $("${PREFIX}/bin/zig-toolchain" tools "$t"); do
     ln -sf zig-toolchain "${PREFIX}/bin/${t}-${tool}"
   done
 done

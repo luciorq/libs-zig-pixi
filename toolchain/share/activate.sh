@@ -1,12 +1,20 @@
 # zig-toolchain activation (etc/conda/activate.d): the cross compiler
-# variables for rattler-build's target_platform. It does nothing for any
-# other target (a linux-64 build of zig-toolchain itself, a plain env).
+# variables for rattler-build's target_platform (win-64, win-arm64,
+# linux-64, linux-aarch64, osx-64, osx-arm64). It does nothing when
+# target_platform is unset or another subdir (a plain env).
 #
-#   CC CXX AR RANLIB RC WINDRES DLLTOOL   the <triple>-* wrappers
+#   CC CXX AR RANLIB    the <triple>-* wrappers
+#   RC WINDRES DLLTOOL  the same, for a Windows target only
 #   CFLAGS CXXFLAGS     -g0 -ffunction-sections -fdata-sections, and
 #                       -ffile-prefix-map=$SRC_DIR=. when SRC_DIR is set
-#   ZIG_LIBS_PREFIX     <host prefix>/Library/zig-libs/<zig triple>: where
-#                       zig-* packages install and find each other (D2)
+#   ZIG_LIBS_PREFIX     <host prefix>/Library/zig-libs/<dir> (Windows) or
+#                       <host prefix>/zig-libs/<dir> (linux, macOS; slice7
+#                       D168): where zig-* packages install and find each
+#                       other (D2). <dir> is the zig triple without the
+#                       floor (target.zig)
+#   ZIG_LIBS_DESTDIR    <host prefix>/Library or <host prefix>: DESTDIR for
+#                       an install into /zig-libs/<dir> (zig-toolchain
+#                       configure's neutral --prefix)
 #   PKG_CONFIG_LIBDIR   its lib/pkgconfig only (never the build machine's)
 #   CMAKE_ARGS          the toolchain file, Ninja, Release, static, the
 #                       sub-prefix as install prefix, IPO off. No
@@ -26,15 +34,25 @@
 case "${target_platform:-}" in
   win-64) _zt_gnu=x86_64-w64-mingw32; _zt_zig=x86_64-windows-gnu ;;
   win-arm64) _zt_gnu=aarch64-w64-mingw32; _zt_zig=aarch64-windows-gnu ;;
+  linux-64) _zt_gnu=x86_64-linux-gnu; _zt_zig=x86_64-linux-gnu ;;
+  linux-aarch64) _zt_gnu=aarch64-linux-gnu; _zt_zig=aarch64-linux-gnu ;;
+  osx-64) _zt_gnu=x86_64-apple-darwin; _zt_zig=x86_64-macos ;;
+  osx-arm64) _zt_gnu=aarch64-apple-darwin; _zt_zig=aarch64-macos ;;
   *) _zt_gnu= ; _zt_zig= ;;
 esac
 if [ -n "${_zt_gnu}" ]; then
   _zt_root="${BUILD_PREFIX:-${CONDA_PREFIX}}"
   _zt_host="${PREFIX:-${CONDA_PREFIX}}"
   export ZIG_TOOLCHAIN_TARGET="${_zt_zig}"
-  export ZIG_LIBS_PREFIX="${_zt_host}/Library/zig-libs/${_zt_zig}"
+  case "${_zt_zig}" in
+    *-windows-gnu) export ZIG_LIBS_DESTDIR="${_zt_host}/Library" ;;
+    *) export ZIG_LIBS_DESTDIR="${_zt_host}" ;;
+  esac
+  export ZIG_LIBS_PREFIX="${ZIG_LIBS_DESTDIR}/zig-libs/${_zt_zig}"
   export CC="${_zt_gnu}-cc" CXX="${_zt_gnu}-c++" AR="${_zt_gnu}-ar" RANLIB="${_zt_gnu}-ranlib"
-  export RC="${_zt_gnu}-windres" WINDRES="${_zt_gnu}-windres" DLLTOOL="${_zt_gnu}-dlltool"
+  case "${_zt_zig}" in
+    *-windows-gnu) export RC="${_zt_gnu}-windres" WINDRES="${_zt_gnu}-windres" DLLTOOL="${_zt_gnu}-dlltool" ;;
+  esac
   _zt_flags="-g0 -ffunction-sections -fdata-sections"
   if [ -n "${SRC_DIR:-}" ]; then
     _zt_flags="${_zt_flags} -ffile-prefix-map=${SRC_DIR}=."

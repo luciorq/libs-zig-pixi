@@ -1,5 +1,6 @@
-//! `zig-toolchain check-alignment [--expect <subdir>,...] [--published
-//! <channel>] <dir>...`: one build number per package across subdirs
+//! `zig-toolchain check-alignment [--expect <subdir>,...]... [--build-tool
+//! <name>]... [--published <channel>] <dir>...`: one build number per
+//! package across subdirs
 //! (CONVENTIONS.md "Versions and build numbers", DESIGN 5.2) over channels
 //! built locally or in one CI run.
 //! With --published it also compares them with a published channel: a
@@ -22,10 +23,14 @@
 //! Rules, per package name and version (the newest build number of each
 //! subdir counts, as in flang-pixi's script):
 //!   1. the subdirs that have it all have the same build number;
-//!   2. with --expect, a package present in any expected subdir is present
-//!      in every expected subdir, and every expected subdir exists. A
-//!      package found only outside the expected subdirs (zig-toolchain in
-//!      linux-64) is checked by rule 1 alone.
+//!   2. with --expect, a package present in any subdir of an expected
+//!      group is present in every subdir of that group, and every expected
+//!      subdir exists. Each --expect is one group (slice7: the Windows pair
+//!      and the four linux/macOS subdirs; a recipe not yet ported to
+//!      linux and macOS is in the Windows group only). A package found only
+//!      outside a group (the noarch packages) and a --build-tool package
+//!      (zig-toolchain, built for linux-64 only) are checked by rule 1
+//!      alone.
 //! Prints one table row per package and version, then the problems.
 //!
 //! --published <channel>: a channel URL (http:// or https://; a plain GET
@@ -236,7 +241,8 @@ pub fn check(
     a: mem.Allocator,
     records: []const Record,
     found_subdirs: []const []const u8,
-    expect: []const []const u8,
+    groups: []const []const []const u8,
+    build_tools: []const []const u8,
     out: *std.ArrayList(u8),
 ) error{OutOfMemory}!usize {
     var problems: std.ArrayList([]const u8) = .empty;
@@ -244,9 +250,9 @@ pub fn check(
     // the table's columns: the subdirs with packages, and the expected ones
     var subdirs: std.ArrayList([]const u8) = .empty;
     for (records) |r| if (!contains(subdirs.items, r.subdir)) try subdirs.append(a, r.subdir);
-    for (expect) |s| if (!contains(found_subdirs, s))
+    for (groups) |expect| for (expect) |s| if (!contains(found_subdirs, s))
         try problems.append(a, try std.fmt.allocPrint(a, "expected subdir {s} is not among the inputs", .{s}));
-    for (expect) |s| if (!contains(subdirs.items, s)) try subdirs.append(a, s);
+    for (groups) |expect| for (expect) |s| if (!contains(subdirs.items, s)) try subdirs.append(a, s);
     mem.sort([]const u8, subdirs.items, {}, lessStr);
 
     var keys: std.ArrayList(Key) = .empty;
@@ -275,7 +281,6 @@ pub fn check(
         try pad(a, out, k.version, ver_w + 2);
         var first: ?u64 = null;
         var differ = false;
-        var in_expected = false;
         for (subdirs.items) |s| {
             const bn = newest(records, k, s);
             const cell = if (bn) |n| try std.fmt.allocPrint(a, "_{d}", .{n}) else "-";
@@ -284,7 +289,6 @@ pub fn check(
                 if (first) |f| {
                     if (f != n) differ = true;
                 } else first = n;
-                if (contains(expect, s)) in_expected = true;
             }
         }
         var row_ok = true;
@@ -301,9 +305,15 @@ pub fn check(
             try msg.appendSlice(a, ")");
             try problems.append(a, msg.items);
         }
-        if (in_expected) for (expect) |s| if (newest(records, k, s) == null) {
-            row_ok = false;
-            try problems.append(a, try std.fmt.allocPrint(a, "{s} {s}: missing from expected subdir {s}", .{ k.name, k.version, s }));
+        if (!contains(build_tools, k.name)) for (groups) |expect| {
+            var in_group = false;
+            for (expect) |s| if (newest(records, k, s) != null) {
+                in_group = true;
+            };
+            if (in_group) for (expect) |s| if (newest(records, k, s) == null) {
+                row_ok = false;
+                try problems.append(a, try std.fmt.allocPrint(a, "{s} {s}: missing from expected subdir {s}", .{ k.name, k.version, s }));
+            };
         };
         try out.appendSlice(a, if (row_ok) "ok\n" else "FAIL\n");
     }
@@ -461,23 +471,28 @@ pub fn compare(
     return problems.items.len;
 }
 
-const usage = "usage: zig-toolchain check-alignment [--expect <subdir>[,<subdir>...]] [--published <channel-url-or-dir>] <channel-or-subdir-dir>...\n";
+const usage = "usage: zig-toolchain check-alignment [--expect <subdir>[,<subdir>...]]... [--build-tool <name>]... [--published <channel-url-or-dir>] <channel-or-subdir-dir>...\n";
 
 pub fn run(io: Io, a: mem.Allocator, args: []const []const u8) u8 {
-    var expect: std.ArrayList([]const u8) = .empty;
+    var groups: std.ArrayList([]const []const u8) = .empty;
+    var tools: std.ArrayList([]const u8) = .empty;
     var dirs: std.ArrayList([]const u8) = .empty;
     var published: ?[]const u8 = null;
     var i: usize = 0;
     while (i < args.len) : (i += 1) {
         const x = args[i];
         var list: ?[]const u8 = null;
-        if (mem.eql(u8, x, "--expect") or mem.eql(u8, x, "--published")) {
+        if (mem.eql(u8, x, "--expect") or mem.eql(u8, x, "--published") or mem.eql(u8, x, "--build-tool")) {
             if (i + 1 >= args.len) {
                 std.debug.print("zig-toolchain check-alignment: {s} needs a value\n{s}", .{ x, usage });
                 return 2;
             }
             i += 1;
-            if (mem.eql(u8, x, "--expect")) list = args[i] else published = args[i];
+            if (mem.eql(u8, x, "--expect")) list = args[i] else if (mem.eql(u8, x, "--build-tool")) {
+                tools.append(a, args[i]) catch return 1;
+            } else published = args[i];
+        } else if (mem.startsWith(u8, x, "--build-tool=")) {
+            tools.append(a, x["--build-tool=".len..]) catch return 1;
         } else if (mem.startsWith(u8, x, "--expect=")) {
             list = x["--expect=".len..];
         } else if (mem.startsWith(u8, x, "--published=")) {
@@ -487,8 +502,10 @@ pub fn run(io: Io, a: mem.Allocator, args: []const []const u8) u8 {
             return 2;
         } else dirs.append(a, x) catch return 1;
         if (list) |l| {
+            var group: std.ArrayList([]const u8) = .empty;
             var it = mem.tokenizeAny(u8, l, ", ");
-            while (it.next()) |s| expect.append(a, s) catch return 1;
+            while (it.next()) |s| group.append(a, s) catch return 1;
+            if (group.items.len > 0) groups.append(a, group.items) catch return 1;
         }
     }
     if (dirs.items.len == 0 or (published != null and published.?.len == 0)) {
@@ -507,7 +524,7 @@ pub fn run(io: Io, a: mem.Allocator, args: []const []const u8) u8 {
         loadPublished(io, a, ch, with.items, &pub_records) catch return 1;
     }
     var out: std.ArrayList(u8) = .empty;
-    var n = check(a, records.items, subdirs.items, expect.items, &out) catch return 1;
+    var n = check(a, records.items, subdirs.items, groups.items, tools.items, &out) catch return 1;
     if (published) |ch| n += compare(a, ch, records.items, pub_records.items, &out) catch return 1;
     Io.File.stdout().writeStreamingAll(io, out.items) catch return 1;
     return if (n == 0) 0 else 1;
@@ -521,8 +538,33 @@ fn rec(subdir: []const u8, name: []const u8, version: []const u8, bn: u64) Recor
 
 fn runCheck(a: mem.Allocator, records: []const Record, subdirs: []const []const u8, expect: []const []const u8) !struct { n: usize, text: []const u8 } {
     var out: std.ArrayList(u8) = .empty;
-    const n = try check(a, records, subdirs, expect, &out);
+    const groups: []const []const []const u8 = if (expect.len > 0) &.{expect} else &.{};
+    const n = try check(a, records, subdirs, groups, &.{}, &out);
     return .{ .n = n, .text = out.items };
+}
+
+test "groups: Windows-only and six-subdir packages; a build tool only in linux-64" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const win = [_][]const u8{ "win-64", "win-arm64" };
+    const unix = [_][]const u8{ "linux-64", "linux-aarch64", "osx-64", "osx-arm64" };
+    const groups = [_][]const []const u8{ &win, &unix };
+    const all = [_][]const u8{ "linux-64", "linux-aarch64", "osx-64", "osx-arm64", "win-64", "win-arm64" };
+    var recs: std.ArrayList(Record) = .empty;
+    try recs.append(a, rec("linux-64", "zig-toolchain", "0.2.0", 1));
+    for (all) |s| try recs.append(a, rec(s, "zig-zlib", "1.3.1", 2));
+    for (win) |s| try recs.append(a, rec(s, "zig-gdal", "3.12.1", 0));
+    var out: std.ArrayList(u8) = .empty;
+    try testing.expectEqual(@as(usize, 0), try check(a, recs.items, &all, &groups, &.{"zig-toolchain"}, &out));
+    // without --build-tool, zig-toolchain is missing from the linux/macOS group
+    out = .empty;
+    try testing.expectEqual(@as(usize, 3), try check(a, recs.items, &all, &groups, &.{}, &out));
+    // a six-subdir package missing from one unix subdir
+    _ = recs.orderedRemove(3);
+    out = .empty;
+    try testing.expectEqual(@as(usize, 1), try check(a, recs.items, &all, &groups, &.{"zig-toolchain"}, &out));
+    try testing.expect(mem.indexOf(u8, out.items, "zig-zlib 1.3.1: missing from expected subdir") != null);
 }
 
 test "aligned: zig-toolchain only in linux-64, zig-zlib in both win subdirs" {

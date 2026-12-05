@@ -24,7 +24,7 @@ pub fn build(b: *std.Build) void {
     const exe = b.addExecutable(.{ .name = "zig-toolchain", .root_module = mod });
     b.installArtifact(exe);
 
-    for ([_][]const u8{ "x86_64-w64-mingw32", "aarch64-w64-mingw32" }) |t| {
+    for ([_][]const u8{ "x86_64-w64-mingw32", "aarch64-w64-mingw32", "x86_64-linux-gnu", "aarch64-linux-gnu", "x86_64-apple-darwin", "aarch64-apple-darwin" }) |t| {
         const cmake = b.fmt("{s}.cmake", .{t});
         const ini = b.fmt("{s}.ini", .{t});
         b.getInstallStep().dependOn(&b.addInstallFile(b.path(b.fmt("share/{s}", .{cmake})), b.fmt("share/zig-toolchain/{s}", .{cmake})).step);

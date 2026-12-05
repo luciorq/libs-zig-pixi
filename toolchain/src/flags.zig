@@ -20,8 +20,16 @@ const target = @import("target.zig");
 /// script's CFLAGS/CXXFLAGS, so a build system can still override them.
 pub const defaults = [_][]const u8{ "-mcpu=baseline", "-fno-sanitize=undefined", "-Wno-date-time" };
 
-/// After the defaults, unless an input is a plain `.s` file (clang warns
-/// "argument unused" there, an error under -Werror): a constant CodeView
+/// After the defaults for a linux target: position-independent code. R
+/// packages are shared objects (.so), and a non-PIC object from a static
+/// archive cannot be linked into one ("relocation R_X86_64_32 against ...
+/// recompile with -fPIC"; slice7 D176). macOS code is always PIC, and
+/// Windows has no such distinction (PE relocations).
+pub const linux_pic = [_][]const u8{"-fPIC"};
+
+/// After the defaults for a Windows target, unless an input is a plain
+/// `.s` file (clang warns "argument unused" there, an error under
+/// -Werror): a constant CodeView
 /// S_OBJNAME. Without it every COFF object's .debug$S names its absolute
 /// build path (the build dir, or zig's cache tmp path), even with -g0 and
 /// -ffile-prefix-map; published archives would carry the build machine's
@@ -153,7 +161,11 @@ pub fn compilerArgs(a: mem.Allocator, lang: []const u8, t: target.Target, caller
     var out: std.ArrayList([]const u8) = .empty;
     try out.appendSlice(a, &.{ lang, "-target", t.zig });
     try out.appendSlice(a, &defaults);
-    if (!hasPlainAsm(caller)) try out.appendSlice(a, &objname);
+    switch (t.os) {
+        .windows => if (!hasPlainAsm(caller)) try out.appendSlice(a, &objname),
+        .linux => try out.appendSlice(a, &linux_pic),
+        .macos => {},
+    }
     var i: usize = 0;
     while (i < caller.len) : (i += 1) {
         const x = caller[i];
@@ -295,6 +307,14 @@ test "linker options zig rejects are dropped, in every spelling (D120)" {
     try expectArgs(&(pre ++ [_][]const u8{ "-o", "a.exe", "a.c" }), try compilerArgs(arena.allocator(), "cc", t, &.{ "-o", "a.exe", "-Wl,--allow-multiple-definition", "-Wl,--disable-auto-import", "a.c" }));
     try expectArgs(&(pre ++ [_][]const u8{ "-Wl,-z,now", "-Wl,--as-needed" }), try compilerArgs(arena.allocator(), "cc", t, &.{ "-Wl,-allow-multiple-definition,-z,muldefs,-z,now,-zmuldefs", "-Wl,--as-needed" }));
     try expectArgs(&(pre ++ [_][]const u8{ "-Xlinker", "--as-needed", "a.o" }), try compilerArgs(arena.allocator(), "cc", t, &.{ "-Xlinker", "--disable-auto-import", "-Xlinker", "-z", "-Xlinker", "muldefs", "-Xlinker", "--as-needed", "a.o" }));
+}
+
+test "linux: the floor in -target and -fPIC; macOS: the floor only; no CodeView name off Windows" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try expectArgs(&.{ "c++", "-target", "aarch64-linux-gnu.2.17", "-mcpu=baseline", "-fno-sanitize=undefined", "-Wno-date-time", "-fPIC", "-O2", "-c", "a.cpp", "-o", "a.o" }, try compilerArgs(a, "c++", target.fromGnu("aarch64-linux-gnu").?, &.{ "-O2", "-c", "a.cpp" }));
+    try expectArgs(&.{ "cc", "-target", "x86_64-macos.13.0", "-mcpu=baseline", "-fno-sanitize=undefined", "-Wno-date-time", "-c", "a.s", "-o", "a.o" }, try compilerArgs(a, "cc", target.fromGnu("x86_64-apple-darwin").?, &.{ "-c", "a.s" }));
 }
 
 test "-c without an output: gcc's <stem>.o (S2-F29)" {

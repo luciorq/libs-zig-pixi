@@ -1,0 +1,41 @@
+# zig-toolchain: CMake toolchain file for aarch64-linux-gnu (zig -target aarch64-linux-gnu.2.17).
+# Compilers and binutils are the zig-toolchain wrappers beside this file
+# (<prefix>/bin). find_* looks ONLY in the private sub-prefix
+# <envdir>/zig-libs/aarch64-linux-gnu for libraries, headers and packages, and NEVER
+# there for programs, so the build env's perl, sqlite3, ... are found.
+set(CMAKE_SYSTEM_NAME Linux)
+set(CMAKE_SYSTEM_PROCESSOR aarch64)
+
+get_filename_component(_ZT_BIN "${CMAKE_CURRENT_LIST_DIR}/../../bin" ABSOLUTE)
+set(CMAKE_C_COMPILER   "${_ZT_BIN}/aarch64-linux-gnu-cc")
+set(CMAKE_CXX_COMPILER "${_ZT_BIN}/aarch64-linux-gnu-c++")
+set(CMAKE_AR           "${_ZT_BIN}/aarch64-linux-gnu-ar" CACHE FILEPATH "")
+set(CMAKE_RANLIB       "${_ZT_BIN}/aarch64-linux-gnu-ranlib" CACHE FILEPATH "")
+# Never the build machine's binutils (CMakeFindBinUtils would find
+# /usr/bin/strip, nm, ...): strip is a no-op, the others fail with a clear
+# message (add llvm-tools to the build env and set these per recipe if a
+# project needs them). Linking goes through the compiler wrappers, never
+# CMAKE_LINKER.
+set(CMAKE_STRIP        "${_ZT_BIN}/aarch64-linux-gnu-strip" CACHE FILEPATH "")
+set(CMAKE_NM           "${_ZT_BIN}/aarch64-linux-gnu-nm" CACHE FILEPATH "")
+set(CMAKE_OBJDUMP      "${_ZT_BIN}/aarch64-linux-gnu-objdump" CACHE FILEPATH "")
+set(CMAKE_OBJCOPY      "${_ZT_BIN}/aarch64-linux-gnu-objcopy" CACHE FILEPATH "")
+set(CMAKE_READELF      "${_ZT_BIN}/aarch64-linux-gnu-readelf" CACHE FILEPATH "")
+set(CMAKE_ADDR2LINE    "${_ZT_BIN}/aarch64-linux-gnu-addr2line" CACHE FILEPATH "")
+set(CMAKE_LINKER       "${_ZT_BIN}/aarch64-linux-gnu-ld" CACHE FILEPATH "")
+# R packages are shared objects: every object of a static archive is PIC
+# (the cc/c++ wrappers add -fPIC for linux anyway; slice7 D176).
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+# The sub-prefix: $ZIG_LIBS_PREFIX (activation script), else conda's host
+# prefix layout.
+if(DEFINED ENV{ZIG_LIBS_PREFIX} AND NOT "$ENV{ZIG_LIBS_PREFIX}" STREQUAL "")
+  set(_ZT_LIBS "$ENV{ZIG_LIBS_PREFIX}")
+else()
+  set(_ZT_LIBS "$ENV{PREFIX}/zig-libs/aarch64-linux-gnu")
+endif()
+set(CMAKE_FIND_ROOT_PATH "${_ZT_LIBS}")
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)

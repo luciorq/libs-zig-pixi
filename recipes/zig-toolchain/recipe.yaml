@@ -2,7 +2,9 @@
 # Zig multi-call binary (toolchain/) installed under the triple names
 # <triple>-{cc,c++,ar,ranlib,dlltool,windres,rc}, the CMake toolchain and
 # meson cross files, and the activation script that sets CC, CXX, ...,
-# CMAKE_ARGS for rattler-build's target_platform (win-64, win-arm64).
+# CMAKE_ARGS for rattler-build's target_platform (win-64, win-arm64,
+# linux-64, linux-aarch64, osx-64, osx-arm64; slice7). The linux and macOS
+# triples have no dlltool, windres or rc.
 # Built natively for linux-64 (later osx-*).
 context:
   # variants.yaml zig_toolchain; toolchain/src/main.zig `version` must match
@@ -19,7 +21,7 @@ source:
   - path: ../../LICENSE
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -49,6 +51,14 @@ tests:
         - share/zig-toolchain/aarch64-w64-mingw32.cmake
         - share/zig-toolchain/x86_64-w64-mingw32.ini
         - share/zig-toolchain/aarch64-w64-mingw32.ini
+        - bin/x86_64-linux-gnu-cc
+        - bin/aarch64-linux-gnu-c++
+        - bin/x86_64-apple-darwin-ar
+        - bin/aarch64-apple-darwin-ranlib
+        - share/zig-toolchain/x86_64-linux-gnu.cmake
+        - share/zig-toolchain/aarch64-linux-gnu.ini
+        - share/zig-toolchain/x86_64-apple-darwin.cmake
+        - share/zig-toolchain/aarch64-apple-darwin.ini
         - etc/conda/activate.d/zig-toolchain_activate.sh
   - script:
       # both triples compile and link a C and a C++ program into PE images
@@ -111,9 +121,50 @@ tests:
         grep -q 'build alignment OK: 2 package version(s) over 3 subdir(s)' good.txt
         rm ch/win-arm64/z.conda ch/win-arm64/repodata.json && rmdir ch/win-arm64
         if zig-toolchain check-alignment --expect win-64,win-arm64 ch; then exit 1; fi
+      # linux and macOS (slice7): no Windows-only tools for these triples
+      - test ! -e "$PREFIX/bin/x86_64-linux-gnu-windres" && test ! -e "$PREFIX/bin/aarch64-apple-darwin-dlltool"
+      # each triple links a C and a C++ program of its format and arch
+      - |
+        for t in x86_64-linux-gnu aarch64-linux-gnu x86_64-apple-darwin aarch64-apple-darwin; do
+          $t-cc -O2 hello.c -o hello-$t
+          $t-c++ -O2 hello.cpp -o hellopp-$t
+        done
+        zig-toolchain obj-machine hello-*-linux-gnu hellopp-*-linux-gnu hello-*-apple-darwin hellopp-*-apple-darwin | tee mu.txt
+        test "$(grep -c 'x86_64-linux-gnu: elf x86_64$' mu.txt)" = 2
+        test "$(grep -c 'aarch64-linux-gnu: elf aarch64$' mu.txt)" = 2
+        test "$(grep -c 'x86_64-apple-darwin: macho x86_64$' mu.txt)" = 2
+        test "$(grep -c 'aarch64-apple-darwin: macho aarch64$' mu.txt)" = 2
+      # the build machine is linux x86_64: the glibc 2.17 programs run
+      # (the C++ one with zig's libc++, slice7 D170)
+      - test "$(./hello-x86_64-linux-gnu)" = hello && test "$(./hellopp-x86_64-linux-gnu)" = hello
+      # the floors (D171): no glibc symbol newer than 2.17 is referenced,
+      # and the macOS load command names 13.0
+      - if grep -a -o 'GLIBC_2\.\(1[89]\|[2-9][0-9]\)' hello-x86_64-linux-gnu hellopp-x86_64-linux-gnu; then exit 1; fi
+      # PIC for linux (D176)
+      - x86_64-linux-gnu-cc -E -dM m.c | grep -q '__PIC__ 2'
+      - aarch64-linux-gnu-cc -E -dM m.c | grep -q '__PIC__ 2'
+      # a macOS archive is in the BSD (darwin) format with a __.SYMDEF
+      # symbol table, which Apple's ld64 needs; a linux one is GNU
+      - aarch64-apple-darwin-cc -c hello.c -o hm.o && aarch64-apple-darwin-ar rcs libhm.a hm.o && grep -a -q '__.SYMDEF' libhm.a
+      - x86_64-linux-gnu-cc -c hello.c -o hl.o && x86_64-linux-gnu-ar rcs libhl.a hl.o && if grep -a -q '__.SYMDEF' libhl.a; then exit 1; fi
+      # configure for a macOS target: the GNU triple and the sub-prefix
+      # directory without the floor
+      - |
+        ZIG_TOOLCHAIN_TARGET=aarch64-macos zig-toolchain configure ./fake-configure | tee confm.txt
+        grep -q -- 'args: --build=x86_64-pc-linux-gnu --host=aarch64-apple-darwin --prefix=/zig-libs/aarch64-macos --libdir=/zig-libs/aarch64-macos/lib --disable-shared --enable-static$' confm.txt
+      # the activation maps each subdir to its triple, sub-prefix and DESTDIR
+      - |
+        act="$PREFIX/etc/conda/activate.d/zig-toolchain_activate.sh"
+        for sd in win-64 linux-aarch64 osx-64; do
+          ( export target_platform=$sd PREFIX=/h BUILD_PREFIX=/b; unset WINDRES; . "$act"; echo "$sd $CC $ZIG_LIBS_PREFIX $ZIG_LIBS_DESTDIR ${WINDRES:-none}" ) >> act.txt
+        done
+        cat act.txt
+        grep -q '^win-64 x86_64-w64-mingw32-cc /h/Library/zig-libs/x86_64-windows-gnu /h/Library x86_64-w64-mingw32-windres$' act.txt
+        grep -q '^linux-aarch64 aarch64-linux-gnu-cc /h/zig-libs/aarch64-linux-gnu /h none$' act.txt
+        grep -q '^osx-64 x86_64-apple-darwin-cc /h/zig-libs/x86_64-macos /h none$' act.txt
 
 about:
   homepage: https://github.com/luciorq/libs-zig-pixi
   license: MIT
   license_file: LICENSE
-  summary: Cross toolchain (zig cc wrappers, CMake/meson files) for building Windows static libraries with zig
+  summary: Cross toolchain (zig cc wrappers, CMake/meson files) for building Windows, linux and macOS static libraries with zig
