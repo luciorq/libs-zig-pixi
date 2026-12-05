@@ -61,6 +61,10 @@ they differ from this summary.
   poppler_datadir); zig-libtiff 4.7.1 build 1 adds libtiffxx.a and
   libtiffxx.pc (D155); from slice 6 (slice6/PLAN.md)
   zig-font-ttf-liberation 2.1.5, the one noarch package (section 2).
+  From slice 7 (slice7/PLAN.md) a library may also be built for
+  linux-64, linux-aarch64, osx-64 and osx-arm64; such a recipe is built
+  for all six subdirs with one build number (D167, D174). So far:
+  zig-zlib (build 2).
   `zig-toolchain`
   (linux-64) is the build tool, not for consumers.
 - Only published builds are part of the contract. A consumer never
@@ -91,12 +95,16 @@ they differ from this summary.
   zig-fontconfig does not scan it on Windows (D165): R packages that use
   fontconfig keep the Windows fonts; r-zig loads the fonts into R's own
   devices (section 6).
-- Everything under `<envdir>/zig-libs/<triple>/`; `<envdir>` is
-  `$PREFIX/Library` on Windows. Triples: `x86_64-windows-gnu` (win-64),
-  `aarch64-windows-gnu` (win-arm64) (CONVENTIONS.md; recipes'
-  `sub: Library/zig-libs/${{ zt }}`; toolchain/src/target.zig).
+- Everything under `<envdir>/zig-libs/<dir>/`; `<envdir>` is
+  `$PREFIX/Library` on Windows and `$PREFIX` on linux and macOS (slice7
+  D168), so `R_HOME/../../zig-libs` finds it on every OS. Directories:
+  `x86_64-windows-gnu` (win-64), `aarch64-windows-gnu` (win-arm64),
+  `x86_64-linux-gnu` (linux-64), `aarch64-linux-gnu` (linux-aarch64),
+  `x86_64-macos` (osx-64), `aarch64-macos` (osx-arm64): zig's triple
+  without the floor (D171; CONVENTIONS.md; recipes' `zdir` and `sub`;
+  toolchain/src/target.zig).
 - `include/`; `lib/lib<n>.a` only: every recipe test asserts no `.dll`,
-  `.dll.a` or `.lib`; build scripts remove `.exe` (except zig-protobuf's
+  `.dll.a` or `.lib` (a ported recipe also no `.so*` or `.dylib`); build scripts remove `.exe` (except zig-protobuf's
   protoc, below), `bin/` and GDAL's
   plugin directory, asserted in zig-gdal (all), zig-proj (`.exe`) and
   zig-openssl (`.exe`, `bin/`); `lib/pkgconfig/*.pc`;
@@ -170,6 +178,14 @@ Written by `zig-toolchain close-pc` (toolchain/src/closepc.zig):
   (`std::__1`); never MSVC, never libstdc++. A consumer that links them
   compiles its own C++ with libc++ (r-zig-pixi does on Windows,
   CXX-STDLIB.md there).
+- linux and macOS (slice7): zig's `<arch>-linux-gnu.2.17` and
+  `<arch>-macos.13.0` (r-zig's floors, D171): no glibc symbol newer
+  than 2.17, no Mach-O load command above macOS 13.0. C++ is zig's
+  libc++ on these too (D170; r-zig makes libc++ its linux default in the
+  wave that takes the first linux C++ zig-* libraries, with libstdc++ as
+  an opt-in). Every linux object is position-independent (`-fPIC`, D176),
+  so the archives link into R packages' shared objects; macOS archives
+  are in the BSD format with a `__.SYMDEF` table.
 - `-mcpu=baseline`, no `-march=native` (toolchain/src/flags.zig). One
   exception: zig-arrow on win-64 compiles with Arrow's default
   ARROW_SIMD_LEVEL SSE4_2 (`-msse4.2 -mxsave`), as CRAN's libarrow does,
