@@ -583,19 +583,29 @@ if ("RMySQL" %in% pkgs) {
   })
 }
 if ("Cairo" %in% pkgs) {
-  # zig-cairo 1.18.6 with FreeType and fontconfig (slice5 D149); CRAN's
-  # Windows Cairo has no font matching (S5-F11); "sans" resolves through
-  # zig-fontconfig's D152 aliases
-  chk("Cairo: CairoPNG and fontconfig matching (sans -> Arial)", local({
-    f <- tempfile(fileext = ".png"); on.exit(unlink(f))
+  # zig-cairo 1.18.6 (slice5 D149). On Windows the Cairo package draws text
+  # with the Win32 font backend and builds without FreeType/fontconfig
+  # matching unless USE_CAIRO_FT=1 is set (src/cairogd.h), as CRAN's
+  # binary does, so CairoFontMatch() only warns (S5-F29); fontconfig
+  # matching is checked by zig-fontconfig's and zig-cairo's recipe tests
+  chk("Cairo: CairoPNG with text, CairoPDF and CairoSVG", local({
+    f <- tempfile(fileext = c(".png", ".pdf", ".svg")); on.exit(unlink(f))
     # 480x360: at 200x100 (72 dpi) plot()'s default margins do not fit
-    # ("figure margins too large", PR #18 r-consumer win-64)
-    Cairo::CairoPNG(f, width = 480, height = 360); d <- dev.cur()
-    tryCatch(plot(1:10, main = "zig"), finally = dev.off(d))
-    # CairoFontMatch() prints its matches and returns NULL
-    m <- capture.output(Cairo::CairoFontMatch("sans", sort = FALSE))
-    sig <- readBin(f, "raw", 8)
-    if (identical(sig, as.raw(c(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a))) && any(grepl("Arial", m))) TRUE else m
+    # ("figure margins too large", S5-F27)
+    draw <- function(dev, file) {
+      dev(file); d <- dev.cur()
+      tryCatch(plot(1:10, main = "zig"), finally = dev.off(d))
+    }
+    draw(function(x) Cairo::CairoPNG(x, width = 480, height = 360), f[1])
+    draw(function(x) Cairo::CairoPDF(x, width = 5, height = 4), f[2])
+    draw(function(x) Cairo::CairoSVG(x, width = 5, height = 4), f[3])
+    img <- png::readPNG(f[1])
+    # some pixels of the title and labels are dark
+    ink <- sum(img[, , 1] < 0.5)
+    pdf_ok <- identical(readBin(f[2], "raw", 5), charToRaw("%PDF-"))
+    svg_ok <- any(grepl("<svg", readLines(f[3], warn = FALSE), fixed = TRUE))
+    if (identical(dim(img)[1:2], c(360L, 480L)) && ink > 100 && pdf_ok && svg_ok) TRUE
+    else c(dim = dim(img), ink = ink, pdf = pdf_ok, svg = svg_ok)
   }))
 }
 if ("unigd" %in% pkgs) {
