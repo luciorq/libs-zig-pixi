@@ -1,0 +1,121 @@
+# zig-mimalloc: mimalloc (Microsoft's general purpose allocator), static
+# only, for Windows (win-64, win-arm64), cross-built on linux with
+# zig-toolchain through mimalloc's own CMake build (slice5 D145, D146: the
+# version Apache Arrow 26.0.1 pins, ARROW_MIMALLOC_BUILD_VERSION v3.4.1 in
+# cpp/thirdparty/versions.txt, for Arrow's memory pool; slice4 D142 left
+# ARROW_MIMALLOC=OFF). Built with the options of Arrow's own
+# ExternalProject (cpp/cmake_modules/ThirdpartyToolchain.cmake): no malloc
+# override (never replace malloc in an R package DLL), no secure mode.
+# Installed under the private sub-prefix Library/zig-libs/<zig triple>/
+# (D2): lib/libmimalloc.a, include/mimalloc.h, mimalloc-override.h,
+# mimalloc-new-delete.h, mimalloc-stats.h, lib/pkgconfig/mimalloc.pc
+# (closed, relocatable), licenses/mimalloc/.
+context:
+  version: ${{ mimalloc_version }}
+  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
+  sub: Library/zig-libs/${{ zt }}
+
+package:
+  name: zig-mimalloc
+  version: ${{ version }}
+
+source:
+  # GitHub's tag archive: the file and sha256 Arrow 26.0.1 pins
+  # (ARROW_MIMALLOC_BUILD_SHA256_CHECKSUM). The release's own
+  # mimalloc-v3.4.1-source.tar.gz has the same files under a commit-named
+  # directory.
+  - url: https://github.com/microsoft/mimalloc/archive/refs/tags/v${{ version }}.tar.gz
+    sha256: 37107a52c16baa80c5f74861dddda7b27bb9949e41a6637691867a94c88ca446
+    patches:
+      # the TLS callbacks and CRT init hook that tell a static mimalloc
+      # about thread exit and process detach are placed with MSVC-only
+      # pragmas, which clang for *-windows-gnu ignores (the patch says why)
+      - patches/0001-mingw-tls-callback-sections.patch
+  # the package test (tests/pkgtest.zig, tests/smoke/mimalloc.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11): the upstream-zig leg sets ZIG_BIN to PyPI
+      # ziglang's zig; empty means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # exact: puts cmake and ninja in the hash (variants.yaml)
+    - cmake ==${{ cmake }}
+    - ninja ==${{ ninja }}
+  run_exports:
+    weak:
+      # mimalloc keeps its API within a major version but adds to it in
+      # minor releases (3.x: mi_theap_*, the stats header)
+      - ${{ pin_subpackage("zig-mimalloc", upper_bound="x.x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libmimalloc.a
+          - ${{ sub }}/include/mimalloc.h
+          - ${{ sub }}/include/mimalloc-override.h
+          - ${{ sub }}/include/mimalloc-new-delete.h
+          - ${{ sub }}/include/mimalloc-stats.h
+          - ${{ sub }}/lib/pkgconfig/mimalloc.pc
+          - ${{ sub }}/licenses/mimalloc/LICENSE
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library, no redirect DLL, no object-file build (mimalloc.o), no
+        # tests, no CMake config, no versioned side-by-side directories
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.exe"
+          - "**/*.o"
+          - "**/*.obj"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+          - ${{ sub }}/lib/cmake/**
+          - ${{ sub }}/lib/mimalloc-*/**
+          - ${{ sub }}/include/mimalloc-*/**
+  # tests/pkgtest.zig (its header says what it checks): mimalloc.pc gives
+  # -lmimalloc and the Windows system libraries mimalloc's CMake names on
+  # WIN32 (psapi shell32 user32 advapi32 bcrypt); the relocated .pc
+  # resolves to existing paths, no absolute prefix in it, no build path in
+  # the archive, no C symbol defined in two archives, no dllexport
+  # directive (a static build: mi_decl_export is empty), and
+  # tests/smoke/mimalloc.c links (and runs, on Windows of the same arch:
+  # mi_version, malloc/calloc/realloc/free, a heap made and destroyed,
+  # aligned allocation, four Win32 threads allocating and freeing). One
+  # plain command for bash (linux) and cmd.exe (Windows).
+  - script:
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -lmimalloc --require -lpsapi --require -lshell32 --require -luser32 --require -ladvapi32 --require -lbcrypt --forbid -lmimalloc-static ${{ zt }} mimalloc zig-libs-tests/smoke/mimalloc.c
+    files:
+      source:
+        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/smoke/mimalloc.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://github.com/microsoft/mimalloc
+  license: MIT
+  license_file: LICENSE
+  summary: mimalloc (general purpose allocator), static library for Windows built with zig, without malloc override (private zig-libs sub-prefix)
+  repository: https://github.com/microsoft/mimalloc

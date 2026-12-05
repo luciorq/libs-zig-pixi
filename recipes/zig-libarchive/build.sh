@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# libarchive's own CMake build (D1), static only (D3), into the sub-prefix
+# (D2), on zig-zlib, zig-bzip2, zig-xz, zig-lz4, zig-zstd, zig-libxml2,
+# zig-libiconv and zig-openssl from the host env (slice5 D145-D147).
+# zig-toolchain's activation script set CMAKE_ARGS, ZIG_LIBS_PREFIX, CC, ...
+set -euo pipefail
+: "${ZIG_LIBS_PREFIX:?zig-toolchain activation did not run}"
+# both zigs (D11): $ZIG_BIN when the upstream-zig leg sets it; either way
+# the zig the wrappers run must be the variant's version
+zig_bin="${ZIG_BIN:-}"; v=$("${zig_bin:-zig}" version)
+echo "zig-libarchive: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:-zig}"))"
+[ "$v" = "${ZIG_VERSION}" ] || { echo "zig-libarchive: zig is $v, variants.yaml says ${ZIG_VERSION}" >&2; exit 1; }
+
+z="${ZIG_LIBS_PREFIX}"
+# Libraries: every one is found by find_path/find_library (or CMake's
+# Find modules) in the sub-prefix (the toolchain file's
+# CMAKE_FIND_ROOT_PATH). pkg-config is off (PKG_CONFIG_EXECUTABLE=false:
+# FindPkgConfig drops an executable whose --version fails), so FindLibXml2
+# cannot pick up the host's pkg-config (slice4 S4-F7).
+# Crypto (D147): ENABLE_OPENSSL gives the message digests (MD5, RIPEMD160,
+# SHA1, SHA2 for mtree, xar, 7-Zip, warc) through libcrypto; ENABLE_CNG
+# (on, libarchive's Windows default) gives the zip/7-Zip AES and the HMAC/
+# PBKDF2 through bcrypt, which libarchive prefers over OpenSSL on Windows
+# (archive_cryptor_private.h). nettle, mbed TLS: off.
+# The probes' link: libarchive's ARCHIVE_CRYPTO_*_OPENSSL probes link
+# ${OPENSSL_LIBRARIES}, which is only libcrypto.a even with
+# OPENSSL_USE_STATIC_LIBS (FindOpenSSL puts the Windows libraries on its
+# imported target only), and its LIBXML_STATIC probes link libxml2.a
+# without liblzma.a; then every probe fails (undefined WSAStartup, ...)
+# and libarchive quietly falls back to CryptoAPI digests without
+# RIPEMD-160. So the probes' executables get what those two probes lack:
+# libcrypto.pc's zlib and Windows libraries (ws2_32, gdi32, crypt32,
+# user32, advapi32) and libxml-2.0.pc's lzma (lld resolves archives in any
+# order). Not -liconv: libarchive's own iconv probes must find it through
+# find_library, or HAVE_LIBICONV stays unset. The build itself makes no
+# executable. Checked in config.h below.
+# XML: libxml2 (XAR); expat and XmlLite are fallbacks for a missing
+# libxml2, off so a missing libxml2 fails the check below instead.
+# Off: lzo2, libb2 (the bundled BLAKE2 is used), ACL, xattr (POSIX only),
+# POSIX regex (only bsdtar/bsdcpio use it: POSIX_REGEX_LIB=NONE, pcre and
+# pcre2 off), the programs (bsdtar, bsdcpio, bsdcat; bsdunzip is off on
+# WIN32), tests, -Werror.
+# Static defines for the dependencies' headers: lzma.h and libxml's
+# xmlexports.h dllimport without them (libarchive's own probes for them
+# link with lld, which binds __imp_ references to static archives, so the
+# probes cannot tell; checked with llvm-nm below).
+CFLAGS="${CFLAGS} -DLZMA_API_STATIC -DLIBXML_STATIC"
+export CFLAGS
+cmake -S . -B _build ${CMAKE_ARGS} \
+  -DCMAKE_EXE_LINKER_FLAGS="-L${z}/lib -llzma -lz -lws2_32 -lgdi32 -lcrypt32 -luser32 -ladvapi32" \
+  -DPKG_CONFIG_EXECUTABLE=false \
+  -DENABLE_ZLIB=ON \
+  -DENABLE_BZip2=ON \
+  -DENABLE_LZMA=ON \
+  -DENABLE_LZ4=ON \
+  -DENABLE_ZSTD=ON \
+  -DENABLE_LZO=OFF \
+  -DENABLE_LIBB2=OFF \
+  -DENABLE_LIBXML2=ON \
+  -DENABLE_EXPAT=OFF \
+  -DENABLE_WIN32_XMLLITE=OFF \
+  -DENABLE_ICONV=ON \
+  -DENABLE_OPENSSL=ON \
+  -DENABLE_CNG=ON \
+  -DENABLE_NETTLE=OFF \
+  -DENABLE_MBEDTLS=OFF \
+  -DENABLE_PCREPOSIX=OFF \
+  -DENABLE_PCRE2POSIX=OFF \
+  -DPOSIX_REGEX_LIB=NONE \
+  -DENABLE_ACL=OFF \
+  -DENABLE_XATTR=OFF \
+  -DENABLE_TAR=OFF \
+  -DENABLE_CPIO=OFF \
+  -DENABLE_CAT=OFF \
+  -DENABLE_TEST=OFF \
+  -DENABLE_WERROR=OFF
+# what a failed probe would quietly drop
+f=_build/config.h
+for d in HAVE_LIBZ HAVE_ZLIB_H HAVE_LIBBZ2 HAVE_BZLIB_H HAVE_LIBLZMA HAVE_LZMA_H \
+         HAVE_LIBLZ4 HAVE_LZ4_H HAVE_LZ4HC_H HAVE_LIBZSTD HAVE_ZSTD_H HAVE_ZSTD_compressStream \
+         HAVE_LIBXML2 HAVE_LIBXML_XMLREADER_H HAVE_LIBXML_XMLWRITER_H \
+         HAVE_ICONV HAVE_ICONV_H HAVE_LIBCRYPTO HAVE_OPENSSL_EVP_H HAVE_BCRYPT_H \
+         ARCHIVE_CRYPTO_MD5_OPENSSL ARCHIVE_CRYPTO_RMD160_OPENSSL ARCHIVE_CRYPTO_SHA1_OPENSSL \
+         ARCHIVE_CRYPTO_SHA256_OPENSSL ARCHIVE_CRYPTO_SHA384_OPENSSL ARCHIVE_CRYPTO_SHA512_OPENSSL; do
+  grep -qE "^#define $d( 1)?\$" "$f" \
+    || { echo "zig-libarchive: $d not set in config.h" >&2; grep -E "^#define (HAVE_(LIB|ICONV|BCRYPT|OPENSSL|LZ|ZSTD|BZ)|ARCHIVE_CRYPTO)" "$f" >&2; exit 1; }
+done
+for d in HAVE_LIBNETTLE HAVE_LIBMBEDCRYPTO HAVE_LIBLZO2 HAVE_LIBB2 HAVE_LIBEXPAT HAVE_LIBACL HAVE_LIBATTR \
+         HAVE_LIBPCREPOSIX HAVE_LIBPCRE2POSIX; do
+  ! grep -qE "^#define $d( 1)?\$" "$f" \
+    || { echo "zig-libarchive: $d is set in config.h" >&2; exit 1; }
+done
+cmake --build _build
+# no dllimport reference to a static zig-* library (the listing first, so
+# a failing llvm-nm stops the build under set -e)
+undef=$(llvm-nm -u _build/libarchive/libarchive.a)
+[ -n "$undef" ] || { echo "zig-libarchive: llvm-nm listed nothing" >&2; exit 1; }
+if grep -E '__imp_(BZ2_|lzma_|LZ4_|ZSTD_|xml|inflate|deflate|crc32|zlib|libiconv|iconv|locale_charset|EVP_|OPENSSL_|OpenSSL_)' <<< "$undef"; then
+  echo "zig-libarchive: dllimport references to static libraries in libarchive.a" >&2; exit 1
+fi
+cmake --install _build
+
+rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib
+# share/man: the man pages; bin/: nothing (no programs), removed in case
+rm -rf "$z/bin" "$z/share"
+
+# libarchive.pc: CMake writes Libs.private from the libraries' file names
+# (-lz -lbz2 -llzma -llz4 -lzstd -lxml2 -liconv -lcharset -lssl -lcrypto
+# -lbcrypt) and leaves Requires.private empty (only the autotools build
+# fills it). The zig-* libraries go to Requires.private by their .pc names,
+# whose Libs bring their own system libraries (libcrypto: ws2_32, gdi32,
+# crypt32, ...; libxml-2.0: ws2_32). -lssl goes: libarchive.a calls no
+# SSL_* function (FindOpenSSL's OPENSSL_LIBRARIES has both). -lcharset
+# goes: libarchive calls locale_charset, which zig-libiconv's libiconv.a
+# defines too (iconv.pc's -liconv), and naming libcharset.a as well puts
+# the symbol twice in the closure. Libs.private keeps the Windows
+# libraries libarchive.a calls itself: bcrypt (CNG) and advapi32
+# (CryptAcquireContext, CryptGenRandom, the CryptoAPI hashes; zig links it
+# by default, named for CONTRACT 3).
+# Cflags.private -DLIBARCHIVE_STATIC (archive.h dllimports every function
+# without it) becomes Cflags in close-pc.
+pcf="$z/lib/pkgconfig/libarchive.pc"
+grep -qE '^Cflags\.private: -DLIBARCHIVE_STATIC *$' "$pcf" \
+  || { echo "zig-libarchive: unexpected Cflags.private in libarchive.pc:" >&2; cat "$pcf" >&2; exit 1; }
+lp=$(sed -n -E 's/^Libs\.private: *//p' "$pcf" | tr ' ' '\n' | sed '/^$/d' | sort -u | tr '\n' ' ')
+[ "$lp" = "-lbcrypt -lbz2 -lcharset -lcrypto -liconv -llz4 -llzma -lssl -lxml2 -lz -lzstd " ] \
+  || { echo "zig-libarchive: unexpected Libs.private in libarchive.pc ($lp):" >&2; cat "$pcf" >&2; exit 1; }
+sed -i -E \
+  -e 's/^Libs\.private:.*$/Libs.private: -lbcrypt -ladvapi32/' \
+  -e 's/^Requires\.private:.*$/Requires.private: zlib bzip2 liblzma liblz4 libzstd libxml-2.0 iconv libcrypto/' \
+  "$pcf"
+zig-toolchain close-pc "$pcf"
+req=$(sed -n -E 's/^Requires: *//p' "$pcf" | tr ', ' '\n\n' | sed '/^$/d' | sort | tr '\n' ' ')
+[ "$req" = "bzip2 iconv libcrypto liblz4 liblzma libxml-2.0 libzstd zlib " ] \
+  || { echo "zig-libarchive: unexpected Requires in libarchive.pc ($req):" >&2; cat "$pcf" >&2; exit 1; }
+install -Dm644 COPYING "$z/licenses/libarchive/COPYING"

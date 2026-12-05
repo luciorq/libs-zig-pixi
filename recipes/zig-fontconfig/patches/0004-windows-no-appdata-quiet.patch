@@ -1,0 +1,32 @@
+zig-fontconfig, Windows only (libs-zig-pixi slice5 S5-F28, D160): when
+SHGetFolderPathA(CSIDL_LOCAL_APPDATA) fails, which it does in a process
+started without USERPROFILE (rattler-build's test environment on the
+GitHub Windows runner), skip the fallback config's WINDOWSUSERFONTDIR and
+LOCAL_APPDATA_FONTCONFIG_CACHE quietly instead of printing
+"Fontconfig error: "memory", line 2/3: SHGetFolderPathA failed". A
+missing <dir> is silent everywhere else; the xdg <cachedir> that follows
+in the fallback takes over the cache.
+
+--- a/src/fcxml.c
++++ b/src/fcxml.c
+@@ -1327,7 +1327,9 @@
+     } else if (strcmp ((const char *)path, "WINDOWSUSERFONTDIR") == 0) {
+ 	path = buffer;
+ 	if (!(pSHGetFolderPathA && SUCCEEDED (pSHGetFolderPathA (NULL, /* CSIDL_LOCAL_APPDATA */ 28, NULL, 0, (char *)buffer)))) {
+-	    FcConfigMessage (parse, FcSevereError, "SHGetFolderPathA failed");
++	    /* zig-fontconfig (libs-zig-pixi slice5 S5-F28): no local AppData
++	     * folder (a process without USERPROFILE): skip the per-user font
++	     * dir quietly, as a missing <dir> is on other systems. */
+ 	    return NULL;
+ 	}
+ 	strcat ((char *)path, "\\Microsoft\\Windows\\Fonts");
+@@ -2279,7 +2281,8 @@
+ 	size_t len;
+ 
+ 	if (!(pSHGetFolderPathA && SUCCEEDED (pSHGetFolderPathA (NULL, /* CSIDL_LOCAL_APPDATA */ 28, NULL, 0, szFPath)))) {
+-	    FcConfigMessage (parse, FcSevereError, "SHGetFolderPathA failed");
++	    /* zig-fontconfig (libs-zig-pixi slice5 S5-F28): no local AppData
++	     * folder: skip this cache dir quietly; the next <cachedir> is used. */
+ 	    goto bail;
+ 	}
+ 	strncat (szFPath, "\\fontconfig\\cache", MAX_PATH - 1 - strlen (szFPath));

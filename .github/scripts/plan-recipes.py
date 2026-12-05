@@ -31,6 +31,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tarfile
@@ -44,8 +45,10 @@ SUBDIRS = ["win-64", "win-arm64"]
 # the files rattler-build writes into info/recipe/ itself (build paths,
 # timestamps, the runner's virtual packages; the variant is in the hash)
 GENERATED = {"rendered_recipe.yaml", "variant_config.yaml"}
-# where the recipes' `source: path: ../../tests` lands in a package
-TEST_FILES = "etc/conda/test-files/{name}/0/zig-libs-tests/"
+# where the recipes' `source: path: ../../tests` lands in a package: one
+# numbered dir per test entry (zig-libtiff has two since slice5 D155; a
+# test after the first was missed while only 0/ was read)
+TEST_FILES = re.compile(r"etc/conda/test-files/(?P<name>[^/]+)/[0-9]+/zig-libs-tests/")
 
 
 def build_order():
@@ -102,11 +105,11 @@ def published_files(conda, name):
                 rel = os.path.relpath(os.path.join(dirpath, fn), root).replace(os.sep, "/")
                 if rel not in GENERATED:
                     files["recipe/" + rel] = sha256(os.path.join(dirpath, fn))
-        prefix = TEST_FILES.format(name=name)
         with open(os.path.join(d, "info", "paths.json")) as f:
             for p in json.load(f)["paths"]:
-                if p["_path"].startswith(prefix):
-                    files["tests/" + p["_path"][len(prefix):]] = p.get("sha256")
+                m = TEST_FILES.match(p["_path"])
+                if m and m["name"] == name:
+                    files["tests/" + p["_path"][m.end():]] = p.get("sha256")
     return files
 
 

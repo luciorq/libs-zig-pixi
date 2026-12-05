@@ -1,0 +1,32 @@
+A static Windows build defines CAIRO_WIN32_STATIC_BUILD (cairo.h: without
+it cairo_public is __declspec(dllexport) while compiling cairo and
+__declspec(dllimport) for its users), but src/meson.build adds it for C
+only. The DirectWrite backend (src/win32/cairo-dwrite-font.cpp) is C++, so
+its cairo_public functions (cairo_dwrite_font_face_create_for_dwrite_fontface,
+...) carry -export: directives in libcairo.a, and a consumer DLL linking it
+re-exports them and stops MinGW's auto-export. The define for C++ too.
+meson's cairo.pc does not carry the define either (libcairo_dep's
+compile_args only reach subprojects), so a consumer that compiles with
+`pkg-config --cflags cairo` gets dllimport declarations for a static
+library: cairo.pc's Cflags gets the same cairo_static_args (as MXE's
+cairo.pc in Rtools45 has it, there in Cflags.private).
+
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -238,7 +238,7 @@
+ cairo_static_args = []
+ if get_option('default_library') == 'static' and host_machine.system() == 'windows'
+   cairo_static_args += ['-DCAIRO_WIN32_STATIC_BUILD']
+-  add_project_arguments('-DCAIRO_WIN32_STATIC_BUILD', language: 'c')
++  add_project_arguments('-DCAIRO_WIN32_STATIC_BUILD', language: ['c', 'cpp'])
+ endif
+ 
+ libcairo = library('cairo', cairo_sources,
+@@ -266,6 +266,7 @@
+ pkgmod.generate(libcairo,
+   description: 'Multi-platform 2D graphics library',
+   subdirs: [meson.project_name()],
++  extra_cflags: cairo_static_args,
+ )
+ 
+ meson.override_dependency('cairo', libcairo_dep)

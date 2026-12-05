@@ -1,0 +1,19 @@
+Include ref10's crypto_sign.h by its path under plugins/auth, as
+ed25519_common.h already does for ref10/api.h one line above, and as
+upstream 3.4.11 does (its ed25519_common.h). With
+client_ed25519 built into the library (CLIENT_PLUGIN_CLIENT_ED25519=
+STATIC), ed25519.c is compiled in libmariadb's mariadb_obj target, whose
+include path (3.2.7's libmariadb/CMakeLists.txt) does not have the
+plugin's INCLUDES (plugins/auth/ref10); only the DLL build adds it. The
+build then stops at "fatal error: 'crypto_sign.h' file not found".
+
+--- a/plugins/auth/ed25519_common.h
++++ b/plugins/auth/ed25519_common.h
+@@ -21,6 +21,6 @@
+ #include <string.h>
+ 
+ #include "ref10/api.h"
+-#include "crypto_sign.h"
++#include "ref10/crypto_sign.h"
+ 
+ #define NONCE_BYTES 32

@@ -3,10 +3,12 @@
 # the text stack's png, jpeg, tiff, webp, systemfonts, textshaping, ragg,
 # xml2, and the data stack's hdf5r, ncdf4, RNetCDF; slice 3 protobuf's
 # protolite and RProtoBuf; slice 4 arrow, sodium, jqr, xslt, fftwtools and
-# fftw): sf, terra, gdalraster, s2, gmp, Rmpfr, igraph, nloptr, units, gsl,
-# RPostgres, png, jpeg, tiff, webp, systemfonts, textshaping, ragg, xml2,
-# hdf5r, ncdf4, RNetCDF, protolite, RProtoBuf, arrow, sodium, jqr, xslt,
-# fftwtools, fftw.
+# fftw; slice 5 clustermq, rzmq, archive, RMariaDB, RMySQL, Cairo, unigd,
+# pdftools, and arrow's mimalloc pool): sf, terra, gdalraster, s2, gmp,
+# Rmpfr, igraph, nloptr, units, gsl, RPostgres, png, jpeg, tiff, webp,
+# systemfonts, textshaping, ragg, xml2, hdf5r, ncdf4, RNetCDF, protolite,
+# RProtoBuf, arrow, sodium, jqr, xslt, fftwtools, fftw, clustermq, rzmq,
+# archive, RMariaDB, RMySQL, Cairo, unigd, pdftools.
 # RPostgres' query checks need a server: R_SMOKE_PG names one as libpq
 # connection keywords (e.g. "host=127.0.0.1 port=5432 user=postgres
 # dbname=postgres"); without it they are left out. Run it with the R that
@@ -18,7 +20,8 @@
 args <- commandArgs(trailingOnly = TRUE)
 pkgs <- if (length(args)) args else c("sf", "terra", "gdalraster", "s2", "gmp", "Rmpfr", "igraph", "nloptr", "units", "gsl", "RPostgres",
                                          "png", "jpeg", "tiff", "webp", "systemfonts", "textshaping", "ragg", "xml2", "hdf5r", "ncdf4", "RNetCDF",
-                                         "protolite", "RProtoBuf", "arrow", "sodium", "jqr", "xslt", "fftwtools", "fftw")
+                                         "protolite", "RProtoBuf", "arrow", "sodium", "jqr", "xslt", "fftwtools", "fftw",
+                                         "clustermq", "rzmq", "archive", "RMariaDB", "RMySQL", "Cairo", "unigd", "pdftools")
 
 res <- character()
 chk <- function(name, expr) {
@@ -455,6 +458,12 @@ if ("arrow" %in% pkgs) {
     caps <- i$capabilities[c("parquet", "dataset", "json", "acero", "lz4", "snappy", "zstd", "brotli", "gzip", "bz2", "re2", "utf8proc")]
     if (i$build_info$cpp_version == "26.0.1" && all(caps)) TRUE else c(i$build_info$cpp_version, names(caps)[!caps])
   })
+  # zig-arrow build 1 takes mimalloc from zig-mimalloc (slice5 D150): the
+  # default pool is mimalloc, as in CRAN's libarrow
+  chk("arrow: default memory pool is mimalloc", {
+    b <- arrow::default_memory_pool()$backend_name
+    if (identical(b, "mimalloc") && "mimalloc" %in% arrow::arrow_info()$memory_pool$available_backends) TRUE else b
+  })
   chk("arrow: parquet round trip with each codec", {
     df <- data.frame(x = 1:5, s = c("a", "Bücher", NA, "zig", "arrow"))
     ok <- vapply(c("uncompressed", "snappy", "gzip", "brotli", "zstd", "lz4"), function(codec) {
@@ -515,6 +524,113 @@ if ("fftw" %in% pkgs) {
     x <- c(1, 2, 3, 4, 5.5)
     isTRUE(all.equal(fftw::FFT(x), fft(x)))
   })
+}
+
+if ("clustermq" %in% pkgs) {
+  # zig-libzmq (slice5): one multiprocess worker (callr) round trip over
+  # ZeroMQ on 127.0.0.1
+  chk("clustermq: Q() through one multiprocess worker (libzmq)", {
+    # Q()'s default scheduler on Windows is LOCAL (in-process, no
+    # ZeroMQ); a multiprocess worker pool goes through libzmq
+    w <- clustermq::workers(n_jobs = 1, qsys_id = "multiprocess")
+    r <- clustermq::Q(function(x) x * 2, x = 1:3, workers = w, timeout = 120, verbose = FALSE)
+    if (identical(unlist(r), c(2, 4, 6)) && !clustermq:::libzmq_has_draft()) TRUE else unlist(r)
+  })
+}
+if ("rzmq" %in% pkgs) {
+  # rzmq's r-windows bundle is zeromq 4.3.4; zig-libzmq is 4.3.5
+  chk("rzmq: libzmq 4.3.5, inproc PAIR send/receive", {
+    ctx <- rzmq::init.context()
+    a <- rzmq::init.socket(ctx, "ZMQ_PAIR"); b <- rzmq::init.socket(ctx, "ZMQ_PAIR")
+    rzmq::bind.socket(a, "inproc://zig-libs"); rzmq::connect.socket(b, "inproc://zig-libs")
+    rzmq::send.socket(a, list(x = 1:3, s = "zig"))
+    identical(rzmq::receive.socket(b), list(x = 1:3, s = "zig")) && identical(rzmq::zmq.version(), "4.3.5")
+  })
+}
+if ("archive" %in% pkgs) {
+  # zig-libarchive (slice5): tar.gz, tar.zst, tar.xz and zip round trips
+  # (local(): on.exit inside a chk() block would run in the global env)
+  chk("archive: tar.gz, tar.zst, tar.xz and zip round trips", local({
+    d <- tempfile(); dir.create(d); on.exit(unlink(d, recursive = TRUE))
+    writeLines(c("zig-libs", "Bücher"), file.path(d, "a.txt"))
+    ok <- vapply(c("tar.gz", "tar.zst", "tar.xz", "zip"), function(ext) {
+      a <- file.path(d, paste0("x.", ext))
+      # the entry name is the path as given: write it relative to d
+      old <- setwd(d); on.exit(setwd(old), add = TRUE)
+      archive::archive_write_files(a, "a.txt")
+      con <- archive::archive_read(a, "a.txt"); on.exit(close(con), add = TRUE)
+      identical(readLines(con, encoding = "UTF-8"), c("zig-libs", "Bücher"))
+    }, logical(1))
+    if (all(ok)) TRUE else names(ok)[!ok]
+  }))
+}
+if ("RMariaDB" %in% pkgs) {
+  # zig-mariadb-connector-c 3.2.7 (slice5; the r-windows bundle is
+  # 3.2.5); no server: a refused connection must fail fast with a client
+  # error
+  chk("RMariaDB: client library 3.2.7, refused connect fails fast", {
+    v <- RMariaDB::mariadbClientLibraryVersions()
+    t0 <- Sys.time()
+    e <- tryCatch({ DBI::dbConnect(RMariaDB::MariaDB(), host = "127.0.0.1", port = 1L, timeout = 5); "connected" },
+                  error = function(e) conditionMessage(e))
+    if (any(grepl("^3\\.2\\.7", names(v))) && grepl("Can't connect", e) && as.numeric(Sys.time() - t0, units = "secs") < 30) TRUE else c(names(v), e)
+  })
+}
+if ("RMySQL" %in% pkgs) {
+  chk("RMySQL: client library 3.2.7", {
+    v <- RMySQL::mysqlClientLibraryVersions()
+    if (any(grepl("3\\.2\\.7", names(v)))) TRUE else names(v)
+  })
+}
+if ("Cairo" %in% pkgs) {
+  # zig-cairo 1.18.6 (slice5 D149). On Windows the Cairo package draws text
+  # with the Win32 font backend and builds without FreeType/fontconfig
+  # matching unless USE_CAIRO_FT=1 is set (src/cairogd.h), as CRAN's
+  # binary does, so CairoFontMatch() only warns (S5-F29); fontconfig
+  # matching is checked by zig-fontconfig's and zig-cairo's recipe tests
+  chk("Cairo: CairoPNG with text, CairoPDF and CairoSVG", local({
+    f <- tempfile(fileext = c(".png", ".pdf", ".svg")); on.exit(unlink(f))
+    # 480x360: at 200x100 (72 dpi) plot()'s default margins do not fit
+    # ("figure margins too large", S5-F27)
+    draw <- function(dev, file) {
+      dev(file); d <- dev.cur()
+      tryCatch(plot(1:10, main = "zig"), finally = dev.off(d))
+    }
+    draw(function(x) Cairo::CairoPNG(x, width = 480, height = 360), f[1])
+    draw(function(x) Cairo::CairoPDF(x, width = 5, height = 4), f[2])
+    draw(function(x) Cairo::CairoSVG(x, width = 5, height = 4), f[3])
+    img <- png::readPNG(f[1])
+    # some pixels of the title and labels are dark
+    ink <- sum(img[, , 1] < 0.5)
+    pdf_ok <- identical(readBin(f[2], "raw", 5), charToRaw("%PDF-"))
+    svg_ok <- any(grepl("<svg", readLines(f[3], warn = FALSE), fixed = TRUE))
+    if (identical(dim(img)[1:2], c(360L, 480L)) && ink > 100 && pdf_ok && svg_ok) TRUE
+    else c(dim = dim(img), ink = ink, pdf = pdf_ok, svg = svg_ok)
+  }))
+}
+if ("unigd" %in% pkgs) {
+  # zig-cairo and zig-libtiff's libtiffxx (slice5 D155)
+  chk("unigd: png, svg and tiff renders", local({
+    unigd::ugd(width = 300, height = 200); on.exit(unigd::ugd_close())
+    plot(1:10)
+    png <- unigd::ugd_render(as = "png"); svg <- unigd::ugd_render(as = "svg"); tif <- unigd::ugd_render(as = "tiff")
+    identical(png[1:4], as.raw(c(0x89, 0x50, 0x4e, 0x47))) && grepl("<svg", svg, fixed = TRUE) &&
+      (identical(tif[1:2], charToRaw("II")) || identical(tif[1:2], charToRaw("MM")))
+  }))
+}
+if ("pdftools" %in% pkgs) {
+  # zig-poppler 26.01.0 and zig-poppler-data (slice5): a PDF from R's own
+  # pdf() device, text, info and a rendered page
+  # (poppler 26.01.0 is zig-poppler's; pdftools' r-windows bundle is 26.08)
+  chk("pdftools: poppler 26.01.0 with data, text, info, render", local({
+    f <- tempfile(fileext = ".pdf"); on.exit(unlink(f))
+    pdf(f, width = 4, height = 3); plot.new(); text(0.5, 0.5, "zig libs"); dev.off()
+    cfg <- pdftools::poppler_config()
+    txt <- pdftools::pdf_text(f)
+    img <- pdftools::pdf_render_page(f, dpi = 36)
+    if (identical(cfg$version, "26.01.0") && isTRUE(cfg$can_render) && grepl("zig libs", txt) &&
+        pdftools::pdf_info(f)$pages == 1L && all(dim(img)[2:3] == c(144L, 108L))) TRUE else c(cfg$version, txt, dim(img))
+  }))
 }
 
 cat("\nSUMMARY\n")

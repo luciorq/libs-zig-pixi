@@ -1,0 +1,153 @@
+# zig-poppler: Poppler (the xpdf-based PDF library) with its C++ wrapper,
+# static only, for Windows (win-64, win-arm64), cross-built on linux with
+# zig-toolchain through Poppler's own CMake build (slice5 D145, D146:
+# Rtools45's 26.01.0). libpoppler (Splash rasteriser, the Win32 font
+# lookup as Rtools45/MXE, JPEG through zig-libjpeg, JPEG 2000 through
+# zig-openjpeg, colour management through zig-lcms2, PNG/TIFF writers)
+# and libpoppler-cpp (the API R's pdftools uses, with zig-libiconv). No
+# glib/Qt wrappers, utils, tests, cairo backend, NSS3/GPGME signature
+# backends or libcurl. Installed under the private sub-prefix
+# Library/zig-libs/<zig triple>/ (D2): lib/libpoppler.a,
+# lib/libpoppler-cpp.a, include/poppler/ (with the "unstable" xpdf headers,
+# as Rtools45, for GDAL's PDF driver), include/poppler/cpp/,
+# lib/pkgconfig/poppler.pc and poppler-cpp.pc (closed, relocatable),
+# licenses/poppler/. No data directory is compiled in: the CMap and
+# encoding files (poppler-data) come from poppler::set_data_dir().
+context:
+  version: ${{ poppler_version }}
+  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
+  sub: Library/zig-libs/${{ zt }}
+
+package:
+  name: zig-poppler
+  version: ${{ version }}
+
+source:
+  - url: https://poppler.freedesktop.org/poppler-${{ version }}.tar.xz
+    sha256: 1cb944a4b88847f5fb6551683bc799db59f04990f5d8be07aba2acbf38601089
+    patches:
+      # an empty POPPLER_DATADIR means no data directory (the patch says why)
+      - patches/0001-no-data-dir-lookup-when-datadir-is-empty.patch
+      # _MAX_PATH on aarch64-windows-gnu (the patch says why)
+      - patches/0002-gfile-include-cstdlib-for-max-path.patch
+  # Boost headers for the build only (slice4 D139, as zig-thrift):
+  # Splash's SplashXPathScanner uses boost::container::small_vector
+  # (ENABLE_BOOST, poppler's default; SplashXPathScanner.h is not
+  # installed). Arrow 26.0.1's pin, the same url and sha256.
+  - url: https://github.com/boostorg/boost/releases/download/boost-${{ boost_version }}/boost-${{ boost_version }}-cmake.tar.gz
+    sha256: f51707c27359a0df0cac1beada86de31bb5eed5e8285592dadec384df99c2984
+    target_directory: boost-src
+  # the package test (tests/pkgtest.zig, tests/smoke/poppler.cpp), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11): the upstream-zig leg sets ZIG_BIN to PyPI
+      # ziglang's zig; empty means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+      # the boost_version key in the hash (it is in the source url too)
+      BOOST_VERSION: ${{ boost_version }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # exact: puts cmake, ninja and pkgconf in the hash (variants.yaml);
+    # poppler installs its .pc files only when CMake finds pkg-config
+    - cmake ==${{ cmake }}
+    - ninja ==${{ ninja }}
+    - pkgconf ==${{ pkgconf }}
+    # llvm-nm: the dllimport check after the build; exact (variants.yaml)
+    - llvm-tools ==${{ llvm_tools }}
+  host:
+    - zig-freetype
+    - zig-zlib
+    - zig-libjpeg
+    - zig-libpng
+    - zig-libtiff
+    - zig-openjpeg
+    - zig-lcms2
+    - zig-libiconv
+  run_exports:
+    weak:
+      # poppler changes libpoppler's soname with nearly every release
+      # (156 for 26.01); the pin is the release (26.01)
+      - ${{ pin_subpackage("zig-poppler", upper_bound="x.x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libpoppler.a
+          - ${{ sub }}/lib/libpoppler-cpp.a
+          - ${{ sub }}/include/poppler/cpp/poppler-document.h
+          - ${{ sub }}/include/poppler/cpp/poppler-page-renderer.h
+          - ${{ sub }}/include/poppler/cpp/poppler-version.h
+          - ${{ sub }}/include/poppler/cpp/poppler_cpp_export.h
+          - ${{ sub }}/include/poppler/PDFDoc.h
+          - ${{ sub }}/include/poppler/GlobalParams.h
+          - ${{ sub }}/include/poppler/poppler-config.h
+          - ${{ sub }}/include/poppler/poppler_private_export.h
+          - ${{ sub }}/include/poppler/splash/SplashBitmap.h
+          - ${{ sub }}/lib/pkgconfig/poppler.pc
+          - ${{ sub }}/lib/pkgconfig/poppler-cpp.pc
+          - ${{ sub }}/licenses/poppler/COPYING
+          - ${{ sub }}/licenses/poppler/COPYING3
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library, no utils, no glib/Qt wrapper, no data directory, no
+        # Boost headers
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+          - ${{ sub }}/lib/cmake/**
+          - ${{ sub }}/lib/libpoppler-glib.a
+          - ${{ sub }}/lib/pkgconfig/poppler-glib.pc
+          - ${{ sub }}/include/boost/**
+  # tests/pkgtest.zig (its header says what it checks): poppler-cpp.pc
+  # pulls poppler.pc and iconv.pc, and through poppler.pc freetype2, zlib,
+  # libjpeg, libpng, libtiff-4, libopenjp2 and lcms2 (--require for each
+  # archive), with gdi32 and libc++ (not libstdc++); the relocated .pc
+  # resolves to existing paths, no absolute prefix in it, no build path in
+  # the archives, libc++ symbols only (--libcxx), no C symbol defined in two
+  # archives of the closure, no dllexport directive, and
+  # tests/smoke/poppler.cpp links (and runs, on Windows of the same arch:
+  # a one-page PDF built in memory is loaded, its page size and text are
+  # read back, and the page is rendered by Splash at 72 dpi; no network,
+  # no poppler-data). One plain command for bash (linux) and cmd.exe
+  # (Windows).
+  - script:
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --libcxx --unique-c-symbols --no-dllexport --require -lpoppler-cpp --require -lpoppler --require -liconv --require -lfreetype --require -lz --require -ljpeg --require -lpng16 --require -ltiff --require -lopenjp2 --require -llcms2 --require -lgdi32 --require -lc++ --forbid -lstdc++ ${{ zt }} poppler-cpp zig-libs-tests/smoke/poppler.cpp
+    files:
+      source:
+        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/smoke/poppler.cpp
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://poppler.freedesktop.org/
+  license: GPL-2.0-only OR GPL-3.0-only
+  license_file:
+    - COPYING
+    - COPYING3
+  summary: Poppler PDF library and its C++ wrapper (Splash rendering), static libraries for Windows built with zig (private zig-libs sub-prefix)
+  repository: https://gitlab.freedesktop.org/poppler/poppler

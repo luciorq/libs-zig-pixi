@@ -1,0 +1,119 @@
+# zig-libarchive: libarchive (multi-format archive and compression
+# library: tar, cpio, zip, 7-Zip, xar, ... with gzip, bzip2, xz/lzma, lz4,
+# zstd filters), static only, for Windows (win-64, win-arm64), cross-built
+# on linux with zig-toolchain through libarchive's own CMake build
+# (slice5 D145, D146: Rtools45's 3.8.5). Compression on zig-zlib,
+# zig-bzip2, zig-xz, zig-lz4, zig-zstd; XAR through zig-libxml2; charset
+# conversion through zig-libiconv; message digests through zig-openssl's
+# libcrypto (D147; Rtools45 uses nettle); zip/7-Zip AES and HMAC through
+# Windows CNG (bcrypt), libarchive's Windows default. Only the library: no
+# bsdtar, bsdcpio, bsdcat, bsdunzip, tests or man pages. Installed under the
+# private sub-prefix Library/zig-libs/<zig triple>/ (D2): lib/libarchive.a,
+# include/archive.h, include/archive_entry.h, lib/pkgconfig/libarchive.pc
+# (closed, relocatable, Requires: the zig-* modules, -DLIBARCHIVE_STATIC in
+# Cflags), licenses/libarchive/.
+context:
+  version: ${{ libarchive_version }}
+  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
+  sub: Library/zig-libs/${{ zt }}
+
+package:
+  name: zig-libarchive
+  version: ${{ version }}
+
+source:
+  # the release tarball (the same file on libarchive.org/downloads/)
+  - url: https://github.com/libarchive/libarchive/releases/download/v${{ version }}/libarchive-${{ version }}.tar.xz
+    sha256: d68068e74beee3a0ec0dd04aee9037d5757fcc651591a6dcf1b6d542fb15a703
+  # the package test (tests/pkgtest.zig, tests/smoke/libarchive.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11): the upstream-zig leg sets ZIG_BIN to PyPI
+      # ziglang's zig; empty means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # exact: puts cmake and ninja in the hash (variants.yaml)
+    - cmake ==${{ cmake }}
+    - ninja ==${{ ninja }}
+    # llvm-nm: the dllimport check after the build; exact (variants.yaml)
+    - llvm-tools ==${{ llvm_tools }}
+  host:
+    - zig-zlib
+    - zig-bzip2
+    - zig-xz
+    - zig-lz4
+    - zig-zstd
+    - zig-libxml2
+    - zig-libiconv
+    - zig-openssl
+  run_exports:
+    weak:
+      # libarchive keeps its ABI across 3.x (soname libarchive.so.13);
+      # x.x as every zig-* library (CONTRACT 5)
+      - ${{ pin_subpackage("zig-libarchive", upper_bound="x.x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libarchive.a
+          - ${{ sub }}/include/archive.h
+          - ${{ sub }}/include/archive_entry.h
+          - ${{ sub }}/lib/pkgconfig/libarchive.pc
+          - ${{ sub }}/licenses/libarchive/COPYING
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library; no bsdtar/bsdcpio/bsdcat, no man pages, no CMake config
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+          - ${{ sub }}/lib/cmake/**
+  # tests/pkgtest.zig (its header says what it checks): libarchive.pc pulls
+  # the zig-* modules through Requires (--require -l<n> for each), Cflags
+  # has -DLIBARCHIVE_STATIC; the relocated .pc files resolve to existing
+  # paths, no absolute prefix in them, no build path in the archives, no C
+  # symbol defined in two archives of the closure, no dllexport directive,
+  # and tests/smoke/libarchive.c links (and runs, on Windows of the same
+  # arch: in-memory tar with gzip, bzip2, xz, lz4 and zstd filters, a zip
+  # (deflate) and an AES-256 zip (CNG), a xar (libxml2), an mtree with
+  # sha256 and rmd160 digests (OpenSSL), each read back and compared; no
+  # network). One plain command for bash (linux) and cmd.exe (Windows).
+  - script:
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -DLIBARCHIVE_STATIC --require -larchive --require -lz --require -lbz2 --require -llzma --require -llz4 --require -lzstd --require -lxml2 --require -liconv --require -lcrypto --require -lbcrypt ${{ zt }} libarchive zig-libs-tests/smoke/libarchive.c
+    files:
+      source:
+        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/smoke/libarchive.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://www.libarchive.org/
+  license: BSD-2-Clause
+  license_file: COPYING
+  summary: libarchive (multi-format archive and compression library), static library for Windows built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/libarchive/libarchive

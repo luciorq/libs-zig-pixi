@@ -1,0 +1,133 @@
+# zig-poppler-data: poppler-data (the CMap and encoding files Poppler reads
+# for CJK and Cyrillic text), for Windows (win-64, win-arm64), installed by
+# poppler-data's own CMake file (no compiler) beside zig-poppler (slice5:
+# Rtools45's 0.4.12). R's pdftools on Windows asks
+# `pkg-config --libs poppler-cpp poppler-data` and copies
+# `pkg-config --variable=poppler_datadir poppler-data` into the package,
+# which hands it to poppler::set_data_dir() (zig-poppler compiles in no
+# data directory). Data only, per subdir like every zig-* package (the
+# sub-prefix is per triple). Installed under the private sub-prefix
+# Library/zig-libs/<zig triple>/ (D2): share/poppler/{cMap,cidToUnicode,
+# nameToUnicode,unicodeMap}/, lib/pkgconfig/poppler-data.pc (relocatable:
+# poppler_datadir=${prefix}/share/poppler, no Libs), licenses/poppler-data/.
+context:
+  version: ${{ poppler_data_version }}
+  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
+  sub: Library/zig-libs/${{ zt }}
+
+package:
+  name: zig-poppler-data
+  version: ${{ version }}
+
+source:
+  - url: https://poppler.freedesktop.org/poppler-data-${{ version }}.tar.gz
+    sha256: c835b640a40ce357e1b83666aabd95edffa24ddddd49b8daff63adb851cdab74
+  # the package test (tests/pkgtest.zig, tests/smoke/poppler-data.cpp), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11): the upstream-zig leg sets ZIG_BIN to PyPI
+      # ziglang's zig; empty means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml); its activation
+    # gives CMAKE_ARGS and the sub-prefix, and close-pc
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # exact: puts cmake and ninja in the hash (variants.yaml)
+    - cmake ==${{ cmake }}
+    - ninja ==${{ ninja }}
+  # no host requirements and no run_exports: nothing links against data
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/share/poppler/cMap/Adobe-CNS1/UniCNS-UCS2-H
+          - ${{ sub }}/share/poppler/cMap/Adobe-GB1/UniGB-UCS2-H
+          - ${{ sub }}/share/poppler/cMap/Adobe-Japan1/UniJIS-UCS2-H
+          - ${{ sub }}/share/poppler/cMap/Adobe-Japan2/Adobe-Japan2-0
+          - ${{ sub }}/share/poppler/cMap/Adobe-Korea1/UniKS-UCS2-H
+          - ${{ sub }}/share/poppler/cMap/Adobe-KR/UniAKR-UTF16-H
+          - ${{ sub }}/share/poppler/cidToUnicode/Adobe-CNS1
+          - ${{ sub }}/share/poppler/cidToUnicode/Adobe-GB1
+          - ${{ sub }}/share/poppler/cidToUnicode/Adobe-Japan1
+          - ${{ sub }}/share/poppler/cidToUnicode/Adobe-Korea1
+          - ${{ sub }}/share/poppler/nameToUnicode/Bulgarian
+          - ${{ sub }}/share/poppler/nameToUnicode/Greek
+          - ${{ sub }}/share/poppler/nameToUnicode/Thai
+          - ${{ sub }}/share/poppler/unicodeMap/Big5
+          - ${{ sub }}/share/poppler/unicodeMap/Shift-JIS
+          - ${{ sub }}/share/poppler/unicodeMap/KOI8-R
+          - ${{ sub }}/lib/pkgconfig/poppler-data.pc
+          - ${{ sub }}/licenses/poppler-data/COPYING
+          - ${{ sub }}/licenses/poppler-data/COPYING.adobe
+          - ${{ sub }}/licenses/poppler-data/COPYING.gpl2
+        # data only (D3): no binary of any kind, no headers, no .pc left in
+        # share/pkgconfig (upstream's location), no CMake config
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.a"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/include/**
+          - ${{ sub }}/share/pkgconfig/**
+          - ${{ sub }}/lib/cmake/**
+  # recipes/zig-poppler-data/datadir.zig (its header says what it checks):
+  # `pkgconf --variable=poppler_datadir poppler-data` (what pdftools'
+  # Makevars.win copies) resolves to the installed share/poppler with its
+  # four directories, Cflags -DPOPPLER_DATADIR=<it>, no Libs.
+  # tests/pkgtest.zig (its header says what it checks) over
+  # poppler-cpp,poppler-data, pdftools' own query (zig-poppler in the test
+  # env: poppler-data alone names no archive): the relocated .pc files
+  # resolve to existing paths, no absolute prefix in them, and
+  # tests/smoke/poppler-data.cpp links (and runs, on Windows of the same
+  # arch: a PDF with a UniJIS-UCS2-H Type0 font yields no text without
+  # poppler::set_data_dir() and "日本語テキスト" with it, the data dir
+  # taken from %PREFIX%; no network). One plain command each for bash
+  # (linux) and cmd.exe (Windows).
+  - script:
+      - zig run --cache-dir .zig-local-cache datadir.zig -- ${{ zt }}
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --require -lpoppler-cpp --require -lpoppler ${{ zt }} poppler-cpp,poppler-data zig-libs-tests/smoke/poppler-data.cpp
+    files:
+      recipe:
+        - datadir.zig
+      source:
+        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/smoke/poppler-data.cpp
+    requirements:
+      run:
+        - zig-poppler
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+
+about:
+  homepage: https://poppler.freedesktop.org/
+  # cMap/: Adobe's BSD-3-Clause terms (COPYING.adobe); cidToUnicode/,
+  # nameToUnicode/, unicodeMap/: Glyph & Cog, GPL-2.0 or GPL-3.0 (COPYING;
+  # COPYING.gpl3 is not in the tarball). The Makefile and CMakeLists.txt
+  # (HPND-sell-variant, "MIT" in COPYING) are not installed.
+  license: BSD-3-Clause AND (GPL-2.0-only OR GPL-3.0-only)
+  license_file:
+    - COPYING
+    - COPYING.adobe
+    - COPYING.gpl2
+  summary: poppler-data (CMap and encoding files for Poppler's CJK and Cyrillic text) for Windows, beside zig-poppler (private zig-libs sub-prefix)
+  repository: https://gitlab.freedesktop.org/poppler/poppler-data

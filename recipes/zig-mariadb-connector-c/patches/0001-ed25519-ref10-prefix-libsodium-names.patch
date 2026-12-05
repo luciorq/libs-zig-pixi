@@ -1,0 +1,49 @@
+Prefix the global names of client_ed25519's ref10 code that collide with
+libsodium. ref10 renames its field and group helpers to
+crypto_sign_ed25519_ref10_* (fe.h, ge.h, sc.h) and its signing entry to
+ma_crypto_sign, but keeps crypto_sign_keypair, crypto_sign_open and
+crypto_verify global. The first two are libsodium's public API with other
+signatures. Upstream builds client_ed25519 as a plugin DLL, where the
+names stay inside the DLL; zig-mariadb-connector-c builds every plugin
+into libmariadbclient.a (STATIC), so an R package that links
+libmariadbclient and zig-libsodium (both in one DLL) would get duplicate
+symbols, or a call bound to the wrong function. The defines give the three
+names an ma_ prefix in every ref10 file and in ed25519.c (all of them
+include one of these headers); nothing outside the plugin calls them.
+
+--- a/plugins/auth/ref10/crypto_sign.h
++++ b/plugins/auth/ref10/crypto_sign.h
+@@ -1,3 +1,12 @@
++/* zig-mariadb-connector-c: libsodium's names (crypto_sign_keypair,
++   crypto_sign_open) and the generic crypto_verify get an ma_ prefix, as
++   ma_crypto_sign has upstream, for a statically built client_ed25519 */
++#ifndef MA_REF10_NAMES
++#define MA_REF10_NAMES
++#define crypto_sign_keypair ma_crypto_sign_keypair
++#define crypto_sign_open ma_crypto_sign_open
++#define crypto_verify ma_crypto_verify
++#endif
+ int crypto_sign_keypair(
+   unsigned char *pk,
+   unsigned char *pw, unsigned long long pwlen
+--- a/plugins/auth/ref10/crypto_verify_32.h
++++ b/plugins/auth/ref10/crypto_verify_32.h
+@@ -1,2 +1,8 @@
++#ifndef MA_REF10_NAMES
++#define MA_REF10_NAMES
++#define crypto_sign_keypair ma_crypto_sign_keypair
++#define crypto_sign_open ma_crypto_sign_open
++#define crypto_verify ma_crypto_verify
++#endif
+ #define crypto_verify_32 crypto_verify
+ int crypto_verify(const unsigned char *x,const unsigned char *y);
+--- a/plugins/auth/ref10/crypto_verify.h
++++ b/plugins/auth/ref10/crypto_verify.h
+@@ -1 +1,7 @@
++#ifndef MA_REF10_NAMES
++#define MA_REF10_NAMES
++#define crypto_sign_keypair ma_crypto_sign_keypair
++#define crypto_sign_open ma_crypto_sign_open
++#define crypto_verify ma_crypto_verify
++#endif
+ int crypto_verify(const unsigned char *x,const unsigned char *y);

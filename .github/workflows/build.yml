@@ -396,12 +396,12 @@ jobs:
           - subdir: win-64
             runner: windows-latest
             sysdeps: cmake libboost-headers
-            packages: sf terra gdalraster s2 gmp Rmpfr igraph nloptr units gsl RPostgres png jpeg tiff webp systemfonts textshaping ragg xml2 hdf5r ncdf4 RNetCDF protolite RProtoBuf arrow sodium jqr xslt fftwtools fftw
+            packages: sf terra gdalraster s2 gmp Rmpfr igraph nloptr units gsl RPostgres png jpeg tiff webp systemfonts textshaping ragg xml2 hdf5r ncdf4 RNetCDF protolite RProtoBuf arrow sodium jqr xslt fftwtools fftw callr clustermq rzmq archive RMariaDB RMySQL Cairo unigd pdftools
             pgserver: "16.*"
           - subdir: win-arm64
             runner: windows-11-arm
             sysdeps: cmake libboost-headers
-            packages: sf terra gdalraster s2 gmp Rmpfr igraph nloptr units gsl RPostgres png jpeg tiff webp systemfonts textshaping ragg xml2 hdf5r ncdf4 RNetCDF protolite RProtoBuf arrow sodium jqr xslt fftwtools fftw
+            packages: sf terra gdalraster s2 gmp Rmpfr igraph nloptr units gsl RPostgres png jpeg tiff webp systemfonts textshaping ragg xml2 hdf5r ncdf4 RNetCDF protolite RProtoBuf arrow sodium jqr xslt fftwtools fftw callr clustermq rzmq archive RMariaDB RMySQL Cairo unigd pdftools
             pgserver: ""
     env:
       SUBDIR: ${{ matrix.subdir }}
@@ -419,8 +419,13 @@ jobs:
       # RProtoBuf: protobuf and its protoc, D132; arrow: arrow, which brings
       # lz4, snappy, re2, utf8proc, thrift, simdjson, uriparser, slice4
       # D136; sodium: libsodium; jqr: jq, oniguruma; xslt: libxslt;
-      # fftwtools, fftw: fftw, slice4 D138)
-      ZIG_LIBS: zig-gdal zig-geos zig-proj zig-onetbb zig-abseil zig-openssl zig-gmp zig-mpfr zig-glpk zig-nlopt zig-udunits2 zig-expat zig-gsl zig-libpq zig-libpng zig-libjpeg zig-libtiff zig-libwebp zig-freetype zig-harfbuzz zig-fribidi zig-libxml2 zig-hdf5 zig-netcdf zig-protobuf zig-arrow zig-libsodium zig-jq zig-libxslt zig-fftw
+      # fftwtools, fftw: fftw, slice4 D138; slice5: clustermq, rzmq: libzmq;
+      # archive: libarchive; RMariaDB, RMySQL: mariadb-connector-c; Cairo,
+      # unigd: cairo, which brings pixman and fontconfig, and libtiff's
+      # libtiffxx (D155); pdftools: poppler, poppler-data, which bring lcms2
+      # and openjpeg; arrow brings mimalloc, D150; callr is clustermq's
+      # multiprocess scheduler, pure R)
+      ZIG_LIBS: zig-gdal zig-geos zig-proj zig-onetbb zig-abseil zig-openssl zig-gmp zig-mpfr zig-glpk zig-nlopt zig-udunits2 zig-expat zig-gsl zig-libpq zig-libpng zig-libjpeg zig-libtiff zig-libwebp zig-freetype zig-harfbuzz zig-fribidi zig-libxml2 zig-hdf5 zig-netcdf zig-protobuf zig-arrow zig-libsodium zig-jq zig-libxslt zig-fftw zig-libzmq zig-libarchive zig-mariadb-connector-c zig-cairo zig-poppler zig-poppler-data
     steps:
       - name: Defender exclusions
         shell: pwsh
