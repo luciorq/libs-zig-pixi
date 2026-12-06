@@ -1,4 +1,5 @@
 # zig-libtiff: libtiff, static only, for Windows (win-64, win-arm64),
+# linux (linux-64, linux-aarch64) and macOS (osx-64, osx-arm64),
 # cross-built on linux with zig-toolchain through libtiff's own CMake build
 # (D1), with the codecs of Rtools45's build except LERC (slice2 D122 B):
 # zlib (Deflate), libdeflate, libjpeg (IJG 9f), libwebp, zstd and xz
@@ -6,15 +7,19 @@
 # JPEG, no OpenGL, no tools. libtiffxx, the C++ stream API (TIFFStreamOpen),
 # compiled with zig's libc++ (slice5 D155: CRAN unigd links -ltiffxx, as
 # Rtools45 ships it). Installed under the private sub-prefix
-# Library/zig-libs/<zig triple>/ (D2): lib/libtiff.a, lib/libtiffxx.a,
+# zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7 D168):
+# lib/libtiff.a, lib/libtiffxx.a,
 # include/{tiff,tiffconf,tiffio,tiffvers}.h, include/tiffio.hxx,
 # lib/pkgconfig/libtiff-4.pc (closed, relocatable, Requires: the codec
 # modules; C only, no C++ runtime), lib/pkgconfig/libtiffxx.pc (Requires:
 # libtiff-4; -ltiffxx -lc++), licenses/libtiff/.
 context:
   version: ${{ libtiff_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
 
 package:
   name: zig-libtiff
@@ -23,7 +28,7 @@ package:
 source:
   - url: https://download.osgeo.org/libtiff/tiff-${{ version }}.tar.xz
     sha256: b92017489bdc1db3a4c97191aa4b75366673cb746de0dce5d7a749d5954681ba
-  # the package test (tests/pkgtest.zig, tests/smoke/libtiff.c and
+  # the package test (tests/pkgtest2.zig, tests/smoke/libtiff.c and
   # libtiffxx.cpp), for
   # tests.files below; the build does not use it
   - path: ../../tests
@@ -31,7 +36,7 @@ source:
 
 build:
   # 1: libtiffxx added (slice5 D155), same version
-  number: 1
+  number: 2
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -84,19 +89,22 @@ tests:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.exe"
           - ${{ sub }}/bin/**
           - ${{ sub }}/share/**
           - ${{ sub }}/lib/cmake/**
-  # tests/pkgtest.zig (its header says what it checks): libtiff-4.pc pulls
+  # tests/pkgtest2.zig (its header says what it checks): libtiff-4.pc pulls
   # every codec's .pc through Requires (--require -l<n> for each); the
   # relocated .pc resolves to existing paths, no absolute prefix in it, no
   # build path in the archives, no C symbol defined in two archives of the
   # closure, no dllexport directive, and tests/smoke/libtiff.c links (and
-  # runs, on Windows of the same arch: an RGB TIFF written and read back
-  # per codec). One plain command for bash (linux) and cmd.exe (Windows).
+  # runs where the host has the target's OS and arch: an RGB TIFF written
+  # and read back per codec; on linux it also links into a shared object).
+  # One plain command for bash (linux) and cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -ljpeg --require -lwebp --require -lzstd --require -llzma --require -ldeflate --require -lz --forbid -lc++ ${{ zt }} libtiff-4 zig-libs-tests/smoke/libtiff.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -ljpeg --require -lwebp --require -lzstd --require -llzma --require -ldeflate --require -lz --forbid -lc++ ${{ zt }} libtiff-4 zig-libs-tests/smoke/libtiff.c
     files:
       # libtiffxx.cpp too, though the next test uses it: a package keeps
       # each test's files under etc/conda/test-files/<name>/<n>/; written
@@ -104,7 +112,7 @@ tests:
       # every <n>, slice5), kept so the published file list stays as built.
       # --forbid -lc++: libtiff-4.pc stays C-only with tiff-cxx on (D155)
       source:
-        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/pkgtest2.zig
         - zig-libs-tests/smoke/libtiff.c
         - zig-libs-tests/smoke/libtiffxx.cpp
     requirements:
@@ -117,14 +125,15 @@ tests:
   # closure (libtiffxx.a, libtiff.a and the codecs) has libc++ C++ symbols
   # only (--libcxx), no C symbol defined twice (libtiffxx.a defines none
   # of libtiff.a's) and no dllexport directive; tests/smoke/libtiffxx.cpp
-  # links (and runs, on Windows of the same arch: an RGB TIFF written to a
-  # std::ostringstream with TIFFStreamOpen and read back through a
-  # std::istringstream).
+  # links (and runs where the host has the target's OS and arch: an RGB
+  # TIFF written to a std::ostringstream with TIFFStreamOpen and read back
+  # through a std::istringstream; on linux it also links into a shared
+  # object). -lc++ on every OS (slice7 D170: libc++ on linux too).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --libcxx --unique-c-symbols --no-dllexport --require -ltiffxx --require -ltiff --require -lc++ --forbid -lstdc++ ${{ zt }} libtiffxx zig-libs-tests/smoke/libtiffxx.cpp
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -ltiffxx --require -ltiff --require -lc++ --forbid -lstdc++ ${{ zt }} libtiffxx zig-libs-tests/smoke/libtiffxx.cpp
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/pkgtest2.zig
         - zig-libs-tests/smoke/libtiffxx.cpp
     requirements:
       build:
@@ -136,5 +145,5 @@ about:
   homepage: https://libtiff.gitlab.io/libtiff/
   license: libtiff
   license_file: LICENSE.md
-  summary: libtiff (TIFF library), static library for Windows built with zig (private zig-libs sub-prefix)
+  summary: libtiff (TIFF library), static library built with zig (private zig-libs sub-prefix)
   repository: https://gitlab.com/libtiff/libtiff

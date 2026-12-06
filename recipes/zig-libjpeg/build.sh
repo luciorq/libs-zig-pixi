@@ -12,8 +12,11 @@ echo "zig-libjpeg: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin
 [ "$v" = "${ZIG_VERSION}" ] || { echo "zig-libjpeg: zig is $v, variants.yaml says ${ZIG_VERSION}" >&2; exit 1; }
 
 # configure's three run tests (char signed, right shift signed, fopen "b")
-# cannot run when cross compiling and take their defaults, which are the
-# Windows answers on both arches (char is signed, arithmetic right shift).
+# cannot run when cross compiling and take their defaults: char is signed,
+# arithmetic right shift. Those are the Windows answers on both arches. On
+# aarch64 linux char is unsigned, but jconfig.h's CHAR_IS_UNSIGNED is read
+# only without HAVE_UNSIGNED_CHAR (jmorecfg.h), and configure sets that one
+# by a compile test, so JSAMPLE is unsigned char on every target.
 mkdir -p _build && cd _build
 CFLAGS="-O2 ${CFLAGS}" zig-toolchain configure ../configure
 make -j"${CPU_COUNT:-2}" libjpeg.la
@@ -21,11 +24,13 @@ make -j"${CPU_COUNT:-2}" libjpeg.la
 # (install-data-local) and libjpeg.pc; `make install` would build the
 # programs first.
 make install-libLTLIBRARIES install-includeHEADERS install-data-local \
-  install-nodist_pkgconfigDATA DESTDIR="${PREFIX}/Library"
+  install-nodist_pkgconfigDATA DESTDIR="${ZIG_LIBS_DESTDIR}"
 cd ..
 
-# lib<n>.a only: no libtool archive
-rm -f "${ZIG_LIBS_PREFIX}"/lib/*.la
+# lib<n>.a only: no libtool archive (no shared library is built, the
+# .so/.dylib removal is a guard)
+rm -f "${ZIG_LIBS_PREFIX}"/lib/*.la \
+  "${ZIG_LIBS_PREFIX}"/lib/*.so* "${ZIG_LIBS_PREFIX}"/lib/*.dylib
 
 # upstream's libjpeg.pc (Version 9.6.0, -ljpeg); closed and relocatable
 # (DESIGN 5.5).
