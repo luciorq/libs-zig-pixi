@@ -95,6 +95,14 @@ EOF
 # patch 0002, no jemalloc; no S3/GCS/Azure;
 # no parquet encryption (it needs OpenSSL; R's arrow does not expose it).
 # ARROW_PACKAGE_KIND makes the build say what it is in arrow::GetBuildInfo.
+# ARROW_GIT_ID and ARROW_GIT_DESCRIPTION: left empty, Arrow's CMake asks
+# `git log` / `git describe` in cpp/, and git walks up to any repository
+# around the build directory: the published builds 1 carry libs-zig-pixi's
+# own commit (ArrowOptions.cmake and arrow::GetBuildInfo().git_id; CI
+# builds inside the repository checkout), omega builds none. Git's search
+# stops at the work directory, so both stay empty as in a release-tarball
+# build (CRAN's libarrow).
+export GIT_CEILING_DIRECTORIES="$(dirname "${SRC_DIR}")"
 cmake -S cpp -B _build ${CMAKE_ARGS} -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
   -DBoost_DIR="$bc" \
@@ -160,7 +168,10 @@ grep -q '^MIMALLOC_FOUND:INTERNAL=1$' _build/CMakeCache.txt \
 cmake --build _build
 cmake --install _build
 
-rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib
+grep -q '^set(ARROW_GIT_ID "")$' "$z/lib/cmake/Arrow/ArrowOptions.cmake" \
+  && grep -q '^set(ARROW_GIT_DESCRIPTION "")$' "$z/lib/cmake/Arrow/ArrowOptions.cmake" \
+  || { echo "zig-arrow: a git id or description in ArrowOptions.cmake:" >&2; grep ARROW_GIT "$z/lib/cmake/Arrow/ArrowOptions.cmake" >&2; exit 1; }
+rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib "$z"/lib/*.so* "$z"/lib/*.dylib
 # share/arrow/gdb (a gdb pretty-printer) and share/doc/arrow (copies of the
 # licence files, kept under licenses/arrow/ below): not for consumers
 rm -rf "$z/share"
@@ -186,10 +197,17 @@ sed -i 's/^\(Requires:.*\)$/\1 simdjson/' "$pcd/arrow.pc"
 # patch 0002 names zig-mimalloc's module in arrow.pc's Requires
 grep -q '^Requires:.* mimalloc\( \|$\)' "$pcd/arrow.pc" \
   || { echo "zig-arrow: arrow.pc does not require mimalloc:" >&2; cat "$pcd/arrow.pc" >&2; exit 1; }
-# libarrow.a imports CoTaskMemFree (ole32), which zig does not link by
-# default and Arrow's CMake export does not name (R's arrow adds -lole32
-# itself in configure.win; other consumers would not): in arrow.pc's Libs
-zig-toolchain close-pc --libs "-lole32" "$pcd/arrow.pc"
+# libarrow.a imports CoTaskMemFree (ole32) on Windows, which zig does not
+# link by default and Arrow's CMake export does not name (R's arrow adds
+# -lole32 itself in configure.win; other consumers would not): in
+# arrow.pc's Libs. On linux and macOS arrow.pc's Libs.private (the thread
+# library and -ldl as Arrow's CMake found them) is folded in as it is.
+echo "zig-arrow: arrow.pc as installed:"; cat "$pcd/arrow.pc"
+case "${target_platform}" in
+  win-*) zig-toolchain close-pc --libs "-lole32" "$pcd/arrow.pc" ;;
+  *) zig-toolchain close-pc "$pcd/arrow.pc" ;;
+esac
+echo "zig-arrow: arrow.pc closed:"; cat "$pcd/arrow.pc"
 pcs=()
 for f in "$pcd"/arrow-*.pc "$pcd"/parquet.pc; do pcs+=("$f"); done
 zig-toolchain close-pc "${pcs[@]}"

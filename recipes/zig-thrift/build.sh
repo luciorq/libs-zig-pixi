@@ -45,7 +45,7 @@ cmake --build _build
 cmake --install _build
 
 z="${ZIG_LIBS_PREFIX}"
-rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib
+rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib "$z"/lib/*.so* "$z"/lib/*.dylib
 rm -rf "$z/bin" "$z/share"
 # the generated thrift/config.h is installed: no build path in it
 ! grep -n -E 'rattler-build_|/bld/|_boost' "$z/include/thrift/config.h" \
@@ -54,7 +54,12 @@ rm -rf "$z/bin" "$z/share"
 # thrift.pc has only -lthrift. libthrift.a's Windows imports: ws2_32
 # (sockets; thrift's CMake links it), advapi32 (TPipeServer's security
 # descriptors), shlwapi (StrStrIA in TPipeServer); thrift/windows/config.h
-# names them with #pragma comment(lib) for MSVC only.
-zig-toolchain close-pc --libs "-lws2_32 -ladvapi32 -lshlwapi" "$z/lib/pkgconfig/thrift.pc"
+# names them with #pragma comment(lib) for MSVC only. On linux and macOS
+# thrift's CMake links pthread, which its .pc does not name: kept as built
+# (slice7 D199; zig links libpthread into every glibc program).
+case "${target_platform}" in
+  win-*) zig-toolchain close-pc --libs "-lws2_32 -ladvapi32 -lshlwapi" "$z/lib/pkgconfig/thrift.pc" ;;
+  *) zig-toolchain close-pc "$z/lib/pkgconfig/thrift.pc" ;;
+esac
 install -Dm644 LICENSE "$z/licenses/thrift/LICENSE"
 install -Dm644 NOTICE "$z/licenses/thrift/NOTICE"

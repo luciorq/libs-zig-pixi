@@ -1,7 +1,9 @@
-# zig-re2: RE2 (C++), static only, for Windows (win-64, win-arm64),
-# cross-built on linux with zig-toolchain (C++17, libc++) on zig-abseil,
-# through re2's own CMake build. Installed under the private sub-prefix
-# Library/zig-libs/<zig triple>/ (D2): lib/libre2.a, include/re2/,
+# zig-re2: RE2 (C++), static only, for Windows (win-64, win-arm64), linux
+# (linux-64, linux-aarch64) and macOS (osx-64, osx-arm64), cross-built on
+# linux with zig-toolchain (C++17, libc++ on every OS, slice7 D170) on
+# zig-abseil, through re2's own CMake build. Installed under the private
+# sub-prefix zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7
+# D168): lib/libre2.a, include/re2/,
 # lib/pkgconfig/re2.pc (closed, relocatable; requires the absl_*.pc
 # modules re2 links), lib/cmake/re2/ (target re2::re2), licenses/re2/.
 # For Apache Arrow (slice4 D136).
@@ -11,8 +13,11 @@ context:
   # is the version with "." -> "-".
   version: ${{ re2_version }}
   tag: ${{ re2_version | replace(".", "-") }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
 
 package:
   name: zig-re2
@@ -25,13 +30,13 @@ source:
       # re2.pc: a prefix= line for close-pc, no -pthread (the patch says
       # why)
       - patches/0001-pc-prefix-no-pthread.patch
-  # the package test (tests/pkgtest.zig, tests/smoke/re2.cpp), for
+  # the package test (tests/pkgtest2.zig, tests/smoke/re2.cpp), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -75,30 +80,33 @@ tests:
           - ${{ sub }}/lib/cmake/re2/re2Config.cmake
           - ${{ sub }}/lib/cmake/re2/re2Targets.cmake
           - ${{ sub }}/licenses/re2/LICENSE
-        # static only (D3): no DLL, no import library, no MSVC-named
-        # library, no programs
+        # static only (D3): no DLL, shared object or dylib, no import
+        # library, no MSVC-named library, no programs
         not_exists:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.exe"
           - ${{ sub }}/bin/**
           - ${{ sub }}/share/**
-  # tests/pkgtest.zig (its header says what it checks): re2.pc pulls the
+  # tests/pkgtest2.zig (its header says what it checks): re2.pc pulls the
   # absl_*.pc modules through Requires (--require for -lre2, -labsl_base
-  # and abseil's Windows system libraries); no -pthread (--forbid); the
+  # and -labsl_synchronization); no -pthread (--forbid); the
   # relocated .pc files resolve to existing paths, no absolute prefix in
   # any, no build path in any archive; the archives use libc++ (--libcxx),
   # define no C symbol twice and carry no dllexport directives;
-  # tests/smoke/re2.cpp links, and runs on Windows of the same arch: full,
-  # partial and UTF-8 matches with captures, GlobalReplace, RE2::Set and
-  # an invalid pattern's error. One plain command for bash (linux) and
-  # cmd.exe (Windows).
+  # tests/smoke/re2.cpp links, and runs where the host has the target's OS
+  # and arch: full, partial and UTF-8 matches with captures, GlobalReplace,
+  # RE2::Set and an invalid pattern's error; on linux it also links into a
+  # shared object. One plain command for bash (linux) and cmd.exe
+  # (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --libcxx --unique-c-symbols --no-dllexport --require -lre2 --require -labsl_base --require -labsl_synchronization --forbid -pthread ${{ zt }} re2 zig-libs-tests/smoke/re2.cpp
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -lre2 --require -labsl_base --require -labsl_synchronization --forbid -pthread ${{ zt }} re2 zig-libs-tests/smoke/re2.cpp
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/pkgtest2.zig
         - zig-libs-tests/smoke/re2.cpp
     requirements:
       build:
@@ -111,5 +119,5 @@ about:
   license: BSD-3-Clause
   license_file:
     - LICENSE
-  summary: RE2 regular expression library (C++), static library for Windows built with zig (private zig-libs sub-prefix)
+  summary: RE2 regular expression library (C++), static library built with zig (private zig-libs sub-prefix)
   repository: https://github.com/google/re2

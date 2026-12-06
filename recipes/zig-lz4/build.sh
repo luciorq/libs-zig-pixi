@@ -21,7 +21,8 @@ cmake -S build/cmake -B _build ${CMAKE_ARGS} \
 cmake --build _build
 cmake --install _build
 
-rm -f "${ZIG_LIBS_PREFIX}"/lib/*.dll.a "${ZIG_LIBS_PREFIX}"/lib/*.lib
+rm -f "${ZIG_LIBS_PREFIX}"/lib/*.dll.a "${ZIG_LIBS_PREFIX}"/lib/*.lib \
+  "${ZIG_LIBS_PREFIX}"/lib/*.so* "${ZIG_LIBS_PREFIX}"/lib/*.dylib
 # share/man/man1/lz4.1: the CLI's man page, installed even without the CLI
 rm -rf "${ZIG_LIBS_PREFIX}/bin" "${ZIG_LIBS_PREFIX}/share"
 

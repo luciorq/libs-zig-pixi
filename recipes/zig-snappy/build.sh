@@ -25,7 +25,7 @@ cmake --build _build
 cmake --install _build
 
 z="${ZIG_LIBS_PREFIX}"
-rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib
+rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib "$z"/lib/*.so* "$z"/lib/*.dylib
 rm -rf "$z/bin" "$z/share"
 
 # Upstream installs no .pc. Arrow looks for the module "snappy" and, when

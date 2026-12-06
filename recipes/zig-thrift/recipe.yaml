@@ -1,7 +1,9 @@
 # zig-thrift: Apache Thrift's C++ library (libthrift), static only, for
-# Windows (win-64, win-arm64), cross-built on linux with zig-toolchain
-# (C++17, libc++) through thrift's own CMake build. Installed under the
-# private sub-prefix Library/zig-libs/<zig triple>/ (D2): lib/libthrift.a,
+# Windows (win-64, win-arm64), linux (linux-64, linux-aarch64) and macOS
+# (osx-64, osx-arm64), cross-built on linux with zig-toolchain (C++17,
+# libc++ on every OS, slice7 D170) through thrift's own CMake build.
+# Installed under the private sub-prefix zig-libs/<dir>/ (D2;
+# Library/zig-libs/ on Windows, slice7 D168): lib/libthrift.a,
 # include/thrift/, lib/pkgconfig/thrift.pc (closed, relocatable),
 # lib/cmake/thrift/ (ThriftConfig.cmake, target thrift::thrift),
 # licenses/thrift/. No compiler, no libthriftnb (libevent), no libthriftz
@@ -21,8 +23,13 @@
 context:
   # Arrow 26.0.1's pin; Rtools45 has no thrift (slice4 D140)
   version: ${{ thrift_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # thrift.pc names Windows system libraries on win-* only (build.sh)
+  winreq: ${{ "--require -lws2_32 " if target_platform in ["win-64", "win-arm64"] else "" }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
 
 package:
   name: zig-thrift
@@ -37,13 +44,13 @@ source:
   - url: https://github.com/boostorg/boost/releases/download/boost-${{ boost_version }}/boost-${{ boost_version }}-cmake.tar.gz
     sha256: f51707c27359a0df0cac1beada86de31bb5eed5e8285592dadec384df99c2984
     target_directory: boost-src
-  # the package test (tests/pkgtest.zig, tests/smoke/thrift.cpp), for
+  # the package test (tests/pkgtest2.zig, tests/smoke/thrift.cpp), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -86,34 +93,37 @@ tests:
           - ${{ sub }}/lib/cmake/thrift/thriftTargets.cmake
           - ${{ sub }}/licenses/thrift/LICENSE
           - ${{ sub }}/licenses/thrift/NOTICE
-        # static only (D3): no DLL, no import library, no MSVC-named
-        # library (thriftmd.lib), no compiler (thrift.exe), no
-        # libthriftnb/libthriftz, no Boost headers
+        # static only (D3): no DLL, shared object or dylib, no import
+        # library, no MSVC-named library (thriftmd.lib), no compiler
+        # (thrift.exe), no libthriftnb/libthriftz, no Boost headers
         not_exists:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.exe"
           - ${{ sub }}/bin/**
           - ${{ sub }}/share/**
           - ${{ sub }}/lib/libthriftnb.a
           - ${{ sub }}/lib/libthriftz.a
           - ${{ sub }}/include/boost/**
-  # tests/pkgtest.zig (its header says what it checks): thrift.pc gives
-  # -lthrift and the Windows system libraries libthrift.a needs
-  # (--require); the relocated .pc resolves to existing paths, no absolute
-  # prefix in it, no build path in libthrift.a (nor in the installed
+  # tests/pkgtest2.zig (its header says what it checks): thrift.pc gives
+  # -lthrift and, on Windows, the system libraries libthrift.a needs
+  # (--require, `winreq`); the relocated .pc resolves to existing paths,
+  # no absolute prefix in it, no build path in libthrift.a (nor in the installed
   # thrift/config.h: build.sh); libc++ symbols only (--libcxx), no C
   # symbol defined twice, no dllexport directive; tests/smoke/thrift.cpp
-  # links, and runs on Windows of the same arch: a TMemoryBuffer round
-  # trip, TApplicationException and TTransportException. It uses only
+  # links, and runs where the host has the target's OS and arch (on linux
+  # it also links into a shared object): a TMemoryBuffer round trip,
+  # TApplicationException and TTransportException. It uses only
   # headers without Boost (the test has no Boost headers). One plain
   # command for bash (linux) and cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --libcxx --unique-c-symbols --no-dllexport --require -lthrift --require -lws2_32 ${{ zt }} thrift zig-libs-tests/smoke/thrift.cpp
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -lthrift ${{ winreq }}${{ zt }} thrift zig-libs-tests/smoke/thrift.cpp
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/pkgtest2.zig
         - zig-libs-tests/smoke/thrift.cpp
     requirements:
       build:
@@ -127,5 +137,5 @@ about:
   license_file:
     - LICENSE
     - NOTICE
-  summary: Apache Thrift C++ library, static library for Windows built with zig (private zig-libs sub-prefix)
+  summary: Apache Thrift C++ library, static library built with zig (private zig-libs sub-prefix)
   repository: https://github.com/apache/thrift

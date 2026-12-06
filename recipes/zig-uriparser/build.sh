@@ -22,7 +22,7 @@ cmake --build _build
 cmake --install _build
 
 z="${ZIG_LIBS_PREFIX}"
-rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib
+rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib "$z"/lib/*.so* "$z"/lib/*.dylib
 rm -rf "$z/bin" "$z/share"
 # liburiparser.pc: upstream's CMake target carries URI_STATIC_BUILD as a
 # PUBLIC define but its .pc does not; uriparser's headers need it only

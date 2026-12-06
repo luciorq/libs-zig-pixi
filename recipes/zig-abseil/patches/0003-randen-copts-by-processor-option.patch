@@ -1,0 +1,30 @@
+randen's hardware AES flags by CMAKE_SYSTEM_PROCESSOR on Apple, as an
+option (default OFF: upstream's behaviour). For any Clang on Apple,
+AbseilConfigureCopts.cmake passes the flags of both architectures through
+-Xarch_x86_64 / -Xarch_arm64, for universal builds. zig's cross compiler
+handles -march itself (it turns -march=armv8-a+crypto into its own CPU
+features, as it does for linux-aarch64) but passes -Xarch_* arguments to
+clang unparsed, and clang then rejects the translated
+`-mcpu=generic+v8a+crypto` ("unsupported argument"; zig-abseil osx-arm64,
+slice7). zig-abseil's build is single-architecture: build.sh sets
+ABSL_RANDOM_RANDEN_COPTS_BY_PROCESSOR=ON on osx-*, so macOS takes the same
+branch as linux (x86_64: -maes -msse4.1; arm64: -march=armv8-a+crypto,
+only for the randen_hwaes sources, selected at run time). Windows does not
+reach this code.
+
+--- a/absl/copts/AbseilConfigureCopts.cmake
++++ b/absl/copts/AbseilConfigureCopts.cmake
+@@ -10,7 +10,12 @@
+   set(ABSL_BUILD_DLL FALSE)
+ endif()
+ 
+-if(APPLE AND CMAKE_CXX_COMPILER_ID MATCHES [[Clang]])
++# zig-libs: a single-architecture Apple build may take the per-processor
++# flags below instead (zig's cross compiler passes -Xarch_<arch> arguments
++# to clang unparsed, and clang rejects -march=armv8-a+crypto there).
++option(ABSL_RANDOM_RANDEN_COPTS_BY_PROCESSOR
++       "Choose the randen hardware AES flags by CMAKE_SYSTEM_PROCESSOR on Apple too" OFF)
++if(APPLE AND CMAKE_CXX_COMPILER_ID MATCHES [[Clang]] AND NOT ABSL_RANDOM_RANDEN_COPTS_BY_PROCESSOR)
+   # Some CMake targets (not known at the moment of processing) could be set to
+   # compile for multiple architectures as specified by the OSX_ARCHITECTURES
+   # property, which is target-specific.  We should neither inspect nor rely on

@@ -1,14 +1,18 @@
 # zig-uriparser: uriparser (RFC 3986 URI parsing), static only, for
-# Windows (win-64, win-arm64), cross-built on linux with zig-toolchain
-# through uriparser's own CMake build. Apache Arrow C++ requires it
-# (slice4 S4-F2). Installed under the private sub-prefix
-# Library/zig-libs/<zig triple>/ (D2): lib/liburiparser.a,
+# Windows (win-64, win-arm64), linux (linux-64, linux-aarch64) and macOS
+# (osx-64, osx-arm64), cross-built on linux with zig-toolchain through
+# uriparser's own CMake build. Apache Arrow C++ requires it (slice4
+# S4-F2). Installed under the private sub-prefix zig-libs/<dir>/ (D2;
+# Library/zig-libs/ on Windows, slice7 D168): lib/liburiparser.a,
 # include/uriparser/, lib/pkgconfig/liburiparser.pc (closed, relocatable),
 # lib/cmake/uriparser-<version>/, licenses/uriparser/.
 context:
   version: ${{ uriparser_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
 
 package:
   name: zig-uriparser
@@ -18,13 +22,13 @@ source:
   # Arrow 26.0.1's pin (cpp/thirdparty/versions.txt, same sha256)
   - url: https://github.com/uriparser/uriparser/releases/download/uriparser-${{ version }}/uriparser-${{ version }}.tar.bz2
     sha256: dd2e4843f43de6f5aedf430e530f1e2d159eba8ca4d64c2787af1c20f707a9e4
-  # the package test (tests/pkgtest.zig, tests/smoke/uriparser.c), for
+  # the package test (tests/pkgtest2.zig, tests/smoke/uriparser.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -58,26 +62,29 @@ tests:
           - ${{ sub }}/include/uriparser/Uri.h
           - ${{ sub }}/lib/pkgconfig/liburiparser.pc
           - ${{ sub }}/licenses/uriparser/COPYING.BSD-3-Clause
-        # static only (D3): no DLL, no import library, no MSVC-named
-        # library, no programs, no docs
+        # static only (D3): no DLL, shared object or dylib, no import
+        # library, no MSVC-named library, no programs, no docs
         not_exists:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.exe"
           - ${{ sub }}/bin/**
           - ${{ sub }}/share/**
-  # tests/pkgtest.zig (its header says what it checks): the relocated .pc
+  # tests/pkgtest2.zig (its header says what it checks): the relocated .pc
   # resolves to existing paths with URI_STATIC_BUILD in Cflags, no
   # absolute prefix, no build path in the archive, no C symbol defined
   # twice, no dllexport directive, and tests/smoke/uriparser.c links (and
-  # runs, on Windows of the same arch: parse, normalize, resolve). One
-  # plain command for bash (linux) and cmd.exe (Windows).
+  # runs where the host has the target's OS and arch: parse, normalize,
+  # resolve; on linux it also links into a shared object). One plain
+  # command for bash (linux) and cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -luriparser --require -DURI_STATIC_BUILD ${{ zt }} liburiparser zig-libs-tests/smoke/uriparser.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -luriparser --require -DURI_STATIC_BUILD ${{ zt }} liburiparser zig-libs-tests/smoke/uriparser.c
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/pkgtest2.zig
         - zig-libs-tests/smoke/uriparser.c
     requirements:
       build:
@@ -92,5 +99,5 @@ about:
   license: BSD-3-Clause
   license_file:
     - COPYING.BSD-3-Clause
-  summary: uriparser (RFC 3986 URI parsing), static library for Windows built with zig (private zig-libs sub-prefix)
+  summary: uriparser (RFC 3986 URI parsing), static library built with zig (private zig-libs sub-prefix)
   repository: https://github.com/uriparser/uriparser

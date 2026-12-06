@@ -12,7 +12,15 @@ echo "zig-abseil: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:
 # The toolchain file says CMAKE_SYSTEM_PROCESSOR ARM64 on win-arm64, which
 # abseil's `arm.*|aarch64` match (AbseilConfigureCopts.cmake) does not take:
 # no -march=armv8-a+crypto, randen uses its portable path (DESIGN 4.4).
-cmake -S . -B _build ${CMAKE_ARGS} \
+# linux and macOS (patch 0003's option) take the per-processor flags for
+# the randen_hwaes sources only: -maes -msse4.1 on x86_64,
+# -march=armv8-a+crypto on aarch64/arm64; randen picks them at run time
+# when the CPU has AES.
+os_args=()
+case "${target_platform}" in
+  osx-*) os_args=(-DABSL_RANDOM_RANDEN_COPTS_BY_PROCESSOR=ON) ;;
+esac
+cmake -S . -B _build ${CMAKE_ARGS} "${os_args[@]}" \
   -DCMAKE_CXX_STANDARD=17 \
   -DABSL_PROPAGATE_CXX_STD=ON \
   -DABSL_BUILD_TESTING=OFF \
@@ -22,7 +30,8 @@ cmake --build _build
 cmake --install _build
 
 # static only: abseil builds no DLL with BUILD_SHARED_LIBS=OFF; make sure
-rm -f "${ZIG_LIBS_PREFIX}"/lib/*.dll.a "${ZIG_LIBS_PREFIX}"/lib/*.lib
+rm -f "${ZIG_LIBS_PREFIX}"/lib/*.dll.a "${ZIG_LIBS_PREFIX}"/lib/*.lib \
+  "${ZIG_LIBS_PREFIX}"/lib/*.so* "${ZIG_LIBS_PREFIX}"/lib/*.dylib
 rm -rf "${ZIG_LIBS_PREFIX}/bin"
 
 # abseil writes one absl_<module>.pc per module (Requires: the absl_*
