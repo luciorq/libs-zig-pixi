@@ -1,16 +1,24 @@
-# zig-glpk: GNU GLPK, static only, for Windows (win-64, win-arm64),
-# cross-built on linux with zig-toolchain through GLPK's own autotools
-# configure (D1), run by `zig-toolchain configure` (slice2 D104), on
-# zig-gmp (--with-gmp) and with GLPK's own Windows code (-D__WOE__), as
-# CRAN's Rtools45 build (slice2 S2-F12). Installed under the private
-# sub-prefix Library/zig-libs/<zig triple>/ (D2): lib/libglpk.a,
-# include/glpk.h, lib/pkgconfig/glpk.pc (written here: upstream installs
-# none; closed, relocatable, Requires: gmp), licenses/glpk/.
+# zig-glpk: GNU GLPK, static only, for Windows (win-64, win-arm64), linux
+# (linux-64, linux-aarch64) and macOS (osx-64, osx-arm64), cross-built on
+# linux with zig-toolchain through GLPK's own autotools configure (D1),
+# run by `zig-toolchain configure` (slice2 D104), on zig-gmp
+# (--with-gmp). On Windows with GLPK's own Windows code (-D__WOE__), as
+# CRAN's Rtools45 build (slice2 S2-F12); on linux and macOS GLPK's POSIX
+# code (upstream's default there). Installed under the private sub-prefix
+# zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7 D168):
+# lib/libglpk.a, include/glpk.h, lib/pkgconfig/glpk.pc (written here:
+# upstream installs none; closed, relocatable, Requires: gmp),
+# licenses/glpk/.
 context:
   # Rtools45 build 6768 (slice2 S2-F1), variants.yaml
   version: ${{ glpk_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # Windows only: GLPK's DllMain calls MessageBoxA (user32)
+  winreq: ${{ "--require -luser32 " if target_platform in ["win-64", "win-arm64"] else "" }}
 
 package:
   name: zig-glpk
@@ -21,13 +29,13 @@ source:
       - https://ftp.gnu.org/gnu/glpk/glpk-${{ version }}.tar.gz
       - https://ftpmirror.gnu.org/gnu/glpk/glpk-${{ version }}.tar.gz
     sha256: 4a1013eebb50f728fc601bdd833b0b2870333c3b3e5a816eeba921d95bec6f15
-  # the package test (tests/pkgtest.zig, tests/smoke/glpk.c), for
+  # the package test (tests/pkgtest2.zig, tests/smoke/glpk.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -69,27 +77,32 @@ tests:
           - ${{ sub }}/licenses/glpk/minisat-LICENSE
           - ${{ sub }}/licenses/glpk/zlib-README
         # static only (D3): no DLL, no import library, no MSVC-named
-        # library; no libtool archive, no glpsol program
+        # library, no shared object or dylib; no libtool archive, no glpsol
+        # program
         not_exists:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.la"
           - "**/*.exe"
           - ${{ sub }}/bin/**
-  # tests/pkgtest.zig (its header says what it checks): glpk.pc pulls
-  # zig-gmp's gmp.pc through Requires and names -luser32 (MessageBoxA in
-  # GLPK's DllMain); the relocated .pc resolves to existing paths, no
-  # absolute prefix in it, no build path in the archives, no C symbol in
-  # both libglpk.a and libgmp.a (GLPK's internal zlib is prefixed
-  # _glp_zlib_), no dllexport directive, and tests/smoke/glpk.c links (and
-  # runs, on Windows of the same arch: an LP by simplex and by the exact
-  # GMP simplex). One plain command for bash (linux) and cmd.exe (Windows).
+  # tests/pkgtest2.zig (its header says what it checks): glpk.pc pulls
+  # zig-gmp's gmp.pc through Requires and, on Windows only, names -luser32
+  # (MessageBoxA in GLPK's DllMain); the relocated .pc resolves to
+  # existing paths, no absolute prefix in it, no build path in the
+  # archives, no C symbol in both libglpk.a and libgmp.a (GLPK's internal
+  # zlib is prefixed _glp_zlib_), no dllexport directive, and
+  # tests/smoke/glpk.c links (and runs where the host has the target's OS
+  # and arch: an LP by simplex and by the exact GMP simplex; on linux it
+  # also links into a shared object). One plain command for bash (linux)
+  # and cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -lgmp --require -luser32 ${{ zt }} glpk zig-libs-tests/smoke/glpk.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lgmp ${{ winreq }}${{ zt }} glpk zig-libs-tests/smoke/glpk.c
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/pkgtest2.zig
         - zig-libs-tests/smoke/glpk.c
     requirements:
       build:
@@ -101,5 +114,5 @@ about:
   homepage: https://www.gnu.org/software/glpk/
   license: GPL-3.0-or-later
   license_file: COPYING
-  summary: GNU GLPK (linear programming kit), static library for Windows built with zig (private zig-libs sub-prefix)
+  summary: GNU GLPK (linear programming kit), static library built with zig (private zig-libs sub-prefix)
   repository: https://ftp.gnu.org/gnu/glpk/

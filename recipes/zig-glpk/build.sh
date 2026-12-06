@@ -4,34 +4,56 @@
 # zig-gmp from the host env.
 set -euo pipefail
 : "${ZIG_LIBS_PREFIX:?zig-toolchain activation did not run}"
+: "${ZIG_LIBS_DESTDIR:?zig-toolchain activation did not run}"
 # both zigs (D11): $ZIG_BIN when the upstream-zig leg sets it; either way
 # the zig the wrappers run must be the variant's version
 zig_bin="${ZIG_BIN:-}"; v=$("${zig_bin:-zig}" version)
 echo "zig-glpk: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:-zig}"))"
 [ "$v" = "${ZIG_VERSION}" ] || { echo "zig-glpk: zig is $v, variants.yaml says ${ZIG_VERSION}" >&2; exit 1; }
 
-# -D__WOE__: GLPK's own switch for its MS Windows code (env/stdc.c
-# strerror_s/strtok_s/gmtime_s, env/time.c GetSystemTime, env/dlsup.c
-# LoadLibrary, env/tls.c DllMain). Without it the autotools build takes
+# -D__WOE__ (Windows only): GLPK's own switch for its MS Windows code
+# (env/stdc.c strerror_s/strtok_s/gmtime_s, env/time.c GetSystemTime,
+# env/dlsup.c LoadLibrary, env/tls.c DllMain). Without it the autotools build takes
 # the POSIX code: gmtime_r and strerror_r, which MinGW-w64 does not
 # declare, and glp_time passes timeval's 32-bit tv_sec as a time_t*
 # (slice2 S2-F12). CRAN's Rtools45 libglpk.a is the same Windows code
-# (DllMain, GetSystemTime, MessageBoxA, strerror_s).
+# (DllMain, GetSystemTime, MessageBoxA, strerror_s). linux and macOS take
+# the POSIX code, upstream's default there (gettimeofday, gmtime_r,
+# strerror_r, strtok_r; TLS through _Thread_local, a compile-only probe).
+# Shared-library support (--enable-dl) stays at upstream's default, off,
+# on unix: only the MathProg ODBC/MySQL table drivers use it, and they are
+# off on every OS (on Windows GLPK's LoadLibrary code is compiled in but
+# has no caller either).
 # --with-gmp: GLPK's exact arithmetic on GMP, as MXE/Rtools build it.
+case "${target_platform}" in
+  win-*) woe="-D__WOE__ " ;;
+  *) woe= ;;
+esac
 mkdir -p _build && cd _build
 CFLAGS="-O2 ${CFLAGS}" zig-toolchain configure ../configure --with-gmp \
-  CPPFLAGS="-D__WOE__ -I${ZIG_LIBS_PREFIX}/include" LDFLAGS="-L${ZIG_LIBS_PREFIX}/lib"
+  CPPFLAGS="${woe}-I${ZIG_LIBS_PREFIX}/include" LDFLAGS="-L${ZIG_LIBS_PREFIX}/lib"
+# configure's LIBS: -lgmp (Requires gmp below covers it) and the system
+# libraries its probes added (-lm on linux and macOS: AC_CHECK_LIB m exp);
+# on unix they go into glpk.pc, Windows keeps its published .pc
+syslibs=$(sed -n 's/^LIBS = //p' Makefile | awk '{for (i = 1; i <= NF; i++) if ($i != "-lgmp") printf "%s%s", (n++ ? " " : ""), $i}')
+echo "zig-glpk: configure LIBS without -lgmp: '${syslibs}'"
 make -j"${CPU_COUNT:-2}"
-make install DESTDIR="${PREFIX}/Library"
+make install DESTDIR="${ZIG_LIBS_DESTDIR}"
 cd ..
 
-# lib<n>.a only: no libtool archive, no glpsol program
-rm -f "${ZIG_LIBS_PREFIX}"/lib/*.la
+# lib<n>.a only: no libtool archive, no shared library (--disable-shared
+# builds none; removed in case), no glpsol program
+rm -f "${ZIG_LIBS_PREFIX}"/lib/*.la "${ZIG_LIBS_PREFIX}"/lib/*.so* "${ZIG_LIBS_PREFIX}"/lib/*.dylib
 rm -rf "${ZIG_LIBS_PREFIX}/bin"
 
 # Upstream installs no .pc (conda-forge's win-64 glpk has none either,
 # r-zig-pixi stress igraph fail-sysdep). Neutral prefix, then close-pc
-# makes it relocatable (DESIGN 5.5). user32: MessageBoxA (env/tls.c).
+# makes it relocatable (DESIGN 5.5). Windows: user32 for MessageBoxA
+# (env/tls.c). linux and macOS: configure's system libraries (above).
+case "${target_platform}" in
+  win-*) libs="-lglpk -luser32" ;;
+  *) libs="-lglpk${syslibs:+ ${syslibs}}" ;;
+esac
 pc="${ZIG_LIBS_PREFIX}/lib/pkgconfig"
 mkdir -p "${pc}"
 cat > "${pc}/glpk.pc" <<PC
@@ -44,7 +66,7 @@ Description: GNU Linear Programming Kit
 URL: https://www.gnu.org/software/glpk/
 Version: ${PKG_VERSION}
 Requires: gmp
-Libs: -L\${libdir} -lglpk -luser32
+Libs: -L\${libdir} ${libs}
 Cflags: -I\${includedir}
 PC
 zig-toolchain close-pc "${pc}/glpk.pc"
