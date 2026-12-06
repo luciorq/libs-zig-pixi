@@ -297,6 +297,13 @@ pub fn main(init: std.process.Init) !u8 {
     const cwd_path = try std.process.currentPathAlloc(io, a);
     try child_env.put("PKG_CONFIG_LIBDIR", pcdir);
     try child_env.put("ZIG_LOCAL_CACHE_DIR", try std.fs.path.join(a, &.{ cwd_path, ".zig-local-cache" }));
+    // conda-forge's macOS zig links the env's shared libc++ (an @rpath
+    // dylib) instead of its own static one when ZIG_LIBCXX=shared, which
+    // its activation sets whenever CONDA_BUILD is set, as in rattler-build's
+    // test env. The smoke programs are meant to link like a consumer's link
+    // (static libc++, no rpath): without this they abort with "Library not
+    // loaded: @rpath/libc++.1.dylib" (slice7 S7-F45).
+    _ = child_env.swapRemove("ZIG_LIBCXX");
 
     // 1. pkgconf
     const module_list = try mem.join(a, " ", modules.items);
