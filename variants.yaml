@@ -277,3 +277,7 @@ glib_version:
   - "2.88.4"
 pango_version:
   - "1.58.3"
+ncurses_version:
+  - "6.6"
+readline_version:
+  - "8.3"
