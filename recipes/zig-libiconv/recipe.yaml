@@ -24,7 +24,12 @@ package:
 source:
   # sha256 as computed on download; the tarball's GPG signature
   # (libiconv-1.17.tar.gz.sig) verifies with Bruno Haible's key 9001B85A...
-  - url: https://ftp.gnu.org/pub/gnu/libiconv/libiconv-${{ version }}.tar.gz
+  # GNU's main server and two mirrors: one flaky download must not fail
+  # a CI leg (S7-F35)
+  - url:
+      - https://ftp.gnu.org/pub/gnu/libiconv/libiconv-${{ version }}.tar.gz
+      - https://ftpmirror.gnu.org/gnu/libiconv/libiconv-${{ version }}.tar.gz
+      - https://mirrors.kernel.org/gnu/libiconv/libiconv-${{ version }}.tar.gz
     sha256: 8f74213b56238c85a50a5329f77e06198771e70dd9a739779f4c02f65d971313
   # the package test (tests/pkgtest2.zig, tests/smoke/libiconv.c), for
   # tests.files below; the build does not use it

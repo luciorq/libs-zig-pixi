@@ -26,7 +26,12 @@ source:
   # sha256 as computed on download; the tarball's GPG signature
   # (libunistring-1.4.1.tar.gz.sig) verifies with Bruno Haible's key
   # E0FFBD975397F77A32AB76ECB6301D9E1BBEAC08 (gnu-keyring.gpg)
-  - url: https://ftp.gnu.org/gnu/libunistring/libunistring-${{ version }}.tar.gz
+  # GNU's main server and two mirrors: one flaky download must not fail
+  # a CI leg (S7-F35)
+  - url:
+      - https://ftp.gnu.org/gnu/libunistring/libunistring-${{ version }}.tar.gz
+      - https://ftpmirror.gnu.org/gnu/libunistring/libunistring-${{ version }}.tar.gz
+      - https://mirrors.kernel.org/gnu/libunistring/libunistring-${{ version }}.tar.gz
     sha256: 12542ad7619470efd95a623174dcd4b364f2483caf708c6bee837cb53a54cb9d
   # the package test (tests/pkgtest2.zig, tests/smoke/libunistring.c), for
   # tests.files below; the build does not use it

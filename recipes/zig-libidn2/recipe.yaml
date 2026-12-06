@@ -24,7 +24,12 @@ source:
   # sha256 as computed on download; the tarball's GPG signature
   # (libidn2-2.3.8.tar.gz.sig) verifies with Simon Josefsson's key
   # A3CC9C870B9D310ABAD4CF2F51722B08FE4745A2 (gnu-keyring.gpg)
-  - url: https://ftp.gnu.org/gnu/libidn/libidn2-${{ version }}.tar.gz
+  # GNU's main server and two mirrors: one flaky download must not fail
+  # a CI leg (S7-F35)
+  - url:
+      - https://ftp.gnu.org/gnu/libidn/libidn2-${{ version }}.tar.gz
+      - https://ftpmirror.gnu.org/gnu/libidn/libidn2-${{ version }}.tar.gz
+      - https://mirrors.kernel.org/gnu/libidn/libidn2-${{ version }}.tar.gz
     sha256: f557911bf6171621e1f72ff35f5b1825bb35b52ed45325dcdee931e5d3c0787a
   # the package test (tests/pkgtest2.zig, tests/smoke/libidn2.c), for
   # tests.files below; the build does not use it
