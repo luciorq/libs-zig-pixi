@@ -4,13 +4,15 @@
 //! caller's:
 //!
 //!   --build=<this machine> --host=<GNU triple of ZIG_TOOLCHAIN_TARGET>
-//!   --prefix=/zig-libs/<zig triple> --libdir=/zig-libs/<zig triple>/lib
+//!   --prefix=/zig-libs/<dir> --libdir=/zig-libs/<dir>/lib
 //!   --disable-shared --enable-static
 //!
 //! The prefix is neutral, so no build path is compiled into an archive
 //! (CONTRACT.md 2); the recipe installs with
-//! `make install DESTDIR="$PREFIX/Library"`, which puts the files at
-//! $ZIG_LIBS_PREFIX. close-pc then makes the .pc files relocatable.
+//! `make install DESTDIR="$ZIG_LIBS_DESTDIR"` ($PREFIX/Library for a
+//! Windows target, $PREFIX for linux and macOS; the activation sets it),
+//! which puts the files at $ZIG_LIBS_PREFIX. close-pc then makes the .pc
+//! files relocatable.
 //!
 //! It also fences the configure script off from the build machine's tools.
 //! Each variable is set only when the caller left it unset or empty:
@@ -74,15 +76,15 @@ pub fn buildTriple(arch: std.Target.Cpu.Arch, os: std.Target.Os.Tag) ?[]const u8
     };
 }
 
-/// The target named by the activation's ZIG_TOOLCHAIN_TARGET (zig triple).
-pub fn fromZig(zig: []const u8) ?target.Target {
-    for (target.all) |t| if (mem.eql(u8, t.zig, zig)) return t;
-    return null;
+/// The target named by the activation's ZIG_TOOLCHAIN_TARGET (the
+/// sub-prefix directory name: the zig triple without a floor).
+pub fn fromZig(dir: []const u8) ?target.Target {
+    return target.fromDir(dir);
 }
 
 /// The script's argv: the script, the cross arguments, then the caller's.
 pub fn configureArgv(a: mem.Allocator, build: []const u8, t: target.Target, script: []const u8, rest: []const []const u8) ![]const []const u8 {
-    const prefix = try std.fmt.allocPrint(a, "/zig-libs/{s}", .{t.zig});
+    const prefix = try std.fmt.allocPrint(a, "/zig-libs/{s}", .{t.dir});
     const head = [_][]const u8{
         script,
         try std.fmt.allocPrint(a, "--build={s}", .{build}),
@@ -155,7 +157,7 @@ pub fn run(io: Io, a: mem.Allocator, env: *std.process.Environ.Map, zig: []const
     }
     const zt = env.get("ZIG_TOOLCHAIN_TARGET") orelse "";
     const t = fromZig(zt) orelse {
-        std.debug.print("zig-toolchain configure: ZIG_TOOLCHAIN_TARGET is '{s}' (the zig-toolchain activation sets it for win-64 and win-arm64)\n", .{zt});
+        std.debug.print("zig-toolchain configure: ZIG_TOOLCHAIN_TARGET is '{s}' (the zig-toolchain activation sets it for win-64, win-arm64, linux-64, linux-aarch64, osx-64 and osx-arm64)\n", .{zt});
         return 2;
     };
     const build = buildTriple(builtin.cpu.arch, builtin.os.tag) orelse {
@@ -212,7 +214,10 @@ test "argv" {
     };
     try std.testing.expectEqual(want.len, argv.len);
     for (want, argv) |w, g| try std.testing.expectEqualStrings(w, g);
-    try std.testing.expect(fromZig("x86_64-linux-gnu") == null);
+    try std.testing.expect(fromZig("x86_64-linux-gnu.2.17") == null);
+    const argv2 = try configureArgv(a, "x86_64-pc-linux-gnu", fromZig("aarch64-macos").?, "./configure", &.{});
+    try std.testing.expectEqualStrings("--host=aarch64-apple-darwin", argv2[2]);
+    try std.testing.expectEqualStrings("--prefix=/zig-libs/aarch64-macos", argv2[3]);
     try std.testing.expectEqualStrings("x86_64-pc-linux-gnu", buildTriple(.x86_64, .linux).?);
 }
 

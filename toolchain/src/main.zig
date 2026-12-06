@@ -11,16 +11,18 @@
 //!   <triple>-windres            zig rc, GNU windres' options translated (binutils.zig);
 //!                               --version prints "GNU windres compatible: ..."
 //!   <triple>-rc                 zig rc /:target <arch> <args> (rc.exe's options)
+//!                               (dlltool, windres and rc: Windows triples only)
 //!   <triple>-strip              a no-op, exit 0 (objects are built with -g0;
 //!                               `cmake --install --strip` stays harmless)
 //!   <triple>-{nm,objdump,objcopy,readelf,addr2line,ld,as}
-//!                               an error, exit 1: zig has none of these for
-//!                               COFF. They exist so that the CMake toolchain
+//!                               an error, exit 1: zig has none of these as
+//!                               tools. They exist so that the CMake toolchain
 //!                               files can name them and CMake never falls
-//!                               back to the build machine's ELF binutils.
+//!                               back to the build machine's binutils.
 //!
-//! <triple> is x86_64-w64-mingw32 or aarch64-w64-mingw32 (zig's
-//! x86_64-windows-gnu and aarch64-windows-gnu, target.zig). For a real nm,
+//! <triple> is one of target.zig's GNU triples: x86_64-w64-mingw32,
+//! aarch64-w64-mingw32, x86_64-linux-gnu, aarch64-linux-gnu,
+//! x86_64-apple-darwin, aarch64-apple-darwin (slice7 D173). For a real nm,
 //! a build env adds llvm-tools (llvm-nm).
 //!
 //! Called as zig-toolchain:
@@ -36,9 +38,14 @@
 //!                                                             a published channel (alignment.zig)
 //!   zig-toolchain <triple>-<tool> <args>...                   the tool, by name
 //!   zig-toolchain pe-machine <file>...                        a PE/COFF file's machine
+//!   zig-toolchain obj-machine <file>...                       a PE/COFF, ELF or Mach-O file's
+//!                                                             format and machine: `<file>: pe x86_64`
 //!   zig-toolchain version | --version
-//!   zig-toolchain tools                                       the <tool> names, one per line
-//!                                                             (the recipe links <triple>-<tool>)
+//!   zig-toolchain triples                                     the GNU triples, one per line
+//!   zig-toolchain tools [<triple>]                            the <tool> names, one per line
+//!                                                             (the recipe links <triple>-<tool>;
+//!                                                             no dlltool, windres, rc for a
+//!                                                             linux or macOS triple)
 //!
 //! zig is $ZIG_BIN when set and not empty (both zigs, decision D11: the
 //! upstream-zig leg points it at PyPI ziglang's zig), else `zig` on PATH.
@@ -86,13 +93,34 @@ const Tool = enum {
 /// The names this binary is installed under (recipes/zig-toolchain).
 pub const tool_names = [_][]const u8{ "cc", "c++", "ar", "ranlib", "dlltool", "windres", "rc", "strip", "nm", "objdump", "objcopy", "readelf", "addr2line", "ld", "as" };
 
+/// The tools that exist only for a Windows target. A linux or macOS
+/// triple has no wrapper of these names: a configure script that probes
+/// for `<host>-windres` must not find one.
+fn windowsOnly(name: []const u8) bool {
+    for ([_][]const u8{ "dlltool", "windres", "rc" }) |n| if (mem.eql(u8, n, name)) return true;
+    return false;
+}
+
+/// The tool names linked for target t.
+pub fn toolsFor(t: target.Target, buf: *[tool_names.len][]const u8) []const []const u8 {
+    var n: usize = 0;
+    for (tool_names) |x| {
+        if (t.os != .windows and windowsOnly(x)) continue;
+        buf[n] = x;
+        n += 1;
+    }
+    return buf[0..n];
+}
+
 const Call = struct { target: target.Target, tool: Tool, name: []const u8 };
 
 /// `<triple>-<tool>`, the name without directory or .exe.
 fn parseName(name: []const u8) ?Call {
     const dash = mem.lastIndexOfScalar(u8, name, '-') orelse return null;
     const t = target.fromGnu(name[0..dash]) orelse return null;
-    const tool = Tool.fromName(name[dash + 1 ..]) orelse return null;
+    const tn = name[dash + 1 ..];
+    if (t.os != .windows and windowsOnly(tn)) return null;
+    const tool = Tool.fromName(tn) orelse return null;
     return .{ .target = t, .tool = tool, .name = name };
 }
 
@@ -109,9 +137,12 @@ const usage_text =
     \\       zig-toolchain configure <configure script> [args...]
     \\       zig-toolchain check-alignment [--expect <subdir>,...] [--published <channel>] <dir>...
     \\       zig-toolchain pe-machine <file>...
+    \\       zig-toolchain obj-machine <file>...
     \\       zig-toolchain version
-    \\       zig-toolchain tools
-    \\triples: x86_64-w64-mingw32 aarch64-w64-mingw32
+    \\       zig-toolchain triples
+    \\       zig-toolchain tools [<triple>]
+    \\triples: x86_64-w64-mingw32 aarch64-w64-mingw32 x86_64-linux-gnu aarch64-linux-gnu
+    \\         x86_64-apple-darwin aarch64-apple-darwin
     \\
 ;
 
@@ -133,8 +164,24 @@ pub fn main(init: std.process.Init) !u8 {
     if (mem.eql(u8, sub, "check-alignment")) return alignment.run(io, a, args[2..]);
     if (mem.eql(u8, sub, "configure")) return configure.run(io, a, init.environ_map, zigPath(init.environ_map), args[2..]);
     if (mem.eql(u8, sub, "pe-machine")) return peMachine(io, a, args[2..]);
+    if (mem.eql(u8, sub, "obj-machine")) return objMachine(io, a, args[2..]);
+    if (mem.eql(u8, sub, "triples")) {
+        for (target.all) |t| {
+            const line = std.fmt.allocPrint(a, "{s}\n", .{t.gnu}) catch return 1;
+            Io.File.stdout().writeStreamingAll(io, line) catch return 1;
+        }
+        return 0;
+    }
     if (mem.eql(u8, sub, "tools")) {
-        for (tool_names) |n| {
+        var buf: [tool_names.len][]const u8 = undefined;
+        const names: []const []const u8 = if (args.len > 2) blk: {
+            const t = target.fromGnu(args[2]) orelse {
+                std.debug.print("zig-toolchain tools: unknown triple '{s}'\n", .{args[2]});
+                return 2;
+            };
+            break :blk toolsFor(t, &buf);
+        } else &tool_names;
+        for (names) |n| {
             const line = std.fmt.allocPrint(a, "{s}\n", .{n}) catch return 1;
             Io.File.stdout().writeStreamingAll(io, line) catch return 1;
         }
@@ -172,7 +219,7 @@ fn runTool(init: std.process.Init, c: Call, rest: []const []const u8) !u8 {
     switch (c.tool) {
         .strip => return 0,
         .unsupported => {
-            std.debug.print("zig-toolchain: {s} is not available (zig has no such tool for COFF; add llvm-tools to the build env)\n", .{c.name});
+            std.debug.print("zig-toolchain: {s} is not available (zig has no such tool; add llvm-tools to the build env)\n", .{c.name});
             return 1;
         },
         else => {},
@@ -269,6 +316,63 @@ fn machineOf(d: []const u8) ?u16 {
     return null;
 }
 
+const Format = enum { pe, elf, macho };
+const Obj = struct { format: Format, arch: ?target.Arch, raw: u32 };
+
+/// An ELF (64-bit, little endian) or Mach-O (64-bit) file's machine, else
+/// a PE image's or COFF object's (machineOf).
+fn objOf(d: []const u8) ?Obj {
+    if (d.len >= 20 and mem.eql(u8, d[0..4], "\x7fELF") and d[4] == 2 and d[5] == 1) {
+        const m = mem.readInt(u16, d[18..20], .little);
+        return .{ .format = .elf, .raw = m, .arch = switch (m) {
+            62 => .x86_64,
+            183 => .aarch64,
+            else => null,
+        } };
+    }
+    if (d.len >= 8 and mem.readInt(u32, d[0..4], .little) == 0xfeedfacf) {
+        const m = mem.readInt(u32, d[4..8], .little);
+        return .{ .format = .macho, .raw = m, .arch = switch (m) {
+            0x01000007 => .x86_64,
+            0x0100000c => .aarch64,
+            else => null,
+        } };
+    }
+    const m = machineOf(d) orelse return null;
+    return .{ .format = .pe, .raw = m, .arch = switch (m) {
+        0x8664 => .x86_64,
+        0xaa64 => .aarch64,
+        else => null,
+    } };
+}
+
+/// `zig-toolchain obj-machine <file>...`: `<file>: <pe|elf|macho>
+/// <x86_64|aarch64|0x...>`, one line per file. Exit 1 when a file is none
+/// of these.
+fn objMachine(io: Io, a: mem.Allocator, files: []const []const u8) u8 {
+    if (files.len == 0) {
+        std.debug.print("usage: zig-toolchain obj-machine <file>...\n", .{});
+        return 2;
+    }
+    var status: u8 = 0;
+    for (files) |f| {
+        const d = Io.Dir.cwd().readFileAlloc(io, f, a, .limited(1 << 30)) catch |err| {
+            std.debug.print("{s}: cannot read: {t}\n", .{ f, err });
+            status = 1;
+            continue;
+        };
+        const o = objOf(d) orelse {
+            std.debug.print("{s}: not a PE, ELF or Mach-O file\n", .{f});
+            status = 1;
+            continue;
+        };
+        const arch = if (o.arch) |x| @tagName(x) else std.fmt.allocPrint(a, "0x{x}", .{o.raw}) catch "?";
+        const line = std.fmt.allocPrint(a, "{s}: {t} {s}\n", .{ f, o.format, arch }) catch return 1;
+        Io.File.stdout().writeStreamingAll(io, line) catch return 1;
+    }
+    return status;
+}
+
 fn cannotRun(zig: []const u8, err: anyerror) u8 {
     std.debug.print("zig-toolchain: cannot run {s}: {t} (set ZIG_BIN or put zig on PATH)\n", .{ zig, err });
     return if (err == error.FileNotFound) 127 else 126;
@@ -288,12 +392,25 @@ test "names" {
     try std.testing.expectEqual(Tool.cxx, c.tool);
     try std.testing.expectEqualStrings("aarch64-windows-gnu", c.target.zig);
     try std.testing.expectEqual(Tool.cc, parseName(baseName("/x/bin/x86_64-w64-mingw32-cc")).?.tool);
-    try std.testing.expect(parseName("x86_64-linux-gnu-cc") == null);
+    try std.testing.expectEqualStrings("x86_64-linux-gnu.2.17", parseName("x86_64-linux-gnu-cc").?.target.zig);
+    try std.testing.expectEqual(Tool.cxx, parseName("aarch64-apple-darwin-c++").?.tool);
+    try std.testing.expect(parseName("x86_64-linux-gnu-windres") == null);
+    try std.testing.expect(parseName("aarch64-apple-darwin-dlltool") == null);
+    try std.testing.expect(parseName("x86_64-pc-linux-gnu-cc") == null);
     try std.testing.expect(parseName("zig-toolchain") == null);
     try std.testing.expectEqual(Tool.strip, parseName("x86_64-w64-mingw32-strip").?.tool);
     try std.testing.expectEqual(Tool.unsupported, parseName("aarch64-w64-mingw32-nm").?.tool);
     for (tool_names) |n| {
         const name = try std.fmt.allocPrint(std.testing.allocator, "x86_64-w64-mingw32-{s}", .{n});
+        defer std.testing.allocator.free(name);
+        try std.testing.expect(parseName(name) != null);
+    }
+    var buf: [tool_names.len][]const u8 = undefined;
+    try std.testing.expectEqual(tool_names.len, toolsFor(target.fromGnu("aarch64-w64-mingw32").?, &buf).len);
+    const unix = toolsFor(target.fromGnu("x86_64-apple-darwin").?, &buf);
+    try std.testing.expectEqual(tool_names.len - 3, unix.len);
+    for (unix) |n| {
+        const name = try std.fmt.allocPrint(std.testing.allocator, "x86_64-apple-darwin-{s}", .{n});
         defer std.testing.allocator.free(name);
         try std.testing.expect(parseName(name) != null);
     }
@@ -315,4 +432,21 @@ test "machineOf" {
     pe[0x3e] = 0xff;
     pe[0x3f] = 0xff;
     try std.testing.expectEqual(@as(?u16, null), machineOf(&pe));
+}
+
+test "objOf" {
+    var elf: [64]u8 = @splat(0);
+    @memcpy(elf[0..4], "\x7fELF");
+    elf[4] = 2;
+    elf[5] = 1;
+    elf[18] = 183;
+    const e = objOf(&elf).?;
+    try std.testing.expectEqual(Format.elf, e.format);
+    try std.testing.expectEqual(target.Arch.aarch64, e.arch.?);
+    var mo: [32]u8 = @splat(0);
+    mem.writeInt(u32, mo[0..4], 0xfeedfacf, .little);
+    mem.writeInt(u32, mo[4..8], 0x01000007, .little);
+    try std.testing.expectEqual(target.Arch.x86_64, objOf(&mo).?.arch.?);
+    try std.testing.expectEqual(Format.macho, objOf(&mo).?.format);
+    try std.testing.expect(objOf("plain text, not an object file") == null);
 }

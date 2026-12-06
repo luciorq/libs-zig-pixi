@@ -15,10 +15,14 @@ cmake -S . -B _build ${CMAKE_ARGS} \
 cmake --build _build
 cmake --install _build
 
-# lib<n>.a only: zlib's CMake names the archive libzlibstatic.a (its .pc
-# says -lz) and always builds the DLL too.
-mv "${ZIG_LIBS_PREFIX}/lib/libzlibstatic.a" "${ZIG_LIBS_PREFIX}/lib/libz.a"
-rm -f "${ZIG_LIBS_PREFIX}"/lib/*.dll.a "${ZIG_LIBS_PREFIX}"/lib/*.lib
+# lib<n>.a only: zlib's CMake names the Windows archive libzlibstatic.a
+# (its .pc says -lz; on linux and macOS it is libz.a already) and always
+# builds the shared library too (DLL, .so, .dylib).
+if [ -f "${ZIG_LIBS_PREFIX}/lib/libzlibstatic.a" ]; then
+  mv "${ZIG_LIBS_PREFIX}/lib/libzlibstatic.a" "${ZIG_LIBS_PREFIX}/lib/libz.a"
+fi
+rm -f "${ZIG_LIBS_PREFIX}"/lib/*.dll.a "${ZIG_LIBS_PREFIX}"/lib/*.lib \
+  "${ZIG_LIBS_PREFIX}"/lib/*.so* "${ZIG_LIBS_PREFIX}"/lib/*.dylib
 rm -rf "${ZIG_LIBS_PREFIX}/bin" "${ZIG_LIBS_PREFIX}/share/man"
 rmdir "${ZIG_LIBS_PREFIX}/share" 2>/dev/null || true
 
