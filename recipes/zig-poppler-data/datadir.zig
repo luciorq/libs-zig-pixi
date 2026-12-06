@@ -1,10 +1,13 @@
 //! zig-poppler-data's second package test: what pdftools' Makevars.win
 //! asks pkg-config for resolves to the installed data in the test env.
 //!
-//!   zig run --cache-dir .zig-local-cache datadir.zig -- <zig triple>
+//!   zig run --cache-dir .zig-local-cache datadir.zig -- <dir>
 //!
-//! With PKG_CONFIG_LIBDIR set to <envdir>/zig-libs/<triple>/lib/pkgconfig
-//! (<envdir> is $PREFIX/Library for a Windows triple):
+//! <dir> is the sub-prefix directory, the zig triple without the floor
+//! (x86_64-windows-gnu, x86_64-linux-gnu, aarch64-macos, ...; slice7
+//! D171). With PKG_CONFIG_LIBDIR set to <envdir>/zig-libs/<dir>/lib/
+//! pkgconfig (<envdir> is $PREFIX/Library for a Windows <dir>, else
+//! $PREFIX, slice7 D168):
 //!   1. `pkgconf --variable=poppler_datadir poppler-data` names an existing
 //!      directory holding cMap/, cidToUnicode/, nameToUnicode/ and
 //!      unicodeMap/ (with cMap/Adobe-Japan1/UniJIS-UCS2-H and
@@ -77,7 +80,7 @@ pub fn main(init: std.process.Init) !u8 {
     const env = init.environ_map;
     const args: []const []const u8 = try init.minimal.args.toSlice(a);
     if (args.len != 2) {
-        std.debug.print("usage: datadir <zig triple>\n", .{});
+        std.debug.print("usage: datadir <dir>\n", .{});
         return 2;
     }
     const triple = args[1];

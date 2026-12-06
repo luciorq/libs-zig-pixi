@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Poppler's own CMake build (D1), libpoppler and libpoppler-cpp, static
-# (D3), into the sub-prefix (D2), on zig-freetype, zig-zlib, zig-libjpeg,
-# zig-libpng, zig-libtiff, zig-openjpeg, zig-lcms2 and zig-libiconv from
-# the host env. zig-toolchain's activation script set CMAKE_ARGS,
+# (D3), into the sub-prefix (D2), with poppler-data compiled in (patch
+# 0003; ZIG_POPPLER_EMBED_DATA), on zig-freetype, zig-zlib, zig-libjpeg,
+# zig-libpng, zig-libtiff, zig-openjpeg, zig-lcms2 and zig-libiconv (and
+# zig-fontconfig on linux and macOS) from the host env. zig-toolchain's activation script set CMAKE_ARGS,
 # ZIG_LIBS_PREFIX, PKG_CONFIG_LIBDIR, CXX, ...
 set -euo pipefail
 : "${ZIG_LIBS_PREFIX:?zig-toolchain activation did not run}"
@@ -84,15 +85,60 @@ EOF
 # Rtools45's (MXE's poppler.mk) feature set, less: glib (and so cairo,
 # used only by glib, utils and tests), libcurl (only PDFDocFactory, which
 # only the utils call), utils, tests. NSS3/GPGME off as Rtools45.
-# FONT_CONFIGURATION win32 (GlobalParamsWin.cc, GDI's font folder; the
-# Windows default, as Rtools45: no fontconfig). ENABLE_RELOCATABLE off: on
-# it defines DllMain in libpoppler.a to find <dll dir>/../share/poppler.
-# POPPLER_DATADIR empty (the default is the install prefix, a build path;
-# patch 0001: empty means none). The unstable xpdf headers are installed
+# FONT_CONFIGURATION win32 on Windows (GlobalParamsWin.cc, GDI's font
+# folder; the Windows default, as Rtools45: no fontconfig); fontconfig on
+# linux and macOS (upstream's default there; zig-fontconfig with its
+# compiled-in fallback config, slice7 D185/D197). ENABLE_RELOCATABLE off:
+# on it defines DllMain in libpoppler.a to find <dll dir>/../share/poppler
+# (Windows only). POPPLER_DATADIR empty (the default is the install
+# prefix, a build path; patch 0001: empty means none; patch 0003: then
+# the compiled-in poppler-data).
+# iconv: zig-libiconv on every OS (as Windows; slice7 D190). On linux
+# CMake's FindIconv would take glibc's built-in iconv while zig-libiconv's
+# iconv.h (libiconv_* names) comes first on the include path, so the
+# library is named explicitly on linux and macOS. The unstable xpdf headers are installed
 # (as Rtools45) for GDAL's PDF driver. gperf off: the pregenerated tables.
 # pkg-config is the build env's pkgconf on the sub-prefix (activation's
 # PKG_CONFIG_LIBDIR): poppler writes its .pc files only when CMake has
 # one, and the host's must not answer (slice4 S4-F7).
+# macOS, C++20 and newer: zig's darwin <math.h> (Apple's) includes
+# <float.h> with __need_infinity_nan set when __has_feature(modules),
+# which clang reports for every -std=c++20 and newer TU; libc++'s float.h
+# wrapper is then include-guarded and clang's float.h defined only
+# NAN/INFINITY, so a later <cfloat> gives no DBL_MAX, DBL_MIN, FLT_MAX ...
+# (TextOutputDev.cc: "use of undeclared identifier 'DBL_MAX'"; poppler
+# builds with -std=c++23). -D__need_float_float= (empty, as clang's own
+# define) makes that first float.h define the limits too. A zig-toolchain
+# matter (any macOS C++20 TU with <cmath> before <cfloat>); recipe-local
+# until the toolchain handles it.
+case "${target_platform}" in
+  osx-*) export CXXFLAGS="${CXXFLAGS} -D__need_float_float=" ;;
+esac
+case "${target_platform}" in
+  win-*)
+    os_args=(-DFONT_CONFIGURATION=win32)
+    fc_win32=1 fc_fontconfig=0
+    ;;
+  *)
+    [ -f "$z/lib/libiconv.a" ] && [ -f "$z/include/iconv.h" ] && [ -f "$z/lib/libfontconfig.a" ] \
+      || { echo "zig-poppler: zig-libiconv's or zig-fontconfig's files are missing" >&2; exit 1; }
+    os_args=(-DFONT_CONFIGURATION=fontconfig
+      -DIconv_IS_BUILT_IN=OFF -DIconv_INCLUDE_DIR="$z/include" -DIconv_LIBRARY="$z/lib/libiconv.a")
+    fc_win32=0 fc_fontconfig=1
+    ;;
+esac
+# poppler-data compiled in (patch 0003): embed-data.zig (run with the
+# build machine's zig) writes the table of poppler-data's files; CMake
+# adds it and ZigPopplerData.cc to libpoppler when ZIG_POPPLER_DATA_SOURCE
+# is set
+embed_args=()
+if [ -n "${ZIG_POPPLER_EMBED_DATA:-}" ]; then
+  [ -d poppler-data-src/cMap ] || { echo "zig-poppler: no poppler-data source" >&2; exit 1; }
+  mkdir -p _gen
+  "${zig_bin:-zig}" run -OReleaseFast --cache-dir "${SRC_DIR}/.zig-local-cache" \
+    "${RECIPE_DIR}/embed-data.zig" -- poppler-data-src _gen/zig_poppler_data_files.cc
+  embed_args=(-DZIG_POPPLER_DATA_SOURCE="${SRC_DIR}/_gen/zig_poppler_data_files.cc")
+fi
 cmake -S . -B _build ${CMAKE_ARGS} \
   -DPKG_CONFIG_EXECUTABLE="${BUILD_PREFIX}/bin/pkgconf" \
   -DBoost_DIR="$bc" \
@@ -102,7 +148,6 @@ cmake -S . -B _build ${CMAKE_ARGS} \
   -DBUILD_SHARED_LIBS=OFF \
   -DENABLE_RELOCATABLE=OFF \
   -DPOPPLER_DATADIR= \
-  -DFONT_CONFIGURATION=win32 \
   -DENABLE_UNSTABLE_API_ABI_HEADERS=ON \
   -DENABLE_BOOST=ON \
   -DENABLE_CPP=ON \
@@ -126,11 +171,12 @@ cmake -S . -B _build ${CMAKE_ARGS} \
   -DBUILD_CPP_TESTS=OFF \
   -DBUILD_MANUAL_TESTS=OFF \
   -DRUN_GPERF_IF_PRESENT=OFF \
-  -DEXTRA_WARN=OFF
+  -DEXTRA_WARN=OFF \
+  "${os_args[@]}" "${embed_args[@]}"
 
 # the configuration as intended
 f=_build/config.h; pf=_build/poppler/poppler-config.h
-for d in "ENABLE_LIBOPENJPEG 1" "HAVE_JPX_DECODER 1" "HAVE_DCT_DECODER 1" "ENABLE_RELOCATABLE 0" "ENABLE_LIBCURL 0" "ENABLE_NSS3 0" "ENABLE_GPGME 0" "WITH_FONTCONFIGURATION_WIN32 1" "WITH_FONTCONFIGURATION_FONTCONFIG 0" 'POPPLER_DATADIR ""'; do
+for d in "ENABLE_LIBOPENJPEG 1" "HAVE_JPX_DECODER 1" "HAVE_DCT_DECODER 1" "ENABLE_RELOCATABLE 0" "ENABLE_LIBCURL 0" "ENABLE_NSS3 0" "ENABLE_GPGME 0" "WITH_FONTCONFIGURATION_WIN32 ${fc_win32}" "WITH_FONTCONFIGURATION_FONTCONFIG ${fc_fontconfig}" 'POPPLER_DATADIR ""'; do
   grep -qE "^#define $d\$" "$f" \
     || { echo "zig-poppler: '#define $d' not in config.h:" >&2; grep -n '^#define' "$f" >&2; exit 1; }
 done
@@ -150,7 +196,7 @@ if grep -E '__imp_.*(opj_|cms[A-Z_]|FT_|png_|TIFF|jpeg_|inflate|deflate|crc32|ic
 fi
 cmake --install _build
 
-rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib
+rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib "$z"/lib/*.so* "$z"/lib/*.dylib
 rm -rf "$z/bin" "$z/share" "$z/lib/cmake"
 
 # no build path in the installed headers (the generated ones included)
@@ -161,16 +207,39 @@ for a in "$z/lib/libpoppler.a" "$z/lib/libpoppler-cpp.a"; do
   ! grep -a -o -E '[[:print:]]*share[/\\]poppler[[:print:]]*' "$a" \
     || { echo "zig-poppler: a data directory string in $a" >&2; exit 1; }
 done
+# poppler-data compiled in: the table and its UniJIS-UCS2-H entry
+if [ -n "${ZIG_POPPLER_EMBED_DATA:-}" ]; then
+  llvm-nm "$z/lib/libpoppler.a" > _build/poppler-defined.txt
+  grep -q -E ' [A-TV-Za-tv-z] _?zig_poppler_data_count$' _build/poppler-defined.txt \
+    && grep -a -q -F 'cMap/Adobe-Japan1/UniJIS-UCS2-H' "$z/lib/libpoppler.a" \
+    || { echo "zig-poppler: no compiled-in poppler-data in libpoppler.a" >&2; exit 1; }
+fi
+case "${target_platform}" in
+  win-*) ;;
+  *)
+    # zig-libiconv's names in libpoppler-cpp.a (not glibc's or libSystem's)
+    llvm-nm -u "$z/lib/libpoppler-cpp.a" > _build/poppler-cpp-undef.txt
+    grep -q -E '(^| )_?libiconv_open$' _build/poppler-cpp-undef.txt \
+      && ! grep -q -E '(^| )_?iconv_open$' _build/poppler-cpp-undef.txt \
+      || { echo "zig-poppler: libpoppler-cpp.a does not call zig-libiconv's libiconv_open" >&2; exit 1; }
+    ;;
+esac
 
 # poppler.pc: Requires.private freetype2 zlib libjpeg libopenjp2 lcms2
-# libpng libtiff-4 (version bounds kept), Libs.private -lgdi32;
+# libpng libtiff-4 (version bounds kept; fontconfig after zlib on linux
+# and macOS), Libs.private -lgdi32 on Windows, empty elsewhere (libc++'s
+# threads need no library with zig, slice7 D199);
 # poppler-cpp.pc: Requires.private poppler, Libs.private the absolute path
 # empty (CMake's FindIconv no longer sets ICONV_LIBRARIES; libpoppler-cpp.a
 # calls libiconv): iconv.pc in Requires.private. close-pc merges the
 # private fields.
 pc="$z/lib/pkgconfig"
-grep -E '^Requires\.private: freetype2 >= [0-9.]+ zlib libjpeg libopenjp2 lcms2 >= [0-9.]+ libpng libtiff-4 >= [0-9.]+ *$' "$pc/poppler.pc" >/dev/null \
-  && grep -E '^Libs\.private: -lgdi32 *$' "$pc/poppler.pc" >/dev/null \
+case "${target_platform}" in
+  win-*) fc_req='' libs_private='-lgdi32' ;;
+  *) fc_req=' fontconfig >= [0-9.]+' libs_private='' ;;
+esac
+grep -E "^Requires\\.private: freetype2 >= [0-9.]+ zlib${fc_req} libjpeg libopenjp2 lcms2 >= [0-9.]+ libpng libtiff-4 >= [0-9.]+ *\$" "$pc/poppler.pc" >/dev/null \
+  && grep -E "^Libs\\.private: *${libs_private} *\$" "$pc/poppler.pc" >/dev/null \
   && grep -E '^Cflags: -I\$\{includedir\}/poppler *$' "$pc/poppler.pc" >/dev/null \
   || { echo "zig-poppler: unexpected poppler.pc:" >&2; cat "$pc/poppler.pc" >&2; exit 1; }
 grep -E '^Requires\.private: poppler = ' "$pc/poppler-cpp.pc" >/dev/null \
@@ -185,9 +254,14 @@ sed -i -E 's/^(Requires\.private: .*)$/\1 iconv/' "$pc/poppler-cpp.pc"
 zig-toolchain close-pc --libs "-lc++" "$pc/poppler.pc"
 zig-toolchain close-pc "$pc/poppler-cpp.pc"
 echo "zig-poppler: closed .pc files:"; cat "$pc/poppler.pc" "$pc/poppler-cpp.pc"
-grep -E '^Libs:.* -lgdi32( |$)' "$pc/poppler.pc" >/dev/null \
-  && grep -E '^Libs:.* -lc\+\+( |$)' "$pc/poppler.pc" >/dev/null \
-  || { echo "zig-poppler: -lgdi32 or -lc++ missing from poppler.pc" >&2; exit 1; }
+grep -E '^Libs:.* -lc\+\+( |$)' "$pc/poppler.pc" >/dev/null \
+  || { echo "zig-poppler: -lc++ missing from poppler.pc" >&2; exit 1; }
+case "${target_platform}" in
+  win-*)
+    grep -E '^Libs:.* -lgdi32( |$)' "$pc/poppler.pc" >/dev/null \
+      || { echo "zig-poppler: -lgdi32 missing from poppler.pc" >&2; exit 1; }
+    ;;
+esac
 
 install -Dm644 COPYING "$z/licenses/poppler/COPYING"
 install -Dm644 COPYING3 "$z/licenses/poppler/COPYING3"
