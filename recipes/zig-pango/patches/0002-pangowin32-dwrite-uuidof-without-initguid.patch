@@ -1,0 +1,53 @@
+Windows: pangowin32-dwrite-fontmap.cpp includes <initguid.h> before
+<dwrite_3.h> so that MinGW builds can take the address of IID_IDWriteFactory
+and the other interface IDs (MSVC builds use __uuidof). With INITGUID every
+DEFINE_GUID in every Windows header the file includes becomes a definition:
+libpangowin32-1.0.a then defines 384 GUID_*, IID_*, CLSID_* symbols that
+zig-glib's libgio-2.0.a defines too (gio's own <initguid.h> users). They are
+selectany COMDATs, so a link works, but the package test's
+--unique-c-symbols (DESIGN 6.5) rightly reports them as C symbols defined
+in two archives. MinGW's headers declare every DirectWrite interface with
+__CRT_UUID_DECL, so __uuidof works with MinGW too (_mingw.h maps it to
+__mingw_uuidof where the compiler lacks it); with it
+on every compiler the object defines no GUID at all (the IDs become C++
+inline COMDATs). No behaviour change.
+
+--- a/pango/pangowin32-dwrite-fontmap.cpp
++++ b/pango/pangowin32-dwrite-fontmap.cpp
+@@ -22,16 +22,14 @@
+ 
+ #include "config.h"
+ 
+-#include <initguid.h>
++/* zig-pango: __uuidof everywhere (MinGW's headers declare the DirectWrite
++ * interfaces' UUIDs with __CRT_UUID_DECL), without <initguid.h>, which
++ * defined every GUID and IID of the included Windows headers in this
++ * object (the same ones GLib's gio defines) */
+ #include <dwrite_3.h>
+ 
+-# ifdef _MSC_VER
+ #  define UUID_OF_IDWriteFactory3 __uuidof (IDWriteFactory3)
+ #  define UUID_OF_IDWriteFactory5 __uuidof (IDWriteFactory5)
+-# else
+-#  define UUID_OF_IDWriteFactory3 IID_IDWriteFactory3
+-#  define UUID_OF_IDWriteFactory5 IID_IDWriteFactory5
+-# endif
+ 
+ #ifdef STRICT
+ #undef STRICT
+@@ -42,15 +40,9 @@
+ #include <hb-directwrite.h>
+ #endif
+ 
+-#ifdef _MSC_VER
+ # define UUID_OF_IDWriteFactory __uuidof (IDWriteFactory)
+ # define UUID_OF_IDWriteFont1 __uuidof (IDWriteFont1)
+ # define UUID_OF_IDWriteFontCollection __uuidof (IDWriteFontCollection)
+-#else
+-# define UUID_OF_IDWriteFactory IID_IDWriteFactory
+-# define UUID_OF_IDWriteFont1 IID_IDWriteFont1
+-# define UUID_OF_IDWriteFontCollection IID_IDWriteFontCollection
+-#endif
+ 
+ PangoWin32DWriteItems *
+ pango_win32_init_direct_write (void)

@@ -1,0 +1,168 @@
+# zig-pango: Pango (text layout: pango, pangoft2, pangocairo; on Windows
+# also pangowin32), static only, for Windows (win-64, win-arm64), linux
+# (linux-64, linux-aarch64) and macOS (osx-64, osx-arm64), cross-built on
+# linux with zig-toolchain through Pango's own meson build (D1), on
+# zig-glib, zig-harfbuzz, zig-fribidi, zig-fontconfig, zig-freetype and
+# zig-cairo (slice7 D180, D182: r-zig's R links pango, pangocairo and
+# pangoft2 for its cairo devices on linux and macOS). Font backends:
+# fontconfig/FreeType (pangoft2) on every OS; on Windows also Win32
+# (DirectWrite, pangowin32), the default font map there; no CoreText on
+# macOS (Apple frameworks, slice7 D172). No introspection, docs, tests,
+# examples, sysprof, libthai or Xft. Installed under the private
+# sub-prefix zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7
+# D168): lib/libpango-1.0.a, libpangoft2-1.0.a, libpangocairo-1.0.a (and
+# libpangowin32-1.0.a on Windows), include/pango-1.0/pango/*.h,
+# lib/pkgconfig/pango.pc, pangoft2.pc, pangofc.pc, pangoot.pc,
+# pangocairo.pc (pangowin32.pc on Windows; closed, relocatable),
+# licenses/pango/.
+context:
+  version: ${{ pango_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # the package test's options and .pc modules: Windows adds pangowin32
+  # (DirectWrite, GDI, the registry); zig-cairo's Windows cairo.pc brings
+  # -lc++ for cairo's own DirectWrite code, so -lc++ is not forbidden there
+  testopts: ${{ "--require -lpangowin32-1.0 --require -ldwrite --require -lgdi32 --require -ladvapi32" if target_platform in ["win-64", "win-arm64"] else "--forbid -lc++" }}
+  pcmods: ${{ "pango,pangoft2,pangofc,pangoot,pangocairo,pangowin32" if target_platform in ["win-64", "win-arm64"] else "pango,pangoft2,pangofc,pangoot,pangocairo" }}
+
+package:
+  name: zig-pango
+  version: ${{ version }}
+
+source:
+  # the release tarball; the sha256 is download.gnome.org's
+  # pango-<v>.sha256sum
+  - url: https://download.gnome.org/sources/pango/${{ (version | split(".") | list)[:2] | join(".") }}/pango-${{ version }}.tar.xz
+    sha256: bab2411e28bfa926997be9846761ca67f6eb333f57d3bd6ef27fc576f9a38aac
+    patches:
+      # macOS: the Apple frameworks only with CoreText (no SDK in the
+      # cross build, slice7 D172); the patch says why
+      - patches/0001-meson-apple-frameworks-only-with-coretext.patch
+      # Windows: __uuidof instead of <initguid.h> in pangowin32's
+      # DirectWrite font map (else it defines 384 GUIDs zig-glib's gio
+      # defines too); the patch says why
+      - patches/0002-pangowin32-dwrite-uuidof-without-initguid.patch
+  # the package test (tests/pkgtest2.zig, tests/smoke/pango.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11): the upstream-zig leg sets ZIG_BIN to PyPI
+      # ziglang's zig; empty means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # meson and ninja; python runs meson and zig-glib's glib-mkenums
+    # (Pango's enum types); pkgconf finds the zig-* dependencies for meson
+    # (the cross file's pkg-config; PKG_CONFIG_LIBDIR is the host's
+    # zig-libs, slice4 S4-F7). Exact: in the hash (variants.yaml).
+    - meson ==${{ meson }}
+    - ninja ==${{ ninja }}
+    - python ==${{ python }}
+    - pkgconf ==${{ pkgconf }}
+  host:
+    - zig-glib
+    - zig-harfbuzz
+    - zig-fribidi
+    - zig-fontconfig
+    - zig-freetype
+    - zig-cairo
+  run_exports:
+    weak:
+      # libpango-1.0.so.0 since 1.0; new API comes with minor releases
+      - ${{ pin_subpackage("zig-pango", upper_bound="x.x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libpango-1.0.a
+          - ${{ sub }}/lib/libpangoft2-1.0.a
+          - ${{ sub }}/lib/libpangocairo-1.0.a
+          - ${{ sub }}/include/pango-1.0/pango/pango.h
+          - ${{ sub }}/include/pango-1.0/pango/pango-features.h
+          - ${{ sub }}/include/pango-1.0/pango/pango-enum-types.h
+          - ${{ sub }}/include/pango-1.0/pango/pangocairo.h
+          - ${{ sub }}/include/pango-1.0/pango/pangoft2.h
+          - ${{ sub }}/include/pango-1.0/pango/pangofc-fontmap.h
+          - ${{ sub }}/lib/pkgconfig/pango.pc
+          - ${{ sub }}/lib/pkgconfig/pangoft2.pc
+          - ${{ sub }}/lib/pkgconfig/pangofc.pc
+          - ${{ sub }}/lib/pkgconfig/pangoot.pc
+          - ${{ sub }}/lib/pkgconfig/pangocairo.pc
+          - ${{ sub }}/licenses/pango/COPYING
+          - if: win
+            then:
+              - ${{ sub }}/lib/libpangowin32-1.0.a
+              - ${{ sub }}/include/pango-1.0/pango/pangowin32.h
+              - ${{ sub }}/lib/pkgconfig/pangowin32.pc
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library, no shared object or dylib; no programs (pango-view,
+        # pango-list, pango-segmentation), no data; no Xft or CoreText
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+          - ${{ sub }}/lib/pkgconfig/pangoxft.pc
+          - ${{ sub }}/include/pango-1.0/pango/pangocairo-coretext.h
+          - ${{ sub }}/include/pango-1.0/pango/pangocoretext.h
+          - if: not win
+            then:
+              - ${{ sub }}/lib/pkgconfig/pangowin32.pc
+              - ${{ sub }}/include/pango-1.0/pango/pangowin32.h
+  # tests/pkgtest2.zig (its header says what it checks): every .pc Pango
+  # installs, in one pkgconf call; pangocairo.pc pulls zig-cairo's cairo,
+  # pango.pc zig-glib's gobject-2.0/gio-2.0, zig-harfbuzz, zig-fribidi,
+  # pangoft2.pc zig-fontconfig and zig-freetype, all through Requires.
+  # Windows also pangowin32 (-ldwrite -lgdi32 -ladvapi32). No libstdc++
+  # anywhere; on linux and macOS no C++ runtime at all. The relocated .pc
+  # files resolve to existing paths, no absolute prefix in them, no build
+  # path in the archives, no C symbol defined in two archives of the
+  # closure, no dllexport directive, and tests/smoke/pango.c links (and
+  # runs where the host has the target's OS and arch; on linux it also
+  # links into a shared object): "Hello zig" laid out with pangocairo in
+  # "sans 12" on an image surface through the default font map (Windows:
+  # DirectWrite; elsewhere fontconfig's fallback config) and through the
+  # fontconfig/FreeType font map, rendered, inked pixels counted. One
+  # plain command for bash (linux) and cmd.exe (Windows).
+  - script:
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lpango-1.0 --require -lpangoft2-1.0 --require -lpangocairo-1.0 --require -lcairo --require -lharfbuzz --require -lfribidi --require -lfontconfig --require -lfreetype --require -lgobject-2.0 --require -lglib-2.0 --forbid -lstdc++ --forbid -lthai --forbid -lXft ${{ testopts }} ${{ zt }} ${{ pcmods }} zig-libs-tests/smoke/pango.c
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/pango.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://www.gtk.org/docs/architecture/pango
+  license: LGPL-2.1-or-later
+  license_file: COPYING
+  summary: Pango (text layout and rendering, with pangocairo and pangoft2), static library built with zig (private zig-libs sub-prefix)
+  repository: https://gitlab.gnome.org/GNOME/pango
