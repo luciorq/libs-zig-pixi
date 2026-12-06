@@ -12,7 +12,19 @@ echo "zig-zstd: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:-z
 
 # ZSTD_MULTITHREAD_SUPPORT is ON by default (not Android): on _WIN32
 # lib/common/threading.h uses Windows threads, so libzstd.pc gets no
-# -pthread and nothing to link beyond libzstd.a.
+# -pthread and nothing to link beyond libzstd.a. On linux and macOS it
+# uses pthreads; CMake's FindThreads finds pthread_create in zig's libc
+# (CMAKE_HAVE_LIBC_PTHREAD), so libzstd.pc again lists nothing beyond
+# -lzstd (zig links glibc's libpthread stub with libc).
+# x86_64 targets assemble lib/decompress/huf_decompress_amd64.S. CMake's
+# ASM language reads ASMFLAGS, not CFLAGS, and zig cc emits DWARF by
+# default, so on linux and macOS the object held the build paths without
+# the activation's -g0 (pkgtest2 "holds a build path"). The Windows object
+# holds none, and Windows keeps its published flags (unchanged archive).
+case "${target_platform}" in
+  win-*) ;;
+  *) export ASMFLAGS="${CFLAGS}" ;;
+esac
 cmake -S build/cmake -B _build ${CMAKE_ARGS} \
   -DZSTD_BUILD_STATIC=ON \
   -DZSTD_BUILD_SHARED=OFF \
@@ -24,8 +36,10 @@ cmake --build _build
 cmake --install _build
 
 # lib<n>.a only: with a MinGW compiler zstd's CMake names the static
-# archive libzstd.a (zstd_static only for MSVC and clang-cl).
-rm -f "${ZIG_LIBS_PREFIX}"/lib/*.dll.a "${ZIG_LIBS_PREFIX}"/lib/*.lib
+# archive libzstd.a (zstd_static only for MSVC and clang-cl); no shared
+# library is built, the .so/.dylib removal is a guard.
+rm -f "${ZIG_LIBS_PREFIX}"/lib/*.dll.a "${ZIG_LIBS_PREFIX}"/lib/*.lib \
+  "${ZIG_LIBS_PREFIX}"/lib/*.so* "${ZIG_LIBS_PREFIX}"/lib/*.dylib
 rm -rf "${ZIG_LIBS_PREFIX}/bin" "${ZIG_LIBS_PREFIX}/share"
 
 zig-toolchain close-pc "${ZIG_LIBS_PREFIX}/lib/pkgconfig/libzstd.pc"

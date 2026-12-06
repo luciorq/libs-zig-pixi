@@ -21,7 +21,8 @@ cmake --install _build
 
 # lib<n>.a only; no man pages (brotli installs its API man3 pages always).
 # brotli installs no CMake package config.
-rm -f "${ZIG_LIBS_PREFIX}"/lib/*.dll.a "${ZIG_LIBS_PREFIX}"/lib/*.lib
+rm -f "${ZIG_LIBS_PREFIX}"/lib/*.dll.a "${ZIG_LIBS_PREFIX}"/lib/*.lib \
+  "${ZIG_LIBS_PREFIX}"/lib/*.so* "${ZIG_LIBS_PREFIX}"/lib/*.dylib
 rm -rf "${ZIG_LIBS_PREFIX}/bin" "${ZIG_LIBS_PREFIX}/share/man"
 rmdir "${ZIG_LIBS_PREFIX}/share" 2>/dev/null || true
 

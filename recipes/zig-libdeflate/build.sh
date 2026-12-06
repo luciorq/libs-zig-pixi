@@ -21,7 +21,8 @@ cmake --install _build
 # lib<n>.a only: with a MinGW compiler libdeflate's CMake names the static
 # archive libdeflate.a (deflatestatic only for MSVC and clang-cl), which
 # libdeflate.pc's -ldeflate finds.
-rm -f "${ZIG_LIBS_PREFIX}"/lib/*.dll.a "${ZIG_LIBS_PREFIX}"/lib/*.lib
+rm -f "${ZIG_LIBS_PREFIX}"/lib/*.dll.a "${ZIG_LIBS_PREFIX}"/lib/*.lib \
+  "${ZIG_LIBS_PREFIX}"/lib/*.so* "${ZIG_LIBS_PREFIX}"/lib/*.dylib
 rm -rf "${ZIG_LIBS_PREFIX}/bin" "${ZIG_LIBS_PREFIX}/share"
 
 zig-toolchain close-pc "${ZIG_LIBS_PREFIX}/lib/pkgconfig/libdeflate.pc"
