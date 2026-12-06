@@ -1,0 +1,132 @@
+# zig-icu: ICU4C, static only, for Windows (win-64, win-arm64), linux
+# (linux-64, linux-aarch64) and macOS (osx-64, osx-arm64), cross-built on
+# linux with zig-toolchain through ICU's own autotools configure (D1), run
+# by `zig-toolchain configure` (slice2 D104) after a native build of ICU's
+# data tools (pkgdata, icupkg, genccode) with zig cc/c++ for the build
+# machine (ICU's --with-cross-build). For R's collation (capabilities("ICU"),
+# icu-uc and icu-i18n; slice7 D180). The libraries only: no tools, no
+# icu-config, no data directory. The full ICU data is linked in
+# (libicudata.a, --with-data-packaging=static), so nothing reads ICU_DATA at
+# run time. Installed under the private sub-prefix zig-libs/<dir>/ (D2;
+# Library/zig-libs/ on Windows, slice7 D168): lib/libicuuc.a,
+# lib/libicui18n.a, lib/libicudata.a, lib/libicuio.a (Windows: ICU's MinGW
+# names libicuin.a and libicudt.a for the last two but one, as R's Windows
+# build links them: -licuin -licuuc -licudt), include/unicode/*.h,
+# lib/pkgconfig/icu-{uc,i18n,io}.pc (closed, relocatable), licenses/icu/.
+context:
+  version: ${{ icu_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # ICU's library names: its MinGW make fragment (config/mh-mingw64) calls
+  # i18n "in" and data "dt"
+  i18n: ${{ "icuin" if target_platform in ["win-64", "win-arm64"] else "icui18n" }}
+  data: ${{ "icudt" if target_platform in ["win-64", "win-arm64"] else "icudata" }}
+
+package:
+  name: zig-icu
+  version: ${{ version }}
+
+source:
+  # sha256 as computed on download; equal to the digest GitHub lists for
+  # the release asset
+  - url: https://github.com/unicode-org/icu/releases/download/release-${{ version }}/icu4c-${{ version }}-sources.tgz
+    sha256: 3a2e7a47604ba702f345878308e6fefeca612ee895cf4a5f222e7955fabfe0c0
+    patches:
+      # zig's macOS headers lack tzfile.h (the patch says why)
+      - patches/0001-darwin-no-tzfile-h.patch
+  # the package test (tests/pkgtest2.zig, tests/smoke/icu.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11): the upstream-zig leg sets ZIG_BIN to PyPI
+      # ziglang's zig; empty means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # configure and make; exact: puts make and llvm_tools in the hash
+    # (variants.yaml). llvm-nm is configure's NM (zig-toolchain configure).
+    - make ==${{ make }}
+    - llvm-tools ==${{ llvm_tools }}
+  run_exports:
+    weak:
+      # ICU's ABI is per major version (symbols carry the _78 suffix,
+      # soname libicuuc.so.78)
+      - ${{ pin_subpackage("zig-icu", upper_bound="x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libicuuc.a
+          - ${{ sub }}/lib/lib${{ i18n }}.a
+          - ${{ sub }}/lib/lib${{ data }}.a
+          - ${{ sub }}/lib/libicuio.a
+          - ${{ sub }}/include/unicode/ucol.h
+          - ${{ sub }}/include/unicode/ucnv.h
+          - ${{ sub }}/include/unicode/ustdio.h
+          - ${{ sub }}/lib/pkgconfig/icu-uc.pc
+          - ${{ sub }}/lib/pkgconfig/icu-i18n.pc
+          - ${{ sub }}/lib/pkgconfig/icu-io.pc
+          - ${{ sub }}/licenses/icu/LICENSE
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library, no shared object or dylib; no ICU tools, icu-config,
+        # data directory (share/icu) or build makefiles (lib/icu)
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
+          - "**/*.exe"
+          - "**/*.dat"
+          - "**/libsicu*.a"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/sbin/**
+          - ${{ sub }}/share/**
+          - ${{ sub }}/lib/icu/**
+  # tests/pkgtest2.zig (its header says what it checks): the relocated .pc
+  # files resolve to existing paths, no absolute prefix in them, no build
+  # path in the archives, C++ symbols are libc++'s, no C symbol in two
+  # archives, no dllexport directive, the static define and the C++
+  # runtime are in the pkgconf output, and tests/smoke/icu.c (C API: a
+  # "de" collator from the built-in data, ucnv conversions to Shift_JIS
+  # and windows-1252) links (and runs where the host has the target's OS
+  # and arch; on linux it also links into a shared object). One plain
+  # command for bash (linux) and cmd.exe (Windows).
+  - script:
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -DU_STATIC_IMPLEMENTATION --require -licuuc --require -l${{ i18n }} --require -l${{ data }} --require -licuio --require -lc++ --forbid -lstdc++ ${{ zt }} icu-uc,icu-i18n,icu-io zig-libs-tests/smoke/icu.c
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/icu.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://icu.unicode.org/
+  license: Unicode-3.0
+  license_file: LICENSE
+  summary: ICU4C (Unicode collation, conversion, i18n) with its data built in, static libraries built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/unicode-org/icu

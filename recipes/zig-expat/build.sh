@@ -23,7 +23,8 @@ cmake --install _build
 # lib<n>.a only: with a GNU-style (non-MSVC) compiler expat's CMake names
 # the static archive libexpat.a (no MD/MT postfix) and its .pc says -lexpat;
 # the test below checks both.
-rm -f "${ZIG_LIBS_PREFIX}"/lib/*.dll.a "${ZIG_LIBS_PREFIX}"/lib/*.lib
+rm -f "${ZIG_LIBS_PREFIX}"/lib/*.dll.a "${ZIG_LIBS_PREFIX}"/lib/*.lib \
+  "${ZIG_LIBS_PREFIX}"/lib/*.so* "${ZIG_LIBS_PREFIX}"/lib/*.dylib
 rm -rf "${ZIG_LIBS_PREFIX}/bin" "${ZIG_LIBS_PREFIX}/share/doc" "${ZIG_LIBS_PREFIX}/share/man"
 rmdir "${ZIG_LIBS_PREFIX}/share" 2>/dev/null || true
 

@@ -28,12 +28,18 @@ meson setup _build . \
   -Ddefault_library=static \
   -Ddocs=false -Dbin=false -Dtests=false
 ninja -C _build -j"${CPU_COUNT:-2}"
-meson install -C _build --destdir "${PREFIX}/Library"
+meson install -C _build --destdir "${ZIG_LIBS_DESTDIR}"
+rm -f "${ZIG_LIBS_PREFIX}"/lib/*.so* "${ZIG_LIBS_PREFIX}"/lib/*.dylib
 
 # meson's fribidi.pc: Cflags -I${includedir}/fribidi -DFRIBIDI_LIB_STATIC
 # (meson.build's extra_cflags for a static Windows build: without it
 # fribidi-common.h declares the API dllimport); closed and relocatable
-# (DESIGN 5.5).
-grep -q -- '-DFRIBIDI_LIB_STATIC' "${ZIG_LIBS_PREFIX}/lib/pkgconfig/fribidi.pc"
+# (DESIGN 5.5). meson.build adds the define only for a Windows host, and
+# fribidi-common.h reads it only under _WIN32, so linux's and macOS's .pc
+# have none (upstream's .pc as is).
+case "${target_platform}" in
+  win-*) grep -q -- '-DFRIBIDI_LIB_STATIC' "${ZIG_LIBS_PREFIX}/lib/pkgconfig/fribidi.pc" ;;
+  *) ! grep -q -- '-DFRIBIDI_LIB_STATIC' "${ZIG_LIBS_PREFIX}/lib/pkgconfig/fribidi.pc" ;;
+esac
 zig-toolchain close-pc "${ZIG_LIBS_PREFIX}/lib/pkgconfig/fribidi.pc"
 install -Dm644 COPYING "${ZIG_LIBS_PREFIX}/licenses/fribidi/COPYING"

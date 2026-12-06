@@ -18,7 +18,9 @@ z="${ZIG_LIBS_PREFIX}"
 # LTLIBICONV). Without it the uniconv functions fall back to no
 # conversion at all, so the check below fails the build instead.
 # --enable-threads=windows: Windows threads for the locale caches, as a
-# MinGW build picks by default; said explicitly.
+# MinGW build picks by default; said explicitly. linux and macOS: POSIX
+# threads (glibc 2.17, the linux floor, has no C11 threads), also said
+# explicitly.
 # -Dlocale_charset=libunistring_locale_charset: libunistring and GNU
 # libiconv (zig-libiconv's libiconv.a, localcharset.o) each compile
 # gnulib's localcharset.c and define the global locale_charset, so every
@@ -30,13 +32,21 @@ z="${ZIG_LIBS_PREFIX}"
 # it as it does every gnulib internal (libunistring_libunistring_...).
 # locale_charset, declared in the installed unistring/localcharset.h,
 # resolves to libiconv's for a caller.
+case "${target_platform}" in
+  win-*) threads=windows ;;
+  *) threads=posix ;;
+esac
 mkdir -p _build && cd _build
 CFLAGS="-O2 ${CFLAGS}" zig-toolchain configure ../configure \
-  --enable-threads=windows \
+  --enable-threads="${threads}" \
   CPPFLAGS="-I${z}/include -Dlocale_charset=libunistring_locale_charset" LDFLAGS="-L${z}/lib"
 grep -E '^#define HAVE_ICONV 1$' config.h >/dev/null \
   || { echo "zig-libunistring: iconv not found (see config.log)" >&2; exit 1; }
-grep -E '^LTLIBICONV = -liconv *$' lib/Makefile >/dev/null \
+# LTLIBICONV: -liconv (Windows), -L<sub-prefix>/lib -liconv (linux, macOS:
+# gnulib's lib-link finds libiconv.a in that -L directory and adds it).
+# Either is harmless: only libtool's .la (removed below) and the shared
+# library (not built) record it, never the static archive.
+grep -E "^LTLIBICONV = (-L${z}/lib )?-liconv *\$" lib/Makefile >/dev/null \
   || { echo "zig-libunistring: unexpected LTLIBICONV:" >&2; grep -E '^LTLIBICONV' lib/Makefile >&2; exit 1; }
 # WOE32_LIBADD= (here and at install, which would build it again): no
 # libunistring.res.lo. It is the DLL's VERSIONINFO resource, never linked
@@ -44,7 +54,19 @@ grep -E '^LTLIBICONV = -liconv *$' lib/Makefile >/dev/null \
 # on libiconv's (zig-libiconv build.sh: windres-options --escape quotes the
 # version for GNU windres' shell; "expected '<'}' or END>', got '\'").
 make -j"${CPU_COUNT:-2}" -C lib WOE32_LIBADD=
-make -C lib install WOE32_LIBADD= DESTDIR="${PREFIX}/Library"
+make -C lib install WOE32_LIBADD= DESTDIR="${ZIG_LIBS_DESTDIR}"
+# The system libraries upstream's shared library links
+# (libunistring_la_LDFLAGS in lib/Makefile; LTLIBICONV aside, which the
+# .pc's Requires iconv covers), for the static archive's .pc below. On
+# linux PTHREAD_ONCE_LIB is -lpthread (glibc 2.17, the floor, has
+# pthread_once in libpthread).
+syslibs=$(make -s -C lib -f Makefile -f - zig-libs-syslibs <<'MK' | tr ' ' '\n' | awk 'NF && !seen[$0]++' | tr '\n' ' '
+zig-libs-syslibs:
+	@echo $(GETLOCALENAME_L_LIB) $(HARD_LOCALE_LIB) $(LIBPTHREAD) $(LIBTHREAD) $(MBRTOWC_LIB) $(PTHREAD_ONCE_LIB) $(SETLOCALE_NULL_LIB)
+MK
+)
+syslibs="${syslibs% }"
+echo "zig-libunistring: system libraries: '${syslibs}'"
 cd ..
 # with --disable-shared configure sets DLL_VARIABLE empty, so the installed
 # headers declare the exported variables (uninorm_nfc, ...) without
@@ -53,9 +75,10 @@ cd ..
   || { echo "zig-libunistring: woe32dll.h declares dllimport variables:" >&2; cat "$z/include/unistring/woe32dll.h" >&2; exit 1; }
 
 # the rename above: libunistring.a defines its copy under a prefixed name
-# and no locale_charset
+# and no locale_charset (Mach-O symbol names carry a leading underscore)
+case "${target_platform}" in osx-*) u=_ ;; *) u= ;; esac
 lc=$(llvm-nm -g --defined-only "$z/lib/libunistring.a" | awk '$NF ~ /locale_charset$/ {print $NF}' | sort -u | tr '\n' ' ')
-[ "$lc" = "libunistring_libunistring_locale_charset " ] \
+[ "$lc" = "${u}libunistring_libunistring_locale_charset " ] \
   || { echo "zig-libunistring: locale_charset not renamed: '${lc}'" >&2; exit 1; }
 
 # lib<n>.a only: no libtool archive
@@ -82,6 +105,9 @@ Requires: iconv
 Libs: -L\${libdir} -lunistring
 Cflags: -I\${includedir}
 PC
+if [ -n "${syslibs}" ]; then
+  echo "Libs.private: ${syslibs}" >> "${pc}/libunistring.pc"
+fi
 zig-toolchain close-pc "${pc}/libunistring.pc"
 # dual-licensed "LGPLv3+ or GPLv2+" (README): COPYING.LIB is the LGPL-3.0,
 # which builds on the GPL-3.0 in COPYING
