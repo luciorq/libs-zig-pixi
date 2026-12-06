@@ -1,13 +1,20 @@
 # zig-abseil: abseil-cpp LTS, static only, for Windows (win-64, win-arm64),
-# cross-built on linux with zig-toolchain (C++17, libc++). Installed under
-# the private sub-prefix Library/zig-libs/<zig triple>/ (D2):
+# linux (linux-64, linux-aarch64) and macOS (osx-64, osx-arm64),
+# cross-built on linux with zig-toolchain (C++17, libc++ on every OS,
+# slice7 D170). Installed under the private sub-prefix zig-libs/<dir>/
+# (D2; Library/zig-libs/ on Windows, slice7 D168):
 # lib/libabsl_*.a, include/absl/, lib/pkgconfig/absl_*.pc (abseil's own,
 # one per module; closed, relocatable), lib/cmake/absl/, licenses/abseil/.
 context:
   # Rtools45 build 6768 (D9), variants.yaml
   version: ${{ abseil_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # abseil's Windows system libraries, in its .pc files on win-* only
+  winreq: ${{ "--require -ladvapi32 --require -ldbghelp --require -lbcrypt " if target_platform in ["win-64", "win-arm64"] else "" }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
 
 package:
   name: zig-abseil
@@ -21,13 +28,19 @@ source:
     patches:
       # zig's MinGW headers lack windows.globalization.h (the patch says why)
       - patches/0001-cctz-mingw-without-windows-globalization-h.patch
-  # the package test (tests/pkgtest.zig, tests/smoke/abseil.cpp), for
+      # macOS without Apple's SDK: cctz's local time zone without
+      # CoreFoundation (the patch says why)
+      - patches/0002-cctz-corefoundation-only-with-its-header.patch
+      # macOS: randen's hardware AES flags as on linux, not through
+      # -Xarch_* (an option, ON in build.sh for osx-*; the patch says why)
+      - patches/0003-randen-copts-by-processor-option.patch
+  # the package test (tests/pkgtest2.zig, tests/smoke/abseil.cpp), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 1
+  number: 2
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -70,26 +83,31 @@ tests:
           - ${{ sub }}/lib/pkgconfig/absl_strings.pc
           - ${{ sub }}/lib/cmake/absl/abslConfig.cmake
           - ${{ sub }}/licenses/abseil/LICENSE
-        # static only (D3): no DLL, no import library, no MSVC-named library
+        # static only (D3): no DLL, shared object or dylib, no import
+        # library, no MSVC-named library
         not_exists:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
-  # tests/pkgtest.zig (its header says what it checks) over the 26 modules
+          - "**/*.so*"
+          - "**/*.dylib"
+  # tests/pkgtest2.zig (its header says what it checks) over the 26 modules
   # s2 1.1.x asks for (configure / configure.win) plus absl_random_random:
   # the relocated .pc files resolve to existing paths, no absolute prefix in
-  # any, no build path in any archive; the closure names the Windows system
-  # libraries abseil needs (advapi32, dbghelp; bcrypt for absl_random) and
-  # no -Wnon-virtual-dtor (CRAN drops it; abseil's .pc never carries it);
-  # its archives use libc++ (--libcxx), define no C symbol twice and carry
-  # no dllexport directives; tests/smoke/abseil.cpp links with `zig c++`
-  # (and runs, on Windows of the same arch). One plain command for bash
-  # (linux) and cmd.exe (Windows).
+  # any, no build path in any archive; on Windows the closure names the
+  # system libraries abseil needs (advapi32, dbghelp; bcrypt for
+  # absl_random; `winreq`); no -Wnon-virtual-dtor (CRAN drops it; abseil's
+  # .pc never carries it) and no CoreFoundation framework (patch 0002); its
+  # archives use libc++ (--libcxx), define no C symbol twice and carry no
+  # dllexport directives; tests/smoke/abseil.cpp links with `zig c++` (and
+  # runs where the host has the target's OS and arch; on linux it also
+  # links into a shared object). One plain command for bash (linux) and
+  # cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --libcxx --unique-c-symbols --no-dllexport --require -ladvapi32 --require -ldbghelp --require -lbcrypt --forbid -Wnon-virtual-dtor ${{ zt }} absl_base,absl_btree,absl_check,absl_cord,absl_core_headers,absl_dynamic_annotations,absl_flags,absl_flat_hash_map,absl_flat_hash_set,absl_hash,absl_inlined_vector,absl_int128,absl_log,absl_log_severity,absl_memory,absl_span,absl_str_format,absl_strings,absl_type_traits,absl_utility,absl_vlog_is_on,absl_status,absl_statusor,absl_synchronization,absl_time,absl_optional,absl_random_random zig-libs-tests/smoke/abseil.cpp
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport ${{ winreq }}--forbid -Wnon-virtual-dtor --forbid -Wl,-framework,CoreFoundation ${{ zt }} absl_base,absl_btree,absl_check,absl_cord,absl_core_headers,absl_dynamic_annotations,absl_flags,absl_flat_hash_map,absl_flat_hash_set,absl_hash,absl_inlined_vector,absl_int128,absl_log,absl_log_severity,absl_memory,absl_span,absl_str_format,absl_strings,absl_type_traits,absl_utility,absl_vlog_is_on,absl_status,absl_statusor,absl_synchronization,absl_time,absl_optional,absl_random_random zig-libs-tests/smoke/abseil.cpp
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/pkgtest2.zig
         - zig-libs-tests/smoke/abseil.cpp
     requirements:
       build:
@@ -101,5 +119,5 @@ about:
   homepage: https://abseil.io/
   license: Apache-2.0
   license_file: LICENSE
-  summary: abseil-cpp LTS, static C++ libraries for Windows built with zig (private zig-libs sub-prefix)
+  summary: abseil-cpp LTS, static C++ libraries built with zig (private zig-libs sub-prefix)
   repository: https://github.com/abseil/abseil-cpp

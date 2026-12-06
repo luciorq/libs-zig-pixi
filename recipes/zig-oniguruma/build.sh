@@ -19,12 +19,13 @@ make -j"${CPU_COUNT:-2}" -C src libonig.la
 # automake's per-part install targets: the archive and the two headers
 # (src/), oniguruma.pc (top level); `make install` would also install
 # the onig-config script into bin/
-make -C src install-libLTLIBRARIES install-includeHEADERS DESTDIR="${PREFIX}/Library"
-make install-pkgconfigDATA DESTDIR="${PREFIX}/Library"
+make -C src install-libLTLIBRARIES install-includeHEADERS DESTDIR="${ZIG_LIBS_DESTDIR}"
+make install-pkgconfigDATA DESTDIR="${ZIG_LIBS_DESTDIR}"
 cd ..
 
-# lib<n>.a only: no libtool archive
-rm -f "$z"/lib/*.la
+# lib<n>.a only: no libtool archive (no shared library is built, the
+# .so/.dylib removal is a guard)
+rm -f "$z"/lib/*.la "$z"/lib/*.so* "$z"/lib/*.dylib
 [ ! -e "$z/bin" ] && [ ! -e "$z/share" ] \
   || { echo "zig-oniguruma: unexpected bin/ or share/ in the sub-prefix" >&2; ls -R "$z/bin" "$z/share" >&2 || true; exit 1; }
 
@@ -34,7 +35,9 @@ rm -f "$z"/lib/*.la
 # or the compiler is GNU C; zig cc and clang define __GNUC__, but a
 # consumer compiled otherwise (clang-cl, MSVC) needs it, and Oniguruma's
 # own CMake build exports it for a static library
-# (INTERFACE_COMPILE_DEFINITIONS ONIG_STATIC).
+# (INTERFACE_COMPILE_DEFINITIONS ONIG_STATIC). On linux and macOS the
+# header never dllimports and ignores the define; it stays there too (one
+# .pc shape on every OS).
 pcf="$z/lib/pkgconfig/oniguruma.pc"
 grep -E '^Cflags: -I\$\{includedir\} *$' "$pcf" >/dev/null \
   || { echo "zig-oniguruma: unexpected Cflags in oniguruma.pc:" >&2; cat "$pcf" >&2; exit 1; }

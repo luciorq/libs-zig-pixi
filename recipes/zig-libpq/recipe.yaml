@@ -1,17 +1,25 @@
 # zig-libpq: PostgreSQL's client library, static only, for Windows (win-64,
-# win-arm64), cross-built on linux with zig-toolchain through PostgreSQL's
-# own meson build (D1; slice2 D119), on zig-openssl, with LDAP (wldap32)
-# as CRAN's Rtools45 build: RPostgres takes the pkg-config libpq only when
-# its libs name ldap32 (slice2 S2-F26). Installed under the private
-# sub-prefix Library/zig-libs/<zig triple>/ (D2): lib/libpq.a with
+# win-arm64), linux (linux-64, linux-aarch64) and macOS (osx-64,
+# osx-arm64), cross-built on linux with zig-toolchain through PostgreSQL's
+# own meson build (D1; slice2 D119), on zig-openssl. Windows has LDAP
+# (wldap32) as CRAN's Rtools45 build: RPostgres takes the pkg-config libpq
+# only when its libs name ldap32 (slice2 S2-F26); linux and macOS have no
+# LDAP (no OpenLDAP in the zig-* set, as zig-libcurl, slice7 D195).
+# Installed under the private sub-prefix zig-libs/<dir>/ (D2;
+# Library/zig-libs/ on Windows, slice7 D168): lib/libpq.a with
 # lib/libpgcommon.a and lib/libpgport.a (libpq.a needs both),
 # include/libpq-fe.h and the client headers, lib/pkgconfig/libpq.pc (meson's,
 # closed and relocatable), licenses/libpq/.
 context:
   # Rtools45 build 6768 (slice2 S2-F1), variants.yaml
   version: ${{ libpq_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # LDAP (wldap32) in libpq.pc on Windows only (pkgtest2 --require)
+  winreq: ${{ "--require -lwldap32 " if target_platform in ["win-64", "win-arm64"] else "" }}
 
 package:
   name: zig-libpq
@@ -28,13 +36,13 @@ source:
     # setjmp for sigsetjmp (slice2 S2-F27, D121)
     patches:
       - 0001-use-mingw-setjmp-on-ucrt.patch
-  # the package test (tests/pkgtest.zig, tests/smoke/libpq.c), for
+  # the package test (tests/pkgtest2.zig, tests/smoke/libpq.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 1
+  number: 2
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -89,22 +97,25 @@ tests:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.exe"
           - ${{ sub }}/bin/**
           - ${{ sub }}/include/postgresql/server/**
-  # tests/pkgtest.zig (its header says what it checks): libpq.pc names
-  # -lwldap32 (RPostgres' check) and pulls zig-openssl's libssl/libcrypto
-  # through Requires; the relocated .pc resolves to existing paths, no
-  # absolute prefix in it, no build path in the archives, no C symbol in
-  # two archives of the closure, no dllexport directive, and
-  # tests/smoke/libpq.c links (and runs, on Windows of the same arch:
-  # version, OpenSSL in the build, conninfo parsing, a refused connection).
-  # One plain command for bash (linux) and cmd.exe (Windows).
+  # tests/pkgtest2.zig (its header says what it checks): libpq.pc names
+  # -lwldap32 on Windows (RPostgres' check) and pulls zig-openssl's
+  # libssl/libcrypto through Requires; the relocated .pc resolves to
+  # existing paths, no absolute prefix in it, no build path in the
+  # archives, no C symbol in two archives of the closure, no dllexport
+  # directive, and tests/smoke/libpq.c links (and runs where the host has
+  # the target's OS and arch: version, OpenSSL in the build, conninfo
+  # parsing, a refused connection; on linux it also links into a shared
+  # object). One plain command for bash (linux) and cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -lwldap32 --require -lpgcommon --require -lssl ${{ zt }} libpq zig-libs-tests/smoke/libpq.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport ${{ winreq }}--require -lpgcommon --require -lssl ${{ zt }} libpq zig-libs-tests/smoke/libpq.c
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/pkgtest2.zig
         - zig-libs-tests/smoke/libpq.c
     requirements:
       build:
@@ -116,5 +127,5 @@ about:
   homepage: https://www.postgresql.org/
   license: PostgreSQL
   license_file: COPYRIGHT
-  summary: PostgreSQL client library (libpq), static library for Windows built with zig (private zig-libs sub-prefix)
+  summary: PostgreSQL client library (libpq), static library built with zig (private zig-libs sub-prefix)
   repository: https://github.com/postgres/postgres

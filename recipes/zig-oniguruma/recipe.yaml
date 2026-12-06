@@ -1,16 +1,20 @@
 # zig-oniguruma: Oniguruma (regular expression library), static only, for
-# Windows (win-64, win-arm64), cross-built on linux with zig-toolchain
+# Windows (win-64, win-arm64), linux (linux-64, linux-aarch64) and macOS
+# (osx-64, osx-arm64), cross-built on linux with zig-toolchain
 # through Oniguruma's own autotools configure (D1), run by `zig-toolchain
 # configure` (slice2 D104); for zig-jq (slice4 D138), Rtools45's version
 # (D140). No POSIX API (Rtools45 has no onigposix.h), no onig-config, no
-# samples. Installed under the private sub-prefix
-# Library/zig-libs/<zig triple>/ (D2): lib/libonig.a, include/oniguruma.h,
+# samples. Installed under the private sub-prefix zig-libs/<dir>/ (D2;
+# Library/zig-libs/ on Windows, slice7 D168): lib/libonig.a, include/oniguruma.h,
 # include/oniggnu.h, lib/pkgconfig/oniguruma.pc (closed, relocatable,
 # -DONIG_STATIC in Cflags), licenses/oniguruma/.
 context:
   version: ${{ oniguruma_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
 
 package:
   name: zig-oniguruma
@@ -20,13 +24,13 @@ source:
   # sha256 as computed on download (GitHub release asset)
   - url: https://github.com/kkos/oniguruma/releases/download/v${{ version }}/onig-${{ version }}.tar.gz
     sha256: 28cd62c1464623c7910565fb1ccaaa0104b2fe8b12bcd646e81f73b47535213e
-  # the package test (tests/pkgtest.zig, tests/smoke/oniguruma.c), for
+  # the package test (tests/pkgtest2.zig, tests/smoke/oniguruma.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -70,24 +74,27 @@ tests:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.la"
           - "**/*.def"
           - "**/*.exe"
           - ${{ sub }}/include/onigposix.h
           - ${{ sub }}/bin/**
           - ${{ sub }}/share/**
-  # tests/pkgtest.zig (its header says what it checks): oniguruma.pc says
+  # tests/pkgtest2.zig (its header says what it checks): oniguruma.pc says
   # -lonig and -DONIG_STATIC; the relocated .pc resolves to existing paths,
   # no absolute prefix in it, no build path in the archive, no dllexport
-  # directive, and tests/smoke/oniguruma.c links (and runs, on Windows of
-  # the same arch: UTF-8 search with named groups, a Unicode property, a
-  # case-insensitive match). One plain command for bash (linux) and cmd.exe
+  # directive, and tests/smoke/oniguruma.c links (and runs where the host
+  # has the target's OS and arch: UTF-8 search with named groups, a Unicode
+  # property, a case-insensitive match; on linux it also links into a
+  # shared object). One plain command for bash (linux) and cmd.exe
   # (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -lonig --require -DONIG_STATIC ${{ zt }} oniguruma zig-libs-tests/smoke/oniguruma.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lonig --require -DONIG_STATIC ${{ zt }} oniguruma zig-libs-tests/smoke/oniguruma.c
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/pkgtest2.zig
         - zig-libs-tests/smoke/oniguruma.c
     requirements:
       build:
@@ -99,5 +106,5 @@ about:
   homepage: https://github.com/kkos/oniguruma
   license: BSD-2-Clause
   license_file: COPYING
-  summary: Oniguruma (regular expression library), static library for Windows built with zig (private zig-libs sub-prefix)
+  summary: Oniguruma (regular expression library), static library built with zig (private zig-libs sub-prefix)
   repository: https://github.com/kkos/oniguruma

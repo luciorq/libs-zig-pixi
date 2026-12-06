@@ -1,19 +1,25 @@
 # zig-poppler-data: poppler-data (the CMap and encoding files Poppler reads
-# for CJK and Cyrillic text), for Windows (win-64, win-arm64), installed by
+# for CJK and Cyrillic text), for Windows (win-64, win-arm64), linux
+# (linux-64, linux-aarch64) and macOS (osx-64, osx-arm64), installed by
 # poppler-data's own CMake file (no compiler) beside zig-poppler (slice5:
 # Rtools45's 0.4.12). R's pdftools on Windows asks
 # `pkg-config --libs poppler-cpp poppler-data` and copies
 # `pkg-config --variable=poppler_datadir poppler-data` into the package,
 # which hands it to poppler::set_data_dir() (zig-poppler compiles in no
-# data directory). Data only, per subdir like every zig-* package (the
-# sub-prefix is per triple). Installed under the private sub-prefix
-# Library/zig-libs/<zig triple>/ (D2): share/poppler/{cMap,cidToUnicode,
+# data directory path); its macOS configure does the same. zig-poppler
+# also carries the same poppler-data compiled in (its patch 0003), used
+# when no data directory is set (pdftools on linux). Data only, per subdir like every zig-* package (the sub-prefix
+# is per triple). Installed under the private sub-prefix zig-libs/<dir>/
+# (D2; Library/zig-libs/ on Windows, slice7 D168): share/poppler/{cMap,cidToUnicode,
 # nameToUnicode,unicodeMap}/, lib/pkgconfig/poppler-data.pc (relocatable:
 # poppler_datadir=${prefix}/share/poppler, no Libs), licenses/poppler-data/.
 context:
   version: ${{ poppler_data_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
 
 package:
   name: zig-poppler-data
@@ -22,13 +28,13 @@ package:
 source:
   - url: https://poppler.freedesktop.org/poppler-data-${{ version }}.tar.gz
     sha256: c835b640a40ce357e1b83666aabd95edffa24ddddd49b8daff63adb851cdab74
-  # the package test (tests/pkgtest.zig, tests/smoke/poppler-data.cpp), for
+  # the package test (tests/pkgtest2.zig, tests/smoke/poppler-data-v2.cpp), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 2
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -84,6 +90,8 @@ tests:
           - "**/*.dll.a"
           - "**/*.lib"
           - "**/*.a"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.exe"
           - ${{ sub }}/bin/**
           - ${{ sub }}/include/**
@@ -93,24 +101,27 @@ tests:
   # `pkgconf --variable=poppler_datadir poppler-data` (what pdftools'
   # Makevars.win copies) resolves to the installed share/poppler with its
   # four directories, Cflags -DPOPPLER_DATADIR=<it>, no Libs.
-  # tests/pkgtest.zig (its header says what it checks) over
+  # tests/pkgtest2.zig (its header says what it checks) over
   # poppler-cpp,poppler-data, pdftools' own query (zig-poppler in the test
   # env: poppler-data alone names no archive): the relocated .pc files
   # resolve to existing paths, no absolute prefix in them, and
-  # tests/smoke/poppler-data.cpp links (and runs, on Windows of the same
-  # arch: a PDF with a UniJIS-UCS2-H Type0 font yields no text without
-  # poppler::set_data_dir() and "日本語テキスト" with it, the data dir
-  # taken from %PREFIX%; no network). One plain command each for bash
-  # (linux) and cmd.exe (Windows).
+  # tests/smoke/poppler-data-v2.cpp links (and runs where the host has the
+  # target's OS and arch; on linux it also links into a shared object: a
+  # PDF with a UniJIS-UCS2-H Type0 font (not embedded):
+  # with no data directory set (CONDA_PREFIX unset) zig-poppler's
+  # compiled-in poppler-data gives "日本語テキスト"; a set directory wins
+  # (a missing one: no text); set_data_dir(<this package's share/poppler,
+  # from $PREFIX>) gives the text again; no network). One plain command
+  # each for bash (linux) and cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache datadir.zig -- ${{ zt }}
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --require -lpoppler-cpp --require -lpoppler ${{ zt }} poppler-cpp,poppler-data zig-libs-tests/smoke/poppler-data.cpp
+      - zig run --cache-dir .zig-local-cache datadir.zig -- ${{ zdir }}
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --require -lpoppler-cpp --require -lpoppler ${{ zt }} poppler-cpp,poppler-data zig-libs-tests/smoke/poppler-data-v2.cpp
     files:
       recipe:
         - datadir.zig
       source:
-        - zig-libs-tests/pkgtest.zig
-        - zig-libs-tests/smoke/poppler-data.cpp
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/poppler-data-v2.cpp
     requirements:
       run:
         - zig-poppler
@@ -129,5 +140,5 @@ about:
     - COPYING
     - COPYING.adobe
     - COPYING.gpl2
-  summary: poppler-data (CMap and encoding files for Poppler's CJK and Cyrillic text) for Windows, beside zig-poppler (private zig-libs sub-prefix)
+  summary: poppler-data (CMap and encoding files for Poppler's CJK and Cyrillic text), beside zig-poppler (private zig-libs sub-prefix)
   repository: https://gitlab.freedesktop.org/poppler/poppler-data

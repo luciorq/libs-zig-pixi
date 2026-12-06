@@ -43,10 +43,9 @@ cd ..
 # ICU finds it through its entry point (icudt<NN>_dat) without a file;
 # `archive` would leave libicudata a stub and read icudt<NN>l.dat from the
 # data directory (ICU_DATA) at run time. --disable-tools: the tools come
-# from the native build. ICU's default data directory
-# (U_ICU_DATA_DEFAULT_DIR, compiled into libicuuc) is then the neutral
-# /zig-libs/<dir>/share/icu/<version> of zig-toolchain configure's --prefix:
-# ICU looks there only for data files outside the built-in archive.
+# from the native build. No path is compiled in: ICU defines its default
+# data directory (U_ICU_DATA_DEFAULT_DIR) only for `archive`, and plugins
+# (DEFAULT_ICU_PLUGINS) are off.
 #
 # STATIC_PREFIX= STATIC_PREFIX_WHEN_USED=: ICU names a static-only build's
 # archives libsicu*.a and writes -lsicu* into its .pc files (linux, macOS;
@@ -67,6 +66,33 @@ make -j"${jobs}" "${names[@]}"
 make install "${names[@]}" DESTDIR="${ZIG_LIBS_DESTDIR}"
 cd ..
 
+# 3. A second data library with the collation data only (slice7 D210: R
+# itself links it, packages keep the full data): the same ICU 78.3, its
+# data built from the release's data sources (icu4c-<v>-data.zip; the
+# sources tarball ships only the prebuilt archive) by ICU's data build tool
+# with icu-coll-filter.json (r-zig's icusize study, filter v1: every
+# locale's collation tree, the root collation data with the default unihan
+# order, the keyTypeData and timezoneTypes resources ICU's locale code
+# reads). A source tree with data/ from the zip, configured as the target
+# build is; only its data/ is made. Python runs the data build tool here.
+# The archive has the same entry point (icudt<NN>_dat) as libicudata.a, so
+# a link takes one or the other: icu-coll.pc below names it, icu-uc.pc does
+# not.
+mkdir -p source-coll
+cp -a source/. source-coll/
+rm -rf source-coll/data
+cp -a data-src source-coll/data
+mkdir -p _coll/lib && cd _coll
+PYTHON="${BUILD_PREFIX}/bin/python" ac_cv_prog_PYTHON="${BUILD_PREFIX}/bin/python" \
+  ICU_DATA_FILTER_FILE="${RECIPE_DIR}/icu-coll-filter.json" \
+  CFLAGS="-O2 ${CFLAGS}" CXXFLAGS="-O2 ${CXXFLAGS}" zig-toolchain configure ../source-coll/configure \
+  --with-cross-build="${SRC_DIR}/_native" \
+  --with-data-packaging=static \
+  --disable-tools --disable-extras --disable-layoutex \
+  --disable-tests --disable-samples --enable-icuio
+make -j"${jobs}" -C data "${names[@]}"
+cd ..
+
 z="${ZIG_LIBS_PREFIX}"
 # pkgdata names a static library <prefix><name>.a with the make fragment's
 # LIBPREFIX, which MinGW's sets empty (its libraries get "lib" from
@@ -74,6 +100,13 @@ z="${ZIG_LIBS_PREFIX}"
 if [ -f "$z/lib/icudt.a" ]; then
   mv "$z/lib/icudt.a" "$z/lib/libicudt.a"
 fi
+# the collation-only data library next to it: libicudata-coll.a
+# (Windows: libicudt-coll.a)
+case "${target_platform}" in
+  win-*) dname=icudt; cdata=_coll/lib/icudt.a ;;
+  *) dname=icudata; cdata=_coll/lib/libicudata.a ;;
+esac
+install -m644 "${cdata}" "$z/lib/lib${dname}-coll.a"
 # libraries, headers and .pc only: not icu-config (bin/), ICU's build
 # makefiles for pkgdata users (lib/icu/<version>/), its install scripts and
 # make fragments (share/icu/), man pages
@@ -83,7 +116,7 @@ ls "$z"/lib/libsicu*.a >/dev/null 2>&1 \
   && { echo "zig-icu: libsicu*.a installed (STATIC_PREFIX override did not apply)" >&2; exit 1; }
 
 # The .pc files: static-only, ICU writes the data library and its system
-# libraries (${baselibs}: -lpthread, -ldl, -lm) into icu-uc's Libs. A
+# libraries (${baselibs}: -lpthread -lm) into icu-uc's Libs. A
 # consumer also needs U_STATIC_IMPLEMENTATION (on Windows U_EXPORT/U_IMPORT
 # are __declspec(dllimport) without it; on linux and macOS it only drops
 # the visibility attribute), which ICU's .pc lacks: added as
@@ -101,4 +134,24 @@ case "${target_platform}" in
 esac
 zig-toolchain close-pc --libs "${uclibs}" "${pc}/icu-uc.pc"
 zig-toolchain close-pc "${pc}/icu-i18n.pc" "${pc}/icu-io.pc"
+# icu-coll.pc (written here; upstream has no such module): the common and
+# i18n libraries with the collation-only data, for R's own build. No
+# Requires: icu-uc would add the full -licudata.
+case "${target_platform}" in
+  win-*) i18n=icuin ;;
+  *) i18n=icui18n ;;
+esac
+cat > "${pc}/icu-coll.pc" <<PC
+prefix=/zig-libs/$(basename "$z")
+libdir=\${prefix}/lib
+includedir=\${prefix}/include
+
+Name: icu-coll
+Description: ICU common and i18n libraries with collation-only data (zig-icu, for R's collation)
+URL: https://icu.unicode.org/
+Version: ${PKG_VERSION}
+Libs: -L\${libdir} -l${i18n} -licuuc -l${dname}-coll -lpthread -lm ${uclibs}
+Cflags: -I\${includedir} -DU_STATIC_IMPLEMENTATION
+PC
+zig-toolchain close-pc "${pc}/icu-coll.pc"
 install -Dm644 LICENSE "$z/licenses/icu/LICENSE"

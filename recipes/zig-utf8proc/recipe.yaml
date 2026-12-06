@@ -1,15 +1,19 @@
 # zig-utf8proc: utf8proc (libutf8proc), static only, for Windows (win-64,
-# win-arm64), cross-built on linux with zig-toolchain through utf8proc's
-# own CMake build. Installed under the private sub-prefix
-# Library/zig-libs/<zig triple>/ (D2): lib/libutf8proc.a,
+# win-arm64), linux (linux-64, linux-aarch64) and macOS (osx-64,
+# osx-arm64), cross-built on linux with zig-toolchain through utf8proc's
+# own CMake build. Installed under the private sub-prefix zig-libs/<dir>/
+# (D2; Library/zig-libs/ on Windows, slice7 D168): lib/libutf8proc.a,
 # include/utf8proc.h, lib/pkgconfig/libutf8proc.pc (closed, relocatable,
 # Cflags -DUTF8PROC_STATIC), licenses/utf8proc/. utf8proc's CMake build
 # installs no CMake package config. For Apache Arrow (slice4 D136).
 context:
   # Arrow 26.0.1's pin; Rtools45 has no utf8proc (slice4 D140)
   version: ${{ utf8proc_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
 
 package:
   name: zig-utf8proc
@@ -22,13 +26,13 @@ source:
       # libutf8proc.pc: -DUTF8PROC_STATIC, not -DUTF8PROC_EXPORTS (the
       # patch says why)
       - patches/0001-pc-static-define.patch
-  # the package test (tests/pkgtest.zig, tests/smoke/utf8proc.c), for
+  # the package test (tests/pkgtest2.zig, tests/smoke/utf8proc.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -62,28 +66,31 @@ tests:
           - ${{ sub }}/include/utf8proc.h
           - ${{ sub }}/lib/pkgconfig/libutf8proc.pc
           - ${{ sub }}/licenses/utf8proc/LICENSE.md
-        # static only (D3): no DLL, no import library, no MSVC-named
-        # library (utf8proc_static.lib), no programs
+        # static only (D3): no DLL, shared object or dylib, no import
+        # library, no MSVC-named library (utf8proc_static.lib), no programs
         not_exists:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.exe"
           - ${{ sub }}/bin/**
           - ${{ sub }}/share/**
-  # tests/pkgtest.zig (its header says what it checks): libutf8proc.pc
+  # tests/pkgtest2.zig (its header says what it checks): libutf8proc.pc
   # gives -DUTF8PROC_STATIC and not the DLL-building -DUTF8PROC_EXPORTS;
   # the relocated .pc resolves to existing paths, no absolute prefix in
   # it, no build path in libutf8proc.a, no C symbol defined twice, no
-  # dllexport directive, and tests/smoke/utf8proc.c links (and runs, on
-  # Windows of the same arch: NFC/NFKC_Casefold, category, grapheme
-  # break, the version string). One plain command for bash (linux) and
-  # cmd.exe (Windows).
+  # dllexport directive, and tests/smoke/utf8proc.c links (and runs where
+  # the host has the target's OS and arch: NFC/NFKC_Casefold, category,
+  # grapheme break, the version string; on linux it also links into a
+  # shared object). One plain command for bash (linux) and cmd.exe
+  # (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -lutf8proc --require -DUTF8PROC_STATIC --forbid -DUTF8PROC_EXPORTS ${{ zt }} libutf8proc zig-libs-tests/smoke/utf8proc.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lutf8proc --require -DUTF8PROC_STATIC --forbid -DUTF8PROC_EXPORTS ${{ zt }} libutf8proc zig-libs-tests/smoke/utf8proc.c
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/pkgtest2.zig
         - zig-libs-tests/smoke/utf8proc.c
     requirements:
       build:
@@ -97,5 +104,5 @@ about:
   license: MIT AND Unicode-DFS-2015
   license_file:
     - LICENSE.md
-  summary: utf8proc Unicode library, static library for Windows built with zig (private zig-libs sub-prefix)
+  summary: utf8proc Unicode library, static library built with zig (private zig-libs sub-prefix)
   repository: https://github.com/JuliaStrings/utf8proc

@@ -1,19 +1,24 @@
 # zig-hdf4: HDF4 4.2.15 (the version Rtools45 ships), static only, for
-# Windows (win-64, win-arm64), cross-built on linux with zig-toolchain
+# Windows (win-64, win-arm64), linux (linux-64, linux-aarch64) and macOS
+# (osx-64, osx-arm64), cross-built on linux with zig-toolchain
 # through HDF4's own CMake build (D1), with zlib, IJG libjpeg and szip
 # (libaec) from their zig-* packages; szip and HDF4 for hdf5/netcdf, as
 # Rtools45 (slice2 D127 C). The netCDF-2 API built renamed (sd_*), as
 # MXE's --disable-netcdf, so it links next to netcdf-c. HDF4's bundled XDR
 # instead of MXE's portablexdr. No Fortran, Java, tools, utilities,
 # examples or tests. Installed under the private sub-prefix
-# Library/zig-libs/<zig triple>/ (D2): lib/{libdf,libmfhdf,libxdr}.a,
+# zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7 D168):
+# lib/{libdf,libmfhdf,libxdr}.a,
 # include/ (hdf.h, mfhdf.h, hdf4_netcdf.h, h4config.h, xdr.h, ...),
 # lib/pkgconfig/{df,mfhdf}.pc (as Rtools45's, written by the recipe;
 # closed, relocatable), licenses/hdf4/.
 context:
   version: ${{ hdf4_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
 
 package:
   name: zig-hdf4
@@ -26,13 +31,19 @@ source:
       # hdfi.h has no machine section for aarch64-windows; Rtools45's
       # hdf4-2-aarch64.patch (the patch says why)
       - 0001-hdfi-h-aarch64-windows.patch
-  # the package test (tests/pkgtest.zig, tests/smoke/hdf4.c), for
+      # aarch64 linux and arm64 macOS: a machine section, the byte order
+      # and nclong; access(), htonl() declared on unix (the patch says why)
+      - 0002-unix-aarch64-lp64-and-headers.patch
+      # C only in the two bare project() calls: CMake's C++ setup on macOS
+      # needs install_name_tool (the patch says why)
+      - 0003-cmake-c-only.patch
+  # the package test (tests/pkgtest2.zig, tests/smoke/hdf4-v2.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -87,6 +98,8 @@ tests:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.exe"
           - "**/*.mod"
           - ${{ sub }}/lib/libhdf.a
@@ -99,21 +112,23 @@ tests:
           - ${{ sub }}/share/**
           - ${{ sub }}/cmake/**
           - ${{ sub }}/lib/cmake/**
-  # tests/pkgtest.zig (its header says what it checks): mfhdf.pc pulls
+  # tests/pkgtest2.zig (its header says what it checks): mfhdf.pc pulls
   # df.pc and through it zig-zlib's zlib.pc, zig-libjpeg's libjpeg.pc and
   # zig-libaec's szip.pc (--require -l<n> for each); the relocated .pc
   # resolves to existing paths, no absolute prefix in it, no build path in
   # the archives, no C symbol defined in two archives of the closure (df
-  # and mfhdf among them), no dllexport directive, and tests/smoke/hdf4.c
-  # links (and runs, on Windows of the same arch: SDS written deflate- and
-  # szip-compressed with an attribute, read back and compared). One plain
-  # command for bash (linux) and cmd.exe (Windows).
+  # and mfhdf among them), no dllexport directive, and
+  # tests/smoke/hdf4-v2.c links (and runs where the host has the target's
+  # OS and arch: SDS written deflate- and szip-compressed with an
+  # attribute, read back and compared; on linux it also links into a
+  # shared object). One plain command for bash (linux) and cmd.exe
+  # (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -lz --require -ljpeg --require -lsz ${{ zt }} mfhdf zig-libs-tests/smoke/hdf4.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lz --require -ljpeg --require -lsz ${{ zt }} mfhdf zig-libs-tests/smoke/hdf4-v2.c
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
-        - zig-libs-tests/smoke/hdf4.c
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/hdf4-v2.c
     requirements:
       build:
         - zig ==${{ zig }}
@@ -124,5 +139,5 @@ about:
   homepage: https://www.hdfgroup.org/solutions/hdf4/
   license: BSD-3-Clause
   license_file: COPYING
-  summary: HDF4 (libdf, libmfhdf), static libraries for Windows built with zig (private zig-libs sub-prefix)
+  summary: HDF4 (libdf, libmfhdf), static libraries built with zig (private zig-libs sub-prefix)
   repository: https://github.com/HDFGroup/hdf4

@@ -199,6 +199,13 @@ slice 7's.
 - zig-icu (D192): full data built into `libicudata.a`, no `ICU_DATA`
   needed; `icu-uc` Cflags `-DU_STATIC_IMPLEMENTATION`, Libs `-lc++`;
   library names `-licuuc -licui18n -licudata` (Windows `-licuin -licudt`).
+  From build 1 also a collation-only data archive for R itself (D210,
+  D213): `lib/libicudata-coll.a` (Windows `lib/libicudt-coll.a`, 3.4 MB
+  against 33 MB) with `icu-coll.pc` (`-licui18n -licuuc -licudata-coll`,
+  Windows `-licuin -licuuc -licudt-coll`, plus `-lc++`, and `-ladvapi32`
+  on Windows; no Requires). Packages never see it through icu-uc or
+  icu-i18n. Both data archives define the same entry point, so a link
+  takes one or the other.
 - zig-glib (D196): intl is glibc's on linux and a stub (proxy-libintl,
   no translations) on macOS and Windows; macOS links `-liconv`; Cocoa
   and Carbon features off (no SDK; generic backends).

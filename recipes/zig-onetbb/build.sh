@@ -27,15 +27,22 @@ cmake --build _build
 cmake --install _build
 
 # lib<n>.a only. On Windows oneTBB already names the archive tbb12
-# (OUTPUT_NAME tbb${TBB_BINARY_VERSION}); fail loudly if that ever changes.
-test -f "${ZIG_LIBS_PREFIX}/lib/libtbb12.a"
-rm -f "${ZIG_LIBS_PREFIX}"/lib/*.dll.a "${ZIG_LIBS_PREFIX}"/lib/*.lib
+# (OUTPUT_NAME tbb${TBB_BINARY_VERSION}), on linux and macOS tbb; fail
+# loudly if that ever changes.
+case "${target_platform}" in
+  win-*) test -f "${ZIG_LIBS_PREFIX}/lib/libtbb12.a" ;;
+  *) test -f "${ZIG_LIBS_PREFIX}/lib/libtbb.a" ;;
+esac
+rm -f "${ZIG_LIBS_PREFIX}"/lib/*.dll.a "${ZIG_LIBS_PREFIX}"/lib/*.lib \
+  "${ZIG_LIBS_PREFIX}"/lib/*.so* "${ZIG_LIBS_PREFIX}"/lib/*.dylib
 rm -rf "${ZIG_LIBS_PREFIX}/bin" "${ZIG_LIBS_PREFIX}/share/doc"
 rmdir "${ZIG_LIBS_PREFIX}/share" 2>/dev/null || true
 
 # tbb.pc: Libs -ltbb12 plus the Windows system libraries static libtbb12.a
 # needs beyond zig's MinGW defaults (none found: see the recipe's smoke).
 # (close-pc keeps tbb.pc's licence header comment as it is.)
+echo "zig-onetbb: tbb.pc as installed:"; cat "${ZIG_LIBS_PREFIX}/lib/pkgconfig/tbb.pc"
 zig-toolchain close-pc "${ZIG_LIBS_PREFIX}/lib/pkgconfig/tbb.pc"
+echo "zig-onetbb: tbb.pc closed:"; cat "${ZIG_LIBS_PREFIX}/lib/pkgconfig/tbb.pc"
 install -Dm644 LICENSE.txt "${ZIG_LIBS_PREFIX}/licenses/onetbb/LICENSE.txt"
 install -Dm644 third-party-programs.txt "${ZIG_LIBS_PREFIX}/licenses/onetbb/third-party-programs.txt"

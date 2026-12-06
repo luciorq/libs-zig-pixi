@@ -85,7 +85,7 @@ cmake --install _build
 z="${ZIG_LIBS_PREFIX}"
 # lib<n>.a only; no gdal-config (bin/), plugins dir, man pages or bash
 # completions (installed even with BUILD_APPS=OFF)
-rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib
+rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib "$z"/lib/*.so* "$z"/lib/*.dylib
 rm -rf "$z/bin" "$z/lib/gdalplugins" "$z/share/man" "$z/share/doc" "$z/share/bash-completion"
 ls -l "$z/lib/libgdal.a"
 
@@ -94,11 +94,12 @@ ls -l "$z/lib/libgdal.a"
 # absolute archive paths of the host prefix. It is written anew from the
 # link interface CMake computed (the words of CONFIG_INST_LIBS): the
 # zig-libs dependencies become Requires (their own closed .pc files), the
-# remaining -l words are the Windows system libraries libgdal.a needs;
-# GDAL writes ole32 and shell32 as -lole32.lib -lshell32.lib (MSVC
-# names, as MXE also fixes), normalised to -lole32 -lshell32;
-# -lc++ lets a C program link through `pkgconf --libs gdal` alone (zig
-# links its own libc++ for it).
+# remaining -l words (and -pthread) are the system libraries libgdal.a
+# needs (Windows: GDAL writes ole32 and shell32 as -lole32.lib
+# -lshell32.lib, MSVC names, as MXE also fixes, normalised to -lole32
+# -lshell32); C++ runtime words CMake may list on linux and macOS are left
+# out: -lc++ lets a C program link through `pkgconf --libs gdal` alone
+# (zig links its own libc++ for it).
 pc="$z/lib/pkgconfig/gdal.pc"
 echo "zig-gdal: gdal.pc as installed:"; cat "$pc"
 inst_libs=$(sed -n 's/^CONFIG_INST_LIBS=//p' "$pc")
@@ -108,6 +109,10 @@ for w in $inst_libs; do
     -L*|-lgdal|"") ;;
     */libproj.a|*/libgeos_c.a|*/libgeos.a|*/libsqlite3.a|*/libexpat.a|*/libz.a) ;;
     -lproj|-lgeos_c|-lgeos|-lsqlite3|-lexpat|-lz) ;;
+    -lc++|-lc++abi|-lunwind|-lc|-lgcc|-lgcc_s|-lgcc_eh) ;;
+    -l/*/libc++.a|-l/*/libc++abi.a|-l/*/libunwind.a|/*/libc++.a|/*/libc++abi.a|/*/libunwind.a) ;;
+    -lstdc++) echo "zig-gdal: libstdc++ in CONFIG_INST_LIBS" >&2; exit 1 ;;
+    -pthread) case " $syslibs " in *" $w "*) ;; *) syslibs="$syslibs $w" ;; esac ;;
     -l*.lib) w=${w%.lib} ;&
     -l*) case " $syslibs " in *" $w "*) ;; *) syslibs="$syslibs $w" ;; esac ;;
     *) echo "zig-gdal: unexpected word in CONFIG_INST_LIBS: $w" >&2; exit 1 ;;

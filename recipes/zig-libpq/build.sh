@@ -3,8 +3,9 @@
 # cross file, only the client library's targets (slice2 D119, S2-F26):
 # libpq.a and the two archives it needs, libpgcommon.a and libpgport.a, not
 # the server. Static only (D3), into the sub-prefix (D2). OpenSSL from
-# zig-openssl (pkg-config), LDAP from Windows' wldap32, as Rtools45's build;
-# with Rtools45's c.h patch (recipe.yaml).
+# zig-openssl (pkg-config) on every OS; LDAP from Windows' wldap32 on
+# Windows only, as Rtools45's build (no OpenLDAP for linux and macOS); with
+# Rtools45's c.h patch (recipe.yaml; it changes only WIN32 code).
 set -euo pipefail
 : "${ZIG_LIBS_PREFIX:?zig-toolchain activation did not run}"
 : "${ZIG_TOOLCHAIN_MESON_CROSS:?zig-toolchain activation did not run}"
@@ -21,15 +22,24 @@ echo "zig-libpq: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:-
 # report), so the flag would put the build path into libpgcommon.a
 # (pkgtest). meson compiles with relative paths (../src/...), so there is
 # nothing for the flag to rewrite.
+# Compiled-in paths (pg_config_paths.h) come from the neutral prefix
+# /zig-libs/<dir> (never this build's): libpq reads only SYSCONFDIR
+# (pg_service.conf, when PGSYSCONFDIR and PGSERVICEFILE are unset); its
+# unix socket directory is upstream's DEFAULT_PGSOCKET_DIR (/tmp;
+# PGHOST or host= override it).
 cflags=()
 for f in ${CFLAGS}; do case "$f" in -ffile-prefix-map=*) ;; *) cflags+=("$f") ;; esac; done
+case "${target_platform}" in
+  win-*) ldap=enabled ;;
+  *) ldap=disabled ;;
+esac
 CFLAGS="-O2 ${cflags[*]}" \
 meson setup _build . \
   --cross-file "${ZIG_TOOLCHAIN_MESON_CROSS}" \
   --prefix="/zig-libs/${ZIG_TOOLCHAIN_TARGET}" --libdir=lib \
   --buildtype=release \
   -Dsystem_tzdata=/dev/null \
-  -Dssl=openssl -Dldap=enabled \
+  -Dssl=openssl -Dldap="${ldap}" \
   -Dicu=disabled -Dreadline=disabled -Dzlib=disabled -Dnls=disabled \
   -Dgssapi=disabled -Dlz4=disabled -Dzstd=disabled -Dlibxml=disabled \
   -Dlibxslt=disabled -Dplperl=disabled -Dplpython=disabled -Dpltcl=disabled \
@@ -55,9 +65,11 @@ install -Dm644 -t "$p/include/postgresql/internal" src/include/c.h \
 install -Dm644 -t "$p/include/postgresql/internal/libpq" src/include/libpq/pqcomm.h
 
 # meson's libpq.pc: Libs -lpq; Libs.private the Windows libraries
-# (-lsecur32 -lwldap32 -lws2_32), -lpgport -lpgcommon; Requires.private
-# openssl. close-pc moves them into Libs and Requires (RPostgres reads
-# `pkg-config --libs libpq` and looks for ldap32) and makes it relocatable.
+# (-lsecur32 -lwldap32 -lws2_32) on Windows, the system libraries meson
+# found on linux and macOS, -lpgport -lpgcommon; Requires.private openssl.
+# close-pc moves them into Libs and Requires (RPostgres reads
+# `pkg-config --libs libpq` and looks for ldap32 on Windows) and makes it
+# relocatable.
 install -Dm644 _build/meson-private/libpq.pc "$p/lib/pkgconfig/libpq.pc"
 zig-toolchain close-pc "$p/lib/pkgconfig/libpq.pc"
 install -Dm644 COPYRIGHT "$p/licenses/libpq/COPYRIGHT"

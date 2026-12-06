@@ -1,19 +1,25 @@
 # zig-gdal: GDAL (C/C++ library), static only, for Windows (win-64,
-# win-arm64), cross-built on linux with zig-toolchain, libc++ as zig links
-# it. PROJ, GEOS, SQLite, expat and zlib from the zig-* host packages;
+# win-arm64), linux (linux-64, linux-aarch64) and macOS (osx-64,
+# osx-arm64), cross-built on linux with zig-toolchain, libc++ as zig links
+# it on every OS (slice7 D170). The same options and drivers on every OS.
+# PROJ, GEOS, SQLite, expat and zlib from the zig-* host packages;
 # every other library GDAL can use is its internal copy or off (DESIGN 6.3:
 # GDAL_USE_EXTERNAL_LIBS=OFF, GDAL_USE_INTERNAL_LIBS=ON; all built-in
-# drivers). Installed under the private sub-prefix
-# Library/zig-libs/<zig triple>/ (D2): lib/libgdal.a, include/ (gdal.h,
-# ogr_api.h, cpl_*.h, ...), lib/pkgconfig/gdal.pc (closed, relocatable:
-# Requires proj geos sqlite3 expat zlib, -lgdal -lc++ and the Windows
-# system libraries), share/gdal/ (which sf, terra and gdalraster copy),
+# drivers). Installed under the private sub-prefix zig-libs/<dir>/ (D2;
+# Library/zig-libs/ on Windows, slice7 D168): lib/libgdal.a, include/
+# (gdal.h, ogr_api.h, cpl_*.h, ...), lib/pkgconfig/gdal.pc (closed,
+# relocatable: Requires proj geos sqlite3 expat zlib, -lgdal -lc++ and the
+# system libraries of GDAL's link interface), share/gdal/ (which sf, terra
+# and gdalraster copy),
 # licenses/gdal/. The resource files are also embedded in the archive
 # (EMBED_RESOURCE_FILES=ON, D16), so GDAL works without GDAL_DATA.
 context:
   version: ${{ gdal_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
 
 package:
   name: zig-gdal
@@ -32,13 +38,13 @@ source:
       # install; GDAL finds its data through GDAL_DATA or the embedded
       # resources
       - 0001-no-install-paths-compiled-in.patch
-  # the package test (tests/pkgtest.zig, tests/smoke/gdal.c), for
+  # the package test (tests/pkgtest2.zig, tests/smoke/gdal.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 1
+  number: 2
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -88,33 +94,37 @@ tests:
           - ${{ sub }}/share/gdal/gml_registry.xml
           - ${{ sub }}/licenses/gdal/LICENSE.TXT
         # static only (D3): no DLL, no import library, no MSVC-named
-        # library; no programs or scripts (BUILD_APPS=OFF, gdal-config)
+        # library, no shared object or dylib; no programs or scripts
+        # (BUILD_APPS=OFF, gdal-config)
         not_exists:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.exe"
           - "**/bin/**"
           - "**/share/bash-completion/**"
           - "**/lib/gdalplugins/**"
           # gdal.pc is the interface (DESIGN 5.5)
           - "**/lib/cmake/gdal/**"
-  # tests/pkgtest.zig (its header says what it checks): the relocated .pc
+  # tests/pkgtest2.zig (its header says what it checks): the relocated .pc
   # and its Requires closure resolve to existing paths, no absolute prefix
   # in any .pc, no build path in any archive, and tests/smoke/gdal.c (GPKG,
   # GTiff in /vsimem/, GeoJSON, OSR) links through `pkgconf --libs gdal`
-  # alone (and runs, on Windows of the same arch, with the embedded
-  # resources and proj.db). Over the link closure (libgdal.a, libproj.a,
+  # alone (and runs where the host has the target's OS and arch, with the
+  # embedded resources and proj.db; on linux it also links into a shared
+  # object). Over the link closure (libgdal.a, libproj.a,
   # libgeos*.a, libsqlite3.a, libexpat.a, libz.a): libc++ only
   # (--libcxx; the .pc closure spells it -lc++ only), no C symbol defined
   # in two archives (--unique-c-symbols: no internal copy of a zig-*
   # library), no dllexport directives. One plain command for bash (linux)
   # and cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --libcxx --unique-c-symbols --no-dllexport --forbid -lstdc++ ${{ zt }} gdal zig-libs-tests/smoke/gdal.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -lc++ --forbid -lstdc++ ${{ zt }} gdal zig-libs-tests/smoke/gdal.c
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/pkgtest2.zig
         - zig-libs-tests/smoke/gdal.c
     requirements:
       build:
@@ -126,5 +136,5 @@ about:
   homepage: https://gdal.org/
   license: MIT
   license_file: LICENSE.TXT
-  summary: GDAL geospatial data abstraction library, static C/C++ library for Windows built with zig (private zig-libs sub-prefix)
+  summary: GDAL geospatial data abstraction library, static C/C++ library built with zig (private zig-libs sub-prefix)
   repository: https://github.com/OSGeo/gdal

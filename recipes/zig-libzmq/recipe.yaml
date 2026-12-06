@@ -1,16 +1,23 @@
 # zig-libzmq: ZeroMQ's libzmq (C++ messaging library with a C API), static
-# only, for Windows (win-64, win-arm64), cross-built on linux with
-# zig-toolchain through libzmq's own CMake build (slice5 D145, D146: the
-# 4.3.5 release; Rtools45 ships a git snapshot, 900a548), with CURVE
-# security on zig-libsodium as Rtools45 (D147). Installed under the
-# private sub-prefix Library/zig-libs/<zig triple>/ (D2): lib/libzmq.a,
-# include/zmq.h, include/zmq_utils.h, lib/pkgconfig/libzmq.pc (closed,
-# relocatable; Requires: libsodium, Cflags -DZMQ_STATIC, Libs -lzmq -lc++
-# -lws2_32 -lrpcrt4 -liphlpapi), licenses/libzmq/.
+# only, for Windows (win-64, win-arm64), linux (linux-64, linux-aarch64)
+# and macOS (osx-64, osx-arm64), cross-built on linux with zig-toolchain
+# through libzmq's own CMake build (slice5 D145, D146: the 4.3.5 release;
+# Rtools45 ships a git snapshot, 900a548), with CURVE security on
+# zig-libsodium as Rtools45 (D147). Installed under the private
+# sub-prefix zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7
+# D168): lib/libzmq.a, include/zmq.h, include/zmq_utils.h,
+# lib/pkgconfig/libzmq.pc (closed, relocatable; Requires: libsodium,
+# Cflags -DZMQ_STATIC, Libs -lzmq -lc++, and -lws2_32 -lrpcrt4 -liphlpapi
+# on Windows), licenses/libzmq/.
 context:
   version: ${{ libzmq_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # Windows system libraries libzmq.pc names (pkgtest2 --require)
+  winreq: ${{ "--require -lws2_32 --require -lrpcrt4 --require -liphlpapi " if target_platform in ["win-64", "win-arm64"] else "" }}
 
 package:
   name: zig-libzmq
@@ -24,13 +31,13 @@ source:
       # rdtsc() has no branch for clang/GCC on aarch64 Windows and does not
       # compile for win-arm64; upstream's later fix (the patch says why)
       - patches/0001-clock-rdtsc-mingw-aarch64.patch
-  # the package test (tests/pkgtest.zig, tests/smoke/libzmq.c), for
+  # the package test (tests/pkgtest2.zig, tests/smoke/libzmq.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -77,27 +84,30 @@ tests:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.exe"
           - ${{ sub }}/bin/**
           - ${{ sub }}/share/**
           - ${{ sub }}/CMake/**
           - ${{ sub }}/lib/cmake/**
-  # tests/pkgtest.zig (its header says what it checks): libzmq.pc pulls
+  # tests/pkgtest2.zig (its header says what it checks): libzmq.pc pulls
   # zig-libsodium's libsodium.pc through Requires (-lsodium, -ladvapi32),
-  # with -DZMQ_STATIC, -lc++ and the Windows libraries; the relocated .pc
-  # files resolve to existing paths, no absolute prefix in them, no build
-  # path in the archives, libc++ symbols only (--libcxx), no C symbol
-  # defined in two archives of the closure, no dllexport directive, and
-  # tests/smoke/libzmq.c links with zig cc (and runs, on Windows of the
-  # same arch: version, an inproc PAIR and a REQ/REP round trip, a CURVE
-  # key pair through libsodium, a CURVE-secured REQ/REP over tcp on
-  # 127.0.0.1 with an ephemeral port; no network). One plain command for
-  # bash (linux) and cmd.exe (Windows).
+  # with -DZMQ_STATIC, -lc++ and the Windows libraries on Windows; the
+  # relocated .pc files resolve to existing paths, no absolute prefix in
+  # them, no build path in the archives, libc++ symbols only (--libcxx),
+  # no C symbol defined in two archives of the closure, no dllexport
+  # directive, and tests/smoke/libzmq.c links with zig cc (and runs where
+  # the host has the target's OS and arch: version, an inproc PAIR and a
+  # REQ/REP round trip, a CURVE key pair through libsodium, a
+  # CURVE-secured REQ/REP over tcp on 127.0.0.1 with an ephemeral port; no
+  # network; on linux it also links into a shared object). One plain
+  # command for bash (linux) and cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --libcxx --unique-c-symbols --no-dllexport --require -DZMQ_STATIC --require -lzmq --require -lsodium --require -lc++ --require -lws2_32 --require -lrpcrt4 --require -liphlpapi ${{ zt }} libzmq zig-libs-tests/smoke/libzmq.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -DZMQ_STATIC --require -lzmq --require -lsodium --require -lc++ ${{ winreq }}${{ zt }} libzmq zig-libs-tests/smoke/libzmq.c
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/pkgtest2.zig
         - zig-libs-tests/smoke/libzmq.c
     requirements:
       build:
@@ -109,5 +119,5 @@ about:
   homepage: https://zeromq.org/
   license: MPL-2.0
   license_file: LICENSE
-  summary: ZeroMQ libzmq (messaging library, C API) with CURVE security on libsodium, static library for Windows built with zig (private zig-libs sub-prefix)
+  summary: ZeroMQ libzmq (messaging library, C API) with CURVE security on libsodium, static library built with zig (private zig-libs sub-prefix)
   repository: https://github.com/zeromq/libzmq

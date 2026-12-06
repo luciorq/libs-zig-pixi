@@ -1,0 +1,25 @@
+On linux and macOS, CMake's Ninja generator fails to load libaec 1.0.6's
+build: "ninja: error: build.ninja:390: multiple rules generate src/aec".
+The aec_client program has OUTPUT_NAME aec, so its file is src/aec, which
+is also the phony target Ninja writes for the OBJECT library aec in src/.
+On Windows the program is aec.exe and nothing clashes. The recipe builds
+only the static targets (aec_static, sz_static) and never the program, so
+the program keeps its name on Windows and is called aec_client elsewhere;
+the libraries are unchanged.
+
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -49,7 +49,12 @@
+ # Simple client for testing and benchmarking.
+ # Can also be used stand-alone
+ add_executable(aec_client aec.c)
+-set_target_properties(aec_client PROPERTIES OUTPUT_NAME aec)
++# The program is named aec on Windows only (aec.exe): on linux and macOS
++# the file src/aec would clash with Ninja's phony target src/aec of the
++# OBJECT library aec ("multiple rules generate src/aec").
++if(WIN32)
++  set_target_properties(aec_client PROPERTIES OUTPUT_NAME aec)
++endif()
+ target_link_libraries(aec_client PUBLIC aec)
+ 
+ include(GNUInstallDirs)

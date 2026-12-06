@@ -22,9 +22,10 @@ echo "zig-openjpeg: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bi
 # src/lib/openjp2/CMakeLists.txt adds -DMUTEX_win32 and -DMUTEX_pthread;
 # thread.c tests MUTEX_win32 first, so the thread pool is Win32's
 # (_beginthreadex, critical sections, events), the same set of imports
-# as Rtools45's libopenjp2.a, and opj_has_thread_support() is 1. Checked
-# below: a build without -DMUTEX_win32 would fall to winpthreads or to
-# the stub (no threads).
+# as Rtools45's libopenjp2.a, and opj_has_thread_support() is 1. On linux
+# and macOS only -DMUTEX_pthread (the pthread pool). Checked below: a
+# build without the OS's define would fall to winpthreads or to the stub
+# (no threads).
 cmake -S . -B _build ${CMAKE_ARGS} \
   -DPKG_CONFIG_EXECUTABLE=false \
   -DBUILD_STATIC_LIBS=ON \
@@ -40,13 +41,17 @@ cmake -S . -B _build ${CMAKE_ARGS} \
   -DOPJ_USE_THREAD=ON
 echo "zig-openjpeg: thread defines in the build:"
 grep -oE -- '-DMUTEX_[a-z0-9]+' _build/build.ninja | sort | uniq -c
-grep -q -- '-DMUTEX_win32' _build/build.ninja \
-  || { echo "zig-openjpeg: no -DMUTEX_win32 in the build" >&2; exit 1; }
+case "${target_platform}" in
+  win-*) mutex=win32 ;;
+  *) mutex=pthread ;;
+esac
+grep -q -- "-DMUTEX_${mutex}" _build/build.ninja \
+  || { echo "zig-openjpeg: no -DMUTEX_${mutex} in the build" >&2; exit 1; }
 cmake --build _build
 cmake --install _build
 
 z="${ZIG_LIBS_PREFIX}"
-rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib
+rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib "$z"/lib/*.so* "$z"/lib/*.dylib
 # lib/cmake/openjpeg-2.5 holds the CMake config; consumers read
 # libopenjp2.pc. Nothing else should be outside lib/ and include/.
 rm -rf "$z/bin" "$z/share" "$z/lib/cmake" "$z/lib/openjpeg-2.5"
@@ -54,13 +59,19 @@ rm -rf "$z/bin" "$z/share" "$z/lib/cmake" "$z/lib/openjpeg-2.5"
 # libopenjp2.pc, closed. Rtools45's says Requires: lcms2 libpng
 # libtiff-4 zlib, for its codec tools; libopenjp2.a itself needs only
 # kernel32 and the C runtime (llvm-nm), which every link has, so no
-# Requires and no extra Libs. Upstream's Libs.private is empty here (no
-# thread library: CMAKE_THREAD_LIBS_INIT is empty) and Cflags.private
-# has -DOPJ_STATIC: without it openjpeg.h declares every function
-# __declspec(dllimport) on _WIN32. close-pc moves it into Cflags.
+# Requires and no extra Libs. Upstream's Libs.private is empty here on
+# Windows and -lm on linux and macOS (kept: upstream's; no thread
+# library either way: CMAKE_THREAD_LIBS_INIT is empty, zig links
+# pthreads with the C library), and Cflags.private has -DOPJ_STATIC:
+# without it openjpeg.h declares every function __declspec(dllimport) on
+# _WIN32 (a no-op elsewhere). close-pc moves both into the public fields.
+case "${target_platform}" in
+  win-*) libs_private='' ;;
+  *) libs_private='-lm' ;;
+esac
 pcf="$z/lib/pkgconfig/libopenjp2.pc"
 grep -E '^Libs: -L\$\{libdir\} -lopenjp2 *$' "$pcf" >/dev/null \
-  && grep -E '^Libs\.private: *$' "$pcf" >/dev/null \
+  && grep -E "^Libs\\.private: *${libs_private} *\$" "$pcf" >/dev/null \
   && grep -E '^Cflags: -I\$\{includedir\} *$' "$pcf" >/dev/null \
   && grep -E '^Cflags\.private: -DOPJ_STATIC *$' "$pcf" >/dev/null \
   && grep -E '^includedir=\$\{prefix\}/include/openjpeg-2\.5$' "$pcf" >/dev/null \

@@ -32,6 +32,7 @@ z="${ZIG_LIBS_PREFIX}"
 # -DLIBXML_STATIC: as MXE; libncxml (DAP4) includes libxml2's headers,
 # which dllimport every symbol without it. CMakeLists.txt itself adds
 # -DCURL_STATICLIB.
+# Windows only, as MXE's netcdf.mk:
 # -Wno-error=incompatible-pointer-types: MXE passes
 # -Wno-incompatible-pointer-types (GCC 14 made it an error; so has zig's
 # clang), for two calls that stop the build: libhdf4/hdf4file.c passes an
@@ -41,8 +42,20 @@ z="${ZIG_LIBS_PREFIX}"
 # -D_FILE_OFFSET_BITS=64 (MinGW) and 64-bit time_t, MinGW-w64's struct
 # stat has _stat64's members and layout, so the call is right; the check
 # below holds that with the build's flags. Kept a warning, not silenced,
-# so a new instance shows in the log.
-cat > _stat_check.c <<'C'
+# so a new instance shows in the log. On linux and macOS HDF4's int32 is
+# int and NCstat calls stat(), so neither call mismatches.
+# -DLIBXML_STATIC: libncxml (DAP4) includes libxml2's headers, which
+# dllimport every symbol without it on Windows (xmlexports.h reads it only
+# under _WIN32).
+# -DDLLEXPORT= (empty): include/ncjson.h defines DLLEXPORT as
+# __declspec(dllexport) on _WIN32 unless it is already defined, so
+# ncjson.c's NCJ* functions would carry -export: directives into
+# libnetcdf.a, and a consumer DLL would re-export them (pkgtest
+# --no-dllexport). Only the plugins' netcdf_filter_build.h uses the name
+# otherwise, and no plugin is built.
+case "${target_platform}" in
+  win-*)
+    cat > _stat_check.c <<'C'
 #include <stddef.h>
 #include <sys/stat.h>
 #define SAME(m) _Static_assert(offsetof(struct stat, m) == offsetof(struct _stat64, m) && \
@@ -51,14 +64,11 @@ SAME(st_dev); SAME(st_ino); SAME(st_mode); SAME(st_nlink); SAME(st_uid); SAME(st
 SAME(st_rdev); SAME(st_size); SAME(st_atime); SAME(st_mtime); SAME(st_ctime);
 _Static_assert(sizeof(struct stat) == sizeof(struct _stat64), "struct stat is struct _stat64");
 C
-"${CC}" ${CFLAGS} -D_LARGEFILE64_SOURCE -D_FILE_OFFSET_BITS=64 -std=c11 -c _stat_check.c -o _stat_check.o
-# -DDLLEXPORT= (empty): include/ncjson.h defines DLLEXPORT as
-# __declspec(dllexport) on _WIN32 unless it is already defined, so
-# ncjson.c's NCJ* functions would carry -export: directives into
-# libnetcdf.a, and a consumer DLL would re-export them (pkgtest
-# --no-dllexport). Only the plugins' netcdf_filter_build.h uses the name
-# otherwise, and no plugin is built.
-CFLAGS="${CFLAGS} -DLIBXML_STATIC -DDLLEXPORT= -Wno-error=incompatible-pointer-types" cmake -S . -B _build ${CMAKE_ARGS} \
+    "${CC}" ${CFLAGS} -D_LARGEFILE64_SOURCE -D_FILE_OFFSET_BITS=64 -std=c11 -c _stat_check.c -o _stat_check.o
+    ncflags="-DLIBXML_STATIC -DDLLEXPORT= -Wno-error=incompatible-pointer-types" ;;
+  *) ncflags= ;;
+esac
+CFLAGS="${CFLAGS} ${ncflags}" cmake -S . -B _build ${CMAKE_ARGS} \
   -DBUILD_SHARED_LIBS=OFF \
   -DNC_FIND_SHARED_LIBS=OFF \
   -DENABLE_DLL=OFF \
@@ -102,7 +112,7 @@ done
 cmake --build _build
 cmake --install _build
 
-rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib
+rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib "$z"/lib/*.so* "$z"/lib/*.dylib
 # bin/nc-config: a shell script for the build machine with the build's
 # absolute paths; consumers read netcdf.pc. lib/cmake/netCDF goes:
 # netCDFTargets.cmake links the build env's absolute archive paths (MXE
@@ -125,8 +135,17 @@ rm -f "$z/lib/libnetcdf.settings"
 # under DLL_NETCDF, which a static build never sets. No Windows library in
 # Libs: libnetcdf.a's other imports are the CRT's and kernel32's
 # (FindFirstFileA, MultiByteToWideChar, GetSystemInfo, ...), which every
-# link has.
+# link has. linux and macOS: the system libraries of upstream's own
+# netcdf.pc (Libs.private), kept as upstream writes them.
 pc="$z/lib/pkgconfig"
+case "${target_platform}" in
+  win-*) syslibs= ;;
+  *)
+    echo "zig-netcdf: upstream's netcdf.pc:"; cat "${pc}/netcdf.pc"
+    syslibs=$(sed -n 's/^Libs.private: *//p' "${pc}/netcdf.pc" | tr ' ' '\n' | { grep -xE -- '-l(m|dl|pthread|rt)|-pthread' || true; } | tr '\n' ' ' | sed 's/ $//')
+    [ -z "$syslibs" ] || syslibs=" $syslibs" ;;
+esac
+echo "zig-netcdf: system libraries in netcdf.pc:${syslibs}"
 cat > "${pc}/netcdf.pc" <<PC
 prefix=/zig-libs/${ZIG_TOOLCHAIN_TARGET}
 libdir=\${prefix}/lib
@@ -137,7 +156,7 @@ Description: NetCDF Client Library for C
 URL: https://www.unidata.ucar.edu/netcdf
 Version: ${PKG_VERSION}
 Requires: hdf5_hl hdf5 mfhdf libcurl libxml-2.0 zlib szip
-Libs: -L\${libdir} -lnetcdf
+Libs: -L\${libdir} -lnetcdf${syslibs}
 Cflags: -I\${includedir}
 PC
 zig-toolchain close-pc "${pc}/netcdf.pc"

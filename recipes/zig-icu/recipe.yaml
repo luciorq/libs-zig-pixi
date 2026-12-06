@@ -13,6 +13,11 @@
 # names libicuin.a and libicudt.a for the last two but one, as R's Windows
 # build links them: -licuin -licuuc -licudt), include/unicode/*.h,
 # lib/pkgconfig/icu-{uc,i18n,io}.pc (closed, relocatable), licenses/icu/.
+# Also a collation-only data library for R itself (slice7 D210):
+# lib/libicudata-coll.a (Windows: libicudt-coll.a), built from the release's
+# data sources with icu-coll-filter.json (r-zig's icusize filter v1), and
+# lib/pkgconfig/icu-coll.pc, which links it instead of the full data;
+# icu-uc/icu-i18n/icu-io never name it.
 context:
   version: ${{ icu_version }}
   # zig's -target (with the floor on linux and macOS, slice7 D171) and the
@@ -37,13 +42,20 @@ source:
     patches:
       # zig's macOS headers lack tzfile.h (the patch says why)
       - patches/0001-darwin-no-tzfile-h.patch
-  # the package test (tests/pkgtest2.zig, tests/smoke/icu.c), for
+  # ICU's data sources (the tarball has only the prebuilt archive), for the
+  # collation-only data library. sha256 as computed on download; its
+  # sha512 equals the release's SHASUM512.txt line
+  # (d584523acb319be1e05489469cda580fb2929f0950c176a59244ef6565faf44f3506fd25d145dce6d8b57be3ff432af033e9ea6d324d2d3538944c5313edf327)
+  - url: https://github.com/unicode-org/icu/releases/download/release-${{ version }}/icu4c-${{ version }}-data.zip
+    sha256: 9d8b3899096aeb83e4e21ef8a40fec9e03b28db18c48452efac882ce25a91e27
+    target_directory: data-src
+  # the package test (tests/pkgtest2.zig, tests/smoke/icu.c, icu-coll.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -66,6 +78,9 @@ requirements:
     # (variants.yaml). llvm-nm is configure's NM (zig-toolchain configure).
     - make ==${{ make }}
     - llvm-tools ==${{ llvm_tools }}
+    # ICU's data build tool (python/icutools) for the collation-only data;
+    # exact: puts python in the hash (variants.yaml)
+    - python ==${{ python }}
   run_exports:
     weak:
       # ICU's ABI is per major version (symbols carry the _78 suffix,
@@ -86,6 +101,8 @@ tests:
           - ${{ sub }}/lib/pkgconfig/icu-uc.pc
           - ${{ sub }}/lib/pkgconfig/icu-i18n.pc
           - ${{ sub }}/lib/pkgconfig/icu-io.pc
+          - ${{ sub }}/lib/lib${{ data }}-coll.a
+          - ${{ sub }}/lib/pkgconfig/icu-coll.pc
           - ${{ sub }}/licenses/icu/LICENSE
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no shared object or dylib; no ICU tools, icu-config,
@@ -118,6 +135,20 @@ tests:
       source:
         - zig-libs-tests/pkgtest2.zig
         - zig-libs-tests/smoke/icu.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+  # the collation-only closure (icu-coll.pc): libicudata-coll.a, not the
+  # full data, and tests/smoke/icu-coll.c (R's ICU calls; per locale the
+  # order its tailoring decides: de, de phonebook, sv, ja, zh, root)
+  - script:
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -DU_STATIC_IMPLEMENTATION --require -licuuc --require -l${{ i18n }} --require -l${{ data }}-coll --forbid -l${{ data }} --forbid -licuio --require -lc++ --forbid -lstdc++ ${{ zt }} icu-coll zig-libs-tests/smoke/icu-coll.c
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/icu-coll.c
     requirements:
       build:
         - zig ==${{ zig }}
