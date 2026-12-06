@@ -31,14 +31,29 @@ echo "zig-hdf4: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:-z
 # reads the value. TEST_LFS_WORKS_RUN=1 ("no"): no -D_FILE_OFFSET_BITS=64
 # -D_LARGEFILE64_SOURCE on the library, as MXE's autotools build; HDF4
 # files are limited to 32-bit offsets anyway.
-# -DH4_HAVE_WINSOCK2_H: as MXE's hdf4.mk. CMake detects winsock2.h, but
-# config/cmake/h4config.h.in has no line for it, so the XDR's xdrstdio.c
-# never includes it and calls htonl/ntohl undeclared (an error in clang).
+# -DH4_HAVE_WINSOCK2_H (Windows only): as MXE's hdf4.mk. CMake detects
+# winsock2.h, but config/cmake/h4config.h.in has no line for it, so the
+# XDR's xdrstdio.c never includes it and calls htonl/ntohl undeclared (an
+# error in clang). On linux and macOS they come from <netinet/in.h>.
 # -Wno-implicit-int -Wno-incompatible-pointer-types: as MXE's hdf4.mk; the
 # K&R-style XDR code (mfhdf/libsrc/xdrposix.c) puts long-returning
 # functions in xdr_ops' u_int slots, an error in clang since 16. long and
-# u_int are both 32 bits on Windows, so the calls are right.
-CFLAGS="${CFLAGS} -DH4_HAVE_WINSOCK2_H -Wno-implicit-int -Wno-incompatible-pointer-types" cmake -S . -B _build ${CMAKE_ARGS} \
+# u_int are both 32 bits on Windows, so the calls are right; on the LP64
+# targets (x86_64, aarch64; integer results in rax/x0, read as eax/w0)
+# the caller keeps the low 32 bits of the stream position, which is all
+# an HDF4 file has (32-bit offsets).
+# HDF4_BUILD_XDR_LIB=ON: HDF4's bundled XDR on every OS. CMake forces it on
+# Windows; on linux and macOS it would look for a system XDR first (glibc
+# 2.17's rpc/xdr.h, which newer glibc and zig's headers dropped for
+# libtirpc; macOS's), so the same XDR code everywhere.
+# Patch 0002 (aarch64 linux and arm64 macOS: machine section, byte order,
+# nclong) says why.
+case "${target_platform}" in
+  win-*) winflags="-DH4_HAVE_WINSOCK2_H " ;;
+  *) winflags= ;;
+esac
+CFLAGS="${CFLAGS} ${winflags}-Wno-implicit-int -Wno-incompatible-pointer-types" cmake -S . -B _build ${CMAKE_ARGS} \
+  -DHDF4_BUILD_XDR_LIB=ON \
   -DH4_PRINTF_LL_WIDTH='"ll"' \
   -DTEST_LFS_WORKS_RUN=1 \
   -DBUILD_STATIC_LIBS=ON \
@@ -73,7 +88,7 @@ z="${ZIG_LIBS_PREFIX}"
 # CMake names the core library libhdf.a; Rtools45 (autotools) and every
 # -ldf in configure scripts and Makevars.win use libdf.a.
 mv "$z/lib/libhdf.a" "$z/lib/libdf.a"
-rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib
+rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib "$z"/lib/*.so* "$z"/lib/*.dylib
 # hdf-4.2.15.pc goes (-lhdf -lmfhdf, absolute prefix, no dependencies),
 # replaced by Rtools45's df.pc and mfhdf.pc below; the CMake package
 # config (cmake/ at the prefix root) and the share/ readme files go:
@@ -85,15 +100,21 @@ rm -f "$z"/COPYING "$z"/RELEASE.txt "$z"/README.txt "$z"/USING_HDF4_CMake.txt "$
 rm -f "$z/lib/libhdf4.settings"
 # mfhdf/libsrc's private error.h and alloc.h: CMake installs them, the
 # autotools build (Rtools45) does not, and no installed header includes
-# them. In the shared include/ error.h would shadow MinGW's <error.h>
-# (Windows error codes) for every consumer of the sub-prefix.
+# them. In the shared include/ error.h would shadow MinGW's and glibc's
+# <error.h> for every consumer of the sub-prefix.
 rm -f "$z/include/error.h" "$z/include/alloc.h"
 
 # df.pc and mfhdf.pc as in Rtools45's tree (MXE's hdf4.mk writes them;
-# Name hdf4 in both), with szip in df's Requires and HDF4's XDR (libxdr.a,
-# htonl/ntohl from ws2_32) in mfhdf's Libs where Rtools45 has
+# Name hdf4 in both), with szip in df's Requires and HDF4's XDR (libxdr.a;
+# on Windows htonl/ntohl from ws2_32) in mfhdf's Libs where Rtools45 has
 # -lportablexdr. No define in Cflags: H4api_adpt.h declares plain extern
-# unless H4_BUILT_AS_DYNAMIC_LIB (a DLL build) is defined.
+# unless H4_BUILT_AS_DYNAMIC_LIB (a DLL build) is defined. No system
+# library on linux and macOS: HDF4's CMake links none (its LINK_LIBS has
+# no libm; D199 as zstd, xz).
+case "${target_platform}" in
+  win-*) xdrlibs="-lxdr -lws2_32" ;;
+  *) xdrlibs="-lxdr" ;;
+esac
 pc="$z/lib/pkgconfig"
 mkdir -p "$pc"
 cat > "$pc/df.pc" <<PC
@@ -117,7 +138,7 @@ Name: hdf4
 Description: HDF4
 Version: ${PKG_VERSION}
 Requires: df
-Libs: -L\${libdir} -lmfhdf -lxdr -lws2_32
+Libs: -L\${libdir} -lmfhdf ${xdrlibs}
 Cflags: -I\${includedir}
 PC
 zig-toolchain close-pc "$pc/df.pc" "$pc/mfhdf.pc"

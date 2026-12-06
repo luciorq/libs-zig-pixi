@@ -1,0 +1,27 @@
+hdf/CMakeLists.txt and mfhdf/CMakeLists.txt call project() without
+languages, so CMake also enables C++ there. On macOS CMake 4's C++ setup
+needs install_name_tool ("Could not find install_name_tool, please check
+your installation"), which the build env does not have (zig ships none;
+nothing here links a dylib). HDF4 has no C++ source: both name C, as the
+top-level project (HDF4 C) and the other subprojects of the library do
+(conda-forge's hdf4 has the same change for every bare project()). The
+libraries are unchanged on every OS.
+
+--- a/hdf/CMakeLists.txt
++++ b/hdf/CMakeLists.txt
+@@ -1,5 +1,5 @@
+ cmake_minimum_required (VERSION 3.10)
+-project (HDF4_HDF)
++project (HDF4_HDF C)
+ 
+ #-----------------------------------------------------------------------------
+ # Option to build HDF4 Utilities
+--- a/mfhdf/CMakeLists.txt
++++ b/mfhdf/CMakeLists.txt
+@@ -1,5 +1,5 @@
+ cmake_minimum_required (VERSION 3.10)
+-project (HDF4_MFHDF)
++project (HDF4_MFHDF C)
+ 
+ #-----------------------------------------------------------------------------
+ # Option to build HDF4 Tools

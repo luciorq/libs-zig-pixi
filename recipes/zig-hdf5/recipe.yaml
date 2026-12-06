@@ -1,18 +1,23 @@
 # zig-hdf5: HDF5 1.12.1 (the C library and the high-level library
-# hdf5_hl), static only, for Windows (win-64, win-arm64), cross-built on
-# linux with zig-toolchain through HDF5's own CMake build (D1), on zig-zlib
-# (the deflate filter) and zig-libaec (the szip filter; slice2 D127 C). 1.12.x as Rtools45
-# (hdf5r wants the 1_12 API). H5detect's type layout comes pre-generated
-# from Windows (build.sh says from where and how it is checked). Installed
-# under the private sub-prefix Library/zig-libs/<zig triple>/ (D2):
+# hdf5_hl), static only, for Windows (win-64, win-arm64), linux (linux-64,
+# linux-aarch64) and macOS (osx-64, osx-arm64), cross-built on linux with
+# zig-toolchain through HDF5's own CMake build (D1), on zig-zlib (the
+# deflate filter) and zig-libaec (the szip filter; slice2 D127 C). 1.12.x
+# as Rtools45 (hdf5r wants the 1_12 API). H5detect's type layout comes
+# pre-generated per target (pregen/; build.sh says from where and how it
+# is checked). Installed under the private sub-prefix zig-libs/<dir>/ (D2;
+# Library/zig-libs/ on Windows, slice7 D168):
 # lib/libhdf5.a, lib/libhdf5_hl.a, include/ (hdf5.h, H5pubconf.h, hdf5_hl.h,
 # ...), lib/pkgconfig/{hdf5,hdf5_hl}.pc (Rtools45's names; closed,
 # relocatable, hdf5 Requires: zlib, hdf5_hl Requires: hdf5),
 # licenses/hdf5/.
 context:
   version: ${{ hdf5_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
 
 package:
   name: zig-hdf5
@@ -26,13 +31,13 @@ source:
       # no build-time H5make_libsettings run in a cross build, and
       # HDF5_USE_PREGEN's dependency paths (the patch says why)
       - 0001-cross-build-without-running-h5make-libsettings.patch
-  # the package test (tests/pkgtest.zig, tests/smoke/hdf5.c), for
+  # the package test (tests/pkgtest2.zig, tests/smoke/hdf5-v2.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -82,6 +87,8 @@ tests:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.exe"
           - "**/libhdf5_cpp*"
           - "**/libhdf5_fortran*"
@@ -90,21 +97,24 @@ tests:
           - ${{ sub }}/share/**
           - ${{ sub }}/cmake/**
           - ${{ sub }}/lib/cmake/**
-  # tests/pkgtest.zig (its header says what it checks): hdf5_hl.pc pulls
+  # tests/pkgtest2.zig (its header says what it checks): hdf5_hl.pc pulls
   # hdf5.pc, zig-zlib's zlib.pc and zig-libaec's szip.pc through Requires
   # (--require -lhdf5, -lz, -lsz); the relocated .pc resolves to existing paths, no absolute prefix
   # in it, no build path in the archives, no C symbol defined in two
   # archives of the closure (no zlib copy in libhdf5.a), no dllexport
-  # directive, and tests/smoke/hdf5.c links (and runs, on Windows of the
-  # same arch: a chunked deflate dataset with an attribute and an H5LT
-  # dataset written, reopened and read back). One plain command for bash
-  # (linux) and cmd.exe (Windows).
+  # directive, and tests/smoke/hdf5-v2.c links (and runs where the host has
+  # the target's OS and arch: H5Tinit.c's native types against the
+  # compiler's, long double through H5T conversion, a chunked deflate and
+  # an szip dataset with an attribute, an H5LT dataset and a long double
+  # dataset written, reopened and read back; on linux it also links into
+  # a shared object). One plain command for bash (linux) and cmd.exe
+  # (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -lhdf5 --require -lz --require -lsz ${{ zt }} hdf5_hl zig-libs-tests/smoke/hdf5.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lhdf5 --require -lz --require -lsz ${{ zt }} hdf5_hl zig-libs-tests/smoke/hdf5-v2.c
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
-        - zig-libs-tests/smoke/hdf5.c
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/hdf5-v2.c
     requirements:
       build:
         - zig ==${{ zig }}
@@ -115,5 +125,5 @@ about:
   homepage: https://www.hdfgroup.org/solutions/hdf5/
   license: BSD-3-Clause
   license_file: COPYING
-  summary: HDF5 (Hierarchical Data Format 5) C and high-level libraries, static libraries for Windows built with zig (private zig-libs sub-prefix)
+  summary: HDF5 (Hierarchical Data Format 5) C and high-level libraries, static libraries built with zig (private zig-libs sub-prefix)
   repository: https://github.com/HDFGroup/hdf5
