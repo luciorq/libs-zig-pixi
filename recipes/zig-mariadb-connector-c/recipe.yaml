@@ -1,23 +1,33 @@
 # zig-mariadb-connector-c: MariaDB Connector/C (the MariaDB/MySQL client
 # library, libmariadbclient), static only, for Windows (win-64,
-# win-arm64), cross-built on linux with zig-toolchain through the
+# win-arm64), linux (linux-64, linux-aarch64) and macOS (osx-64,
+# osx-arm64), cross-built on linux with zig-toolchain through the
 # connector's own CMake build (slice5 D145, D146: Rtools45's 3.2.7), TLS
 # on zig-openssl (D147; Rtools45 uses schannel) and zlib from zig-zlib.
 # Every client plugin is built into the library (STATIC): the
 # authentication plugins mysql_native_password, mysql_old_password,
 # caching_sha2_password, sha256_password, client_ed25519, dialog,
-# mysql_clear_password and auth_gssapi_client (SSPI), and the pvio
-# plugins socket, named pipe and shared memory; no plugin DLL, no
-# remote_io (curl). Installed under the private sub-prefix
-# Library/zig-libs/<zig triple>/ (D2): lib/libmariadbclient.a,
-# include/mariadb/*.h (with mysql/ and mariadb/), lib/pkgconfig/
-# libmariadbclient.pc (the name RMariaDB and RMySQL ask for, as
-# Rtools45's) and libmariadb.pc (upstream's name), both closed and
-# relocatable, licenses/mariadb-connector-c/.
+# mysql_clear_password, and on Windows auth_gssapi_client (SSPI), and the
+# pvio plugins socket, and on Windows named pipe and shared memory; no
+# plugin DLL or shared object, no remote_io (curl). Linux and macOS have
+# no auth_gssapi_client (no krb5 in the zig-* set); a plugin that is not
+# built in is looked for in the neutral /zig-libs/<dir>/lib/mariadb/plugin
+# (MARIADB_PLUGIN_DIR or MYSQL_PLUGIN_DIR override it). Installed under
+# the private sub-prefix zig-libs/<dir>/ (D2; Library/zig-libs/ on
+# Windows, slice7 D168): lib/libmariadbclient.a, include/mariadb/*.h
+# (with mysql/ and mariadb/), lib/pkgconfig/libmariadbclient.pc (the name
+# RMariaDB and RMySQL ask for, as Rtools45's) and libmariadb.pc
+# (upstream's name), both closed and relocatable,
+# licenses/mariadb-connector-c/.
 context:
   version: ${{ mariadb_connector_c_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # Windows system libraries the .pc files name (pkgtest2 --require)
+  winreq: ${{ "--require -lws2_32 --require -lcrypt32 --require -lbcrypt --require -lsecur32 --require -lshlwapi " if target_platform in ["win-64", "win-arm64"] else "" }}
 
 package:
   name: zig-mariadb-connector-c
@@ -39,13 +49,13 @@ source:
       # build's include path finds; built in, the include goes by its
       # ref10/ path as upstream 3.4 has it (the patch says why)
       - patches/0002-ed25519-common-include-ref10-path.patch
-  # the package test (tests/pkgtest.zig, tests/smoke/mariadb.c), for
+  # the package test (tests/pkgtest2.zig, tests/smoke/mariadb-v2.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -97,28 +107,32 @@ tests:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.exe"
           - ${{ sub }}/bin/**
           - ${{ sub }}/share/**
           - ${{ sub }}/lib/mariadb/**
           - ${{ sub }}/lib/cmake/**
-  # tests/pkgtest.zig (its header says what it checks): libmariadbclient.pc
+  # tests/pkgtest2.zig (its header says what it checks): libmariadbclient.pc
   # pulls zig-openssl's libssl.pc and libcrypto.pc and zig-zlib's zlib.pc
-  # through Requires (--require for each) and adds the Windows libraries;
-  # the relocated .pc resolves to existing paths, no absolute prefix in
-  # it, no build path in the archives, no C symbol defined in two archives
-  # of the closure, no dllexport directive, and tests/smoke/mariadb.c
-  # links (and runs, on Windows of the same arch: the client version, the
-  # TLS library (OpenSSL), every built-in plugin found without loading a
-  # DLL, SSL options, a refused connection to 127.0.0.1 port 1 with a
-  # client error, and mysql_real_escape_string; no network). One plain
-  # command for bash (linux) and cmd.exe (Windows).
+  # through Requires (--require for each) and adds the Windows libraries
+  # on Windows; the relocated .pc resolves to existing paths, no absolute
+  # prefix in it, no build path in the archives, no C symbol defined in
+  # two archives of the closure, no dllexport directive, and
+  # tests/smoke/mariadb-v2.c links (and runs where the host has the
+  # target's OS and arch: the client version, the TLS library (OpenSSL),
+  # every built-in plugin found without loading a DLL or shared object,
+  # SSL options, a refused connection to 127.0.0.1 port 1 with a client
+  # error, and mysql_real_escape_string; no network; on linux it also
+  # links into a shared object). One plain command for bash (linux) and
+  # cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -lmariadbclient --require -lssl --require -lcrypto --require -lz --require -lws2_32 --require -lcrypt32 --require -lbcrypt --require -lsecur32 --require -lshlwapi ${{ zt }} libmariadbclient zig-libs-tests/smoke/mariadb.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lmariadbclient --require -lssl --require -lcrypto --require -lz ${{ winreq }}${{ zt }} libmariadbclient zig-libs-tests/smoke/mariadb-v2.c
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
-        - zig-libs-tests/smoke/mariadb.c
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/mariadb-v2.c
     requirements:
       build:
         - zig ==${{ zig }}
@@ -129,5 +143,5 @@ about:
   homepage: https://mariadb.com/kb/en/mariadb-connector-c/
   license: LGPL-2.1-or-later
   license_file: COPYING.LIB
-  summary: MariaDB Connector/C (MariaDB and MySQL client library, libmariadbclient) with OpenSSL TLS and built-in auth plugins, static library for Windows built with zig (private zig-libs sub-prefix)
+  summary: MariaDB Connector/C (MariaDB and MySQL client library, libmariadbclient) with OpenSSL TLS and built-in auth plugins, static library built with zig (private zig-libs sub-prefix)
   repository: https://github.com/mariadb-corporation/mariadb-connector-c

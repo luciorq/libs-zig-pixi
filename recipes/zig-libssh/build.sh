@@ -18,13 +18,16 @@ echo "zig-libssh: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:
 # then uses OpenSSL's curve25519 instead of looking for a libnacl.
 # OpenSSL and zlib are found by CMake's FindOpenSSL/FindZLIB in the
 # sub-prefix (the toolchain file's CMAKE_FIND_ROOT_PATH);
-# OPENSSL_USE_STATIC_LIBS makes FindOpenSSL add ws2_32 and crypt32 to
-# OpenSSL::Crypto, which libssh's configure checks (EVP_chacha20,
+# OPENSSL_USE_STATIC_LIBS makes FindOpenSSL add ws2_32 and crypt32 (on
+# linux: dl and threads) to OpenSSL::Crypto, which libssh's configure
+# checks (EVP_chacha20,
 # EVP_KDF_CTX_new, ...) link with; zig-openssl's libcrypto.a also needs
 # zlib (its c_zlib.obj), which FindOpenSSL does not add, so without -lz
 # every probe fails and libssh quietly drops the features (checked below).
 # The flag reaches only the probes' executables: the build makes no
-# executable.
+# executable. The global client config stays upstream's
+# /etc/ssh/ssh_config (OpenSSH's file, read only through
+# ssh_options_parse_config(session, NULL); the Windows build has the same).
 cmake -S . -B _build ${CMAKE_ARGS} \
   -DCMAKE_EXE_LINKER_FLAGS="-L${ZIG_LIBS_PREFIX}/lib -lz" \
   -DBUILD_SHARED_LIBS=OFF \
@@ -55,7 +58,7 @@ cmake --build _build
 cmake --install _build
 
 z="${ZIG_LIBS_PREFIX}"
-rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib
+rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib "$z"/lib/*.so* "$z"/lib/*.dylib
 # lib/cmake/libssh goes: libssh-config.cmake (the export set) names the
 # build's absolute paths of libcrypto.a and libz.a in
 # INTERFACE_LINK_LIBRARIES; consumers read libssh.pc.
@@ -65,14 +68,20 @@ rmdir "$z/lib/cmake" 2>/dev/null || true
 # libssh.pc says only -lssh: libssh's template has no private fields. The
 # static closure as Rtools45's MXE libssh.pc writes it (Requires: libgcrypt
 # zlib, -liphlpapi -lws2_32, -DLIBSSH_STATIC), with libcrypto for
-# libgcrypt (D141); libcrypto.pc brings OpenSSL's Windows libraries.
-# libssh.h dllimports every function without -DLIBSSH_STATIC.
+# libgcrypt (D141); libcrypto.pc brings OpenSSL's system libraries.
+# libssh.h dllimports every function without -DLIBSSH_STATIC on Windows
+# (a no-op elsewhere; one .pc shape on every OS). On linux and macOS no
+# system library is added: libssh's CMake links none of its own (its
+# pthread code needs what libcrypto.pc's -pthread brings; slice7 D199).
 pcf="$z/lib/pkgconfig/libssh.pc"
 grep -E '^Libs: .*-lssh *$' "$pcf" >/dev/null && ! grep -qE '^(Requires|Libs\.private|Cflags\.private)' "$pcf" \
   || { echo "zig-libssh: libssh.pc is not the plain template:" >&2; cat "$pcf" >&2; exit 1; }
 printf 'Requires.private: libcrypto zlib\nCflags.private: -DLIBSSH_STATIC\n' >> "$pcf"
 # advapi32 (GetUserNameA) and shell32 (SHGetSpecialFolderPathA): zig
 # links both by default, named for CONTRACT 3
-zig-toolchain close-pc --libs "-liphlpapi -lws2_32 -ladvapi32 -lshell32" "$pcf"
+case "${target_platform}" in
+  win-*) zig-toolchain close-pc --libs "-liphlpapi -lws2_32 -ladvapi32 -lshell32" "$pcf" ;;
+  *) zig-toolchain close-pc "$pcf" ;;
+esac
 install -Dm644 COPYING "$z/licenses/libssh/COPYING"
 install -Dm644 BSD "$z/licenses/libssh/BSD"

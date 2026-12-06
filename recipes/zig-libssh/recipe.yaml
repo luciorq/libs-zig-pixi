@@ -1,16 +1,22 @@
 # zig-libssh: libssh (SSH client library: sessions, channels, SFTP, SCP),
-# static only, for Windows (win-64, win-arm64), cross-built on linux with
+# static only, for Windows (win-64, win-arm64), linux (linux-64,
+# linux-aarch64) and macOS (osx-64, osx-arm64), cross-built on linux with
 # zig-toolchain through libssh's own CMake build, on zig-openssl's
 # libcrypto (slice4 D141; Rtools45 uses libgcrypt) and zig-zlib from the
 # host env. Client only: no server, GSSAPI, examples or tests. Installed
-# under the private sub-prefix Library/zig-libs/<zig triple>/ (D2):
-# lib/libssh.a, include/libssh/*.h, lib/pkgconfig/libssh.pc (closed,
-# relocatable, Requires: libcrypto zlib, -DLIBSSH_STATIC in Cflags),
-# licenses/libssh/.
+# under the private sub-prefix zig-libs/<dir>/ (D2; Library/zig-libs/ on
+# Windows, slice7 D168): lib/libssh.a, include/libssh/*.h,
+# lib/pkgconfig/libssh.pc (closed, relocatable, Requires: libcrypto zlib,
+# -DLIBSSH_STATIC in Cflags), licenses/libssh/.
 context:
   version: ${{ libssh_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # Windows system libraries libssh.pc names (pkgtest2 --require)
+  winreq: ${{ "--require -liphlpapi --require -lws2_32 " if target_platform in ["win-64", "win-arm64"] else "" }}
   # libssh.org's directory per minor release (files/0.11/)
   minor: ${{ (libssh_version | split(".") | list)[0] ~ "." ~ (libssh_version | split(".") | list)[1] }}
 
@@ -21,13 +27,13 @@ package:
 source:
   - url: https://www.libssh.org/files/${{ minor }}/libssh-${{ version }}.tar.xz
     sha256: 7d8a1361bb094ec3f511964e78a5a4dba689b5986e112afabe4f4d0d6c6125c3
-  # the package test (tests/pkgtest.zig, tests/smoke/libssh.c), for
+  # the package test (tests/pkgtest2.zig, tests/smoke/libssh.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -74,25 +80,28 @@ tests:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.exe"
           - ${{ sub }}/bin/**
           - ${{ sub }}/share/**
           - ${{ sub }}/lib/cmake/**
           - ${{ sub }}/include/libssh/server.h
-  # tests/pkgtest.zig (its header says what it checks): libssh.pc pulls
+  # tests/pkgtest2.zig (its header says what it checks): libssh.pc pulls
   # libcrypto.pc and zlib.pc through Requires (--require for each), Cflags
   # has -DLIBSSH_STATIC; the relocated .pc resolves to existing paths, no
   # absolute prefix in it, no build path in the archives, no C symbol
   # defined in two archives of the closure, no dllexport directive, and
-  # tests/smoke/libssh.c links (and runs, on Windows of the same arch: the
-  # version, zlib compression, chacha20-poly1305 and curve25519, Ed25519
-  # and ECDSA key generation through OpenSSL; no network). One plain
+  # tests/smoke/libssh.c links (and runs where the host has the target's
+  # OS and arch: the version, zlib compression, chacha20-poly1305 and
+  # curve25519, Ed25519 and ECDSA key generation through OpenSSL; no
+  # network; on linux it also links into a shared object). One plain
   # command for bash (linux) and cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -DLIBSSH_STATIC --require -lssh --require -lcrypto --require -lz --require -liphlpapi --require -lws2_32 ${{ zt }} libssh zig-libs-tests/smoke/libssh.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -DLIBSSH_STATIC --require -lssh --require -lcrypto --require -lz ${{ winreq }}${{ zt }} libssh zig-libs-tests/smoke/libssh.c
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/pkgtest2.zig
         - zig-libs-tests/smoke/libssh.c
     requirements:
       build:
@@ -106,5 +115,5 @@ about:
   license_file:
     - COPYING
     - BSD
-  summary: libssh (SSH client library, OpenSSL backend), static library for Windows built with zig (private zig-libs sub-prefix)
+  summary: libssh (SSH client library, OpenSSL backend), static library built with zig (private zig-libs sub-prefix)
   repository: https://git.libssh.org/projects/libssh.git

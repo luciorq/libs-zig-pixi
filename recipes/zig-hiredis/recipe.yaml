@@ -1,16 +1,22 @@
 # zig-hiredis: hiredis (minimal C client library for Redis) with
 # hiredis_ssl (TLS on zig-openssl), static only, for Windows (win-64,
-# win-arm64), cross-built on linux with zig-toolchain through hiredis's own
+# win-arm64), linux (linux-64, linux-aarch64) and macOS (osx-64,
+# osx-arm64), cross-built on linux with zig-toolchain through hiredis's own
 # CMake build (slice4 D138, D140: Rtools45's 1.3.0, with hiredis_ssl as
 # Rtools45 ships it). Installed under the private sub-prefix
-# Library/zig-libs/<zig triple>/ (D2): lib/libhiredis.a,
-# lib/libhiredis_ssl.a, include/hiredis/*.h (with adapters/),
-# lib/pkgconfig/hiredis.pc, hiredis_ssl.pc (closed, relocatable;
-# hiredis_ssl Requires: hiredis libssl), licenses/hiredis/.
+# zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7 D168):
+# lib/libhiredis.a, lib/libhiredis_ssl.a, include/hiredis/*.h (with
+# adapters/), lib/pkgconfig/hiredis.pc, hiredis_ssl.pc (closed,
+# relocatable; hiredis_ssl Requires: hiredis libssl), licenses/hiredis/.
 context:
   version: ${{ hiredis_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # Windows system libraries the .pc files name (pkgtest2 --require)
+  winreq: ${{ "--require -lws2_32 --require -lcrypt32 " if target_platform in ["win-64", "win-arm64"] else "" }}
 
 package:
   name: zig-hiredis
@@ -24,13 +30,13 @@ source:
       # ssl.c passes NULL as CertOpenSystemStore's integer hProv, an error
       # under clang's -Wint-conversion (the patch says why)
       - patches/0001-ssl-certopensystemstore-hprov-0.patch
-  # the package test (tests/pkgtest.zig, tests/smoke/hiredis.c), for
+  # the package test (tests/pkgtest2.zig, tests/smoke/hiredis-v2.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -78,27 +84,30 @@ tests:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.exe"
           - ${{ sub }}/bin/**
           - ${{ sub }}/share/**
           - ${{ sub }}/build/**
           - ${{ sub }}/lib/cmake/**
-  # tests/pkgtest.zig (its header says what it checks): hiredis_ssl.pc
+  # tests/pkgtest2.zig (its header says what it checks): hiredis_ssl.pc
   # pulls hiredis.pc and zig-openssl's libssl.pc and libcrypto.pc through
   # Requires (--require -l<n> for each); the relocated .pc files resolve
   # to existing paths, no absolute prefix in them, no build path in the
   # archives, no C symbol defined in two archives of the closure, no
-  # dllexport directive, and tests/smoke/hiredis.c links (and runs, on
-  # Windows of the same arch: the RESP reader and command formatter, a
-  # refused connection through Winsock, an SSL context from the Windows
-  # root store; no network). One plain command for bash (linux) and
-  # cmd.exe (Windows).
+  # dllexport directive, and tests/smoke/hiredis-v2.c links (and runs where
+  # the host has the target's OS and arch: the RESP reader and command
+  # formatter, a refused connection, an SSL context from the Windows root
+  # store on Windows and from OpenSSL's default verify paths elsewhere; no
+  # network; on linux it also links into a shared object). One plain
+  # command for bash (linux) and cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -lhiredis_ssl --require -lhiredis --require -lssl --require -lcrypto --require -lws2_32 --require -lcrypt32 ${{ zt }} hiredis_ssl zig-libs-tests/smoke/hiredis.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lhiredis_ssl --require -lhiredis --require -lssl --require -lcrypto ${{ winreq }}${{ zt }} hiredis_ssl zig-libs-tests/smoke/hiredis-v2.c
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
-        - zig-libs-tests/smoke/hiredis.c
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/hiredis-v2.c
     requirements:
       build:
         - zig ==${{ zig }}
@@ -109,5 +118,5 @@ about:
   homepage: https://github.com/redis/hiredis
   license: BSD-3-Clause
   license_file: COPYING
-  summary: hiredis (minimal C client for Redis) with hiredis_ssl (OpenSSL), static libraries for Windows built with zig (private zig-libs sub-prefix)
+  summary: hiredis (minimal C client for Redis) with hiredis_ssl (OpenSSL), static libraries built with zig (private zig-libs sub-prefix)
   repository: https://github.com/redis/hiredis

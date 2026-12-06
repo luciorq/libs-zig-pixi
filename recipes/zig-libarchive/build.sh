@@ -44,10 +44,54 @@ z="${ZIG_LIBS_PREFIX}"
 # xmlexports.h dllimport without them (libarchive's own probes for them
 # link with lld, which binds __imp_ references to static archives, so the
 # probes cannot tell; checked with llvm-nm below).
+# Linux and macOS (slice7): the same libraries and options without CNG
+# (Windows only). On linux the message digests and the zip/7-Zip AES,
+# HMAC and PBKDF2 come from OpenSSL's libcrypto, as on Windows' digests.
+# On macOS libarchive's CMake never uses OpenSSL (Darwin is excluded
+# upstream): digests (MD5, SHA-1, SHA-2) and AES/HMAC/PBKDF2 come from
+# CommonCrypto in libSystem (no framework, no SDK: zig ships its headers
+# and libSystem's stubs), so macOS has no RIPEMD-160 (mtree's rmd160),
+# as every upstream macOS build. Also off on both: bsdunzip (a unix-only
+# program), libgcc's unwinder lookup. ACL and xattr stay off as on
+# Windows (archives keep no extended attributes or ACLs on disk
+# extraction). The probes' links need only liblzma and zlib for libxml2
+# and libcrypto (zig links glibc's libdl and libpthread itself). No
+# compiled-in path.
+openssl_have="HAVE_LIBCRYPTO HAVE_OPENSSL_EVP_H ARCHIVE_CRYPTO_MD5_OPENSSL ARCHIVE_CRYPTO_RMD160_OPENSSL ARCHIVE_CRYPTO_SHA1_OPENSSL ARCHIVE_CRYPTO_SHA256_OPENSSL ARCHIVE_CRYPTO_SHA384_OPENSSL ARCHIVE_CRYPTO_SHA512_OPENSSL"
+case "${target_platform}" in
+  win-*)
+    os_args=(
+      -DCMAKE_EXE_LINKER_FLAGS="-L${z}/lib -llzma -lz -lws2_32 -lgdi32 -lcrypt32 -luser32 -ladvapi32"
+      -DENABLE_OPENSSL=ON
+      -DENABLE_CNG=ON
+    )
+    os_have="HAVE_BCRYPT_H ${openssl_have}"
+    ;;
+  linux-*)
+    os_args=(
+      -DCMAKE_EXE_LINKER_FLAGS="-L${z}/lib -llzma -lz"
+      -DENABLE_OPENSSL=ON
+      -DENABLE_CNG=OFF
+      -DENABLE_UNZIP=OFF
+      -DENABLE_LIBGCC=OFF
+    )
+    os_have="${openssl_have}"
+    ;;
+  osx-*)
+    os_args=(
+      -DCMAKE_EXE_LINKER_FLAGS="-L${z}/lib -llzma -lz"
+      -DENABLE_OPENSSL=OFF
+      -DENABLE_CNG=OFF
+      -DENABLE_UNZIP=OFF
+      -DENABLE_LIBGCC=OFF
+    )
+    os_have="ARCHIVE_CRYPTO_MD5_LIBSYSTEM ARCHIVE_CRYPTO_SHA1_LIBSYSTEM ARCHIVE_CRYPTO_SHA256_LIBSYSTEM ARCHIVE_CRYPTO_SHA384_LIBSYSTEM ARCHIVE_CRYPTO_SHA512_LIBSYSTEM"
+    ;;
+esac
 CFLAGS="${CFLAGS} -DLZMA_API_STATIC -DLIBXML_STATIC"
 export CFLAGS
 cmake -S . -B _build ${CMAKE_ARGS} \
-  -DCMAKE_EXE_LINKER_FLAGS="-L${z}/lib -llzma -lz -lws2_32 -lgdi32 -lcrypt32 -luser32 -ladvapi32" \
+  "${os_args[@]}" \
   -DPKG_CONFIG_EXECUTABLE=false \
   -DENABLE_ZLIB=ON \
   -DENABLE_BZip2=ON \
@@ -60,8 +104,6 @@ cmake -S . -B _build ${CMAKE_ARGS} \
   -DENABLE_EXPAT=OFF \
   -DENABLE_WIN32_XMLLITE=OFF \
   -DENABLE_ICONV=ON \
-  -DENABLE_OPENSSL=ON \
-  -DENABLE_CNG=ON \
   -DENABLE_NETTLE=OFF \
   -DENABLE_MBEDTLS=OFF \
   -DENABLE_PCREPOSIX=OFF \
@@ -79,9 +121,7 @@ f=_build/config.h
 for d in HAVE_LIBZ HAVE_ZLIB_H HAVE_LIBBZ2 HAVE_BZLIB_H HAVE_LIBLZMA HAVE_LZMA_H \
          HAVE_LIBLZ4 HAVE_LZ4_H HAVE_LZ4HC_H HAVE_LIBZSTD HAVE_ZSTD_H HAVE_ZSTD_compressStream \
          HAVE_LIBXML2 HAVE_LIBXML_XMLREADER_H HAVE_LIBXML_XMLWRITER_H \
-         HAVE_ICONV HAVE_ICONV_H HAVE_LIBCRYPTO HAVE_OPENSSL_EVP_H HAVE_BCRYPT_H \
-         ARCHIVE_CRYPTO_MD5_OPENSSL ARCHIVE_CRYPTO_RMD160_OPENSSL ARCHIVE_CRYPTO_SHA1_OPENSSL \
-         ARCHIVE_CRYPTO_SHA256_OPENSSL ARCHIVE_CRYPTO_SHA384_OPENSSL ARCHIVE_CRYPTO_SHA512_OPENSSL; do
+         HAVE_ICONV HAVE_ICONV_H ${os_have}; do
   grep -qE "^#define $d( 1)?\$" "$f" \
     || { echo "zig-libarchive: $d not set in config.h" >&2; grep -E "^#define (HAVE_(LIB|ICONV|BCRYPT|OPENSSL|LZ|ZSTD|BZ)|ARCHIVE_CRYPTO)" "$f" >&2; exit 1; }
 done
@@ -100,9 +140,10 @@ if grep -E '__imp_(BZ2_|lzma_|LZ4_|ZSTD_|xml|inflate|deflate|crc32|zlib|libiconv
 fi
 cmake --install _build
 
-rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib
-# share/man: the man pages; bin/: nothing (no programs), removed in case
-rm -rf "$z/bin" "$z/share"
+rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib "$z"/lib/*.so* "$z"/lib/*.dylib
+# share/man: the man pages; bin/: nothing (no programs), removed in case;
+# lib/cmake: a CMake config naming the build's library paths (if any)
+rm -rf "$z/bin" "$z/share" "$z/lib/cmake"
 
 # libarchive.pc: CMake writes Libs.private from the libraries' file names
 # (-lz -lbz2 -llzma -llz4 -lzstd -lxml2 -liconv -lcharset -lssl -lcrypto
@@ -122,15 +163,40 @@ rm -rf "$z/bin" "$z/share"
 pcf="$z/lib/pkgconfig/libarchive.pc"
 grep -qE '^Cflags\.private: -DLIBARCHIVE_STATIC *$' "$pcf" \
   || { echo "zig-libarchive: unexpected Cflags.private in libarchive.pc:" >&2; cat "$pcf" >&2; exit 1; }
+# Linux and macOS: the same without -lbcrypt (no CNG); the glibc system
+# libraries CMake adds there (-ldl for libcrypto's dlopen on linux) stay
+# as the build wrote them (slice7 D199).
 lp=$(sed -n -E 's/^Libs\.private: *//p' "$pcf" | tr ' ' '\n' | sed '/^$/d' | sort -u | tr '\n' ' ')
-[ "$lp" = "-lbcrypt -lbz2 -lcharset -lcrypto -liconv -llz4 -llzma -lssl -lxml2 -lz -lzstd " ] \
+case "${target_platform}" in
+  win-*)
+    wantlp="-lbcrypt -lbz2 -lcharset -lcrypto -liconv -llz4 -llzma -lssl -lxml2 -lz -lzstd "
+    newlp="-lbcrypt -ladvapi32"
+    ;;
+  *)
+    case "${target_platform}" in
+      osx-*) wantlp="-lbz2 -lcharset -liconv -llz4 -llzma -lxml2 -lz -lzstd " ;;
+      *) wantlp="-lbz2 -lcharset -lcrypto -liconv -llz4 -llzma -lssl -lxml2 -lz -lzstd " ;;
+    esac
+    newlp=$(tr ' ' '\n' <<< "$lp" | grep -xE -- '-l(dl|pthread|m|rt)' | tr '\n' ' ' || true)
+    newlp="${newlp% }"
+    lp=$(tr ' ' '\n' <<< "$lp" | grep -vxE -- '-l(dl|pthread|m|rt)' | sed '/^$/d' | tr '\n' ' ')
+    ;;
+esac
+[ "$lp" = "$wantlp" ] || [ "$lp" = "${wantlp/-lcharset /}" ] \
   || { echo "zig-libarchive: unexpected Libs.private in libarchive.pc ($lp):" >&2; cat "$pcf" >&2; exit 1; }
+# libcrypto on Windows and linux only (macOS: CommonCrypto, in libSystem)
+case "${target_platform}" in
+  osx-*) crypto= ;;
+  *) crypto=" libcrypto" ;;
+esac
 sed -i -E \
-  -e 's/^Libs\.private:.*$/Libs.private: -lbcrypt -ladvapi32/' \
-  -e 's/^Requires\.private:.*$/Requires.private: zlib bzip2 liblzma liblz4 libzstd libxml-2.0 iconv libcrypto/' \
+  -e "s/^Libs\.private:.*\$/Libs.private: ${newlp}/" \
+  -e "s/^Requires\.private:.*\$/Requires.private: zlib bzip2 liblzma liblz4 libzstd libxml-2.0 iconv${crypto}/" \
   "$pcf"
 zig-toolchain close-pc "$pcf"
 req=$(sed -n -E 's/^Requires: *//p' "$pcf" | tr ', ' '\n\n' | sed '/^$/d' | sort | tr '\n' ' ')
-[ "$req" = "bzip2 iconv libcrypto liblz4 liblzma libxml-2.0 libzstd zlib " ] \
+wantreq="bzip2 iconv libcrypto liblz4 liblzma libxml-2.0 libzstd zlib "
+[ -n "$crypto" ] || wantreq="${wantreq/libcrypto /}"
+[ "$req" = "$wantreq" ] \
   || { echo "zig-libarchive: unexpected Requires in libarchive.pc ($req):" >&2; cat "$pcf" >&2; exit 1; }
 install -Dm644 COPYING "$z/licenses/libarchive/COPYING"
