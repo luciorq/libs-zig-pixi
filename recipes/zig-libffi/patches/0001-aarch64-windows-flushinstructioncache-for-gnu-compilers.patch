@@ -1,0 +1,26 @@
+aarch64 Windows: flush the instruction cache with FlushInstructionCache
+also for a GNU-compatible compiler (clang/gcc targeting MinGW), not only
+for MSVC. ffi_clear_cache tested __GNUC__ before _WIN32, so clang for
+aarch64-windows-gnu emitted __builtin___clear_cache, a call to
+compiler-rt's __clear_cache; zig 0.17.1's compiler_rt has none for
+aarch64-windows, and every program using libffi.a failed to link
+("lld-link: error: undefined symbol: __clear_cache"; slice7, zig-libffi
+win-arm64). FlushInstructionCache is what Windows documents for code
+written at run time and what the MSVC build already calls; linux
+(__builtin___clear_cache) and macOS (sys_icache_invalidate) are unchanged.
+
+--- a/src/aarch64/ffi.c
++++ b/src/aarch64/ffi.c
+@@ -81,10 +81,10 @@
+ {
+ #if defined (__clang__) && defined (__APPLE__)
+   sys_icache_invalidate (start, (char *)end - (char *)start);
+-#elif defined (__GNUC__)
+-  __builtin___clear_cache (start, end);
+ #elif defined (_WIN32)
+   FlushInstructionCache(GetCurrentProcess(), start, (char*)end - (char*)start);
++#elif defined (__GNUC__)
++  __builtin___clear_cache (start, end);
+ #else
+ #error "Missing builtin to flush instruction cache"
+ #endif

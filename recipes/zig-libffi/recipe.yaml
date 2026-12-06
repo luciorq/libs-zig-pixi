@@ -1,0 +1,115 @@
+# zig-libffi: libffi (portable foreign function interface: calls a C
+# function described at run time, and closures), static only, for Windows
+# (win-64, win-arm64), linux (linux-64, linux-aarch64) and macOS (osx-64,
+# osx-arm64), cross-built on linux with zig-toolchain through libffi's own
+# autotools build (D1). For zig-glib (gobject's generic marshaller) and R
+# packages through it (slice7 D180, D182). The hand-written assembly as
+# configure.host picks it per target: x86_64 unix64.S (with win64.S for
+# the ms_abi calls) on linux and macOS, win64.S on Windows; aarch64 sysv.S
+# everywhere (ELF, Mach-O and, for a non-MSVC compiler, COFF). Installed
+# under the private sub-prefix zig-libs/<dir>/ (D2; Library/zig-libs/ on
+# Windows, slice7 D168): lib/libffi.a, include/{ffi,ffitarget}.h,
+# lib/pkgconfig/libffi.pc (closed, relocatable), licenses/libffi/.
+context:
+  version: ${{ libffi_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+
+package:
+  name: zig-libffi
+  version: ${{ version }}
+
+source:
+  - url: https://github.com/libffi/libffi/releases/download/v${{ version }}/libffi-${{ version }}.tar.gz
+    sha256: ec4eced49619165c5a18a66b00a0a501250e74eb1b0e7b6547c8beabf95a98e2
+    patches:
+      # aarch64 Windows: FlushInstructionCache instead of compiler-rt's
+      # __clear_cache, which zig does not have for that target (the patch
+      # says why)
+      - patches/0001-aarch64-windows-flushinstructioncache-for-gnu-compilers.patch
+  # the package test (tests/pkgtest2.zig, tests/smoke/libffi.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11): the upstream-zig leg sets ZIG_BIN to PyPI
+      # ziglang's zig; empty means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # exact: puts make and llvm-tools in the hash (variants.yaml);
+    # llvm-tools is libtool's NM (zig-toolchain configure)
+    - make ==${{ make }}
+    - llvm-tools ==${{ llvm_tools }}
+  run_exports:
+    weak:
+      # libffi keeps its ABI within 3.x (soname libffi.so.8 since 3.4)
+      - ${{ pin_subpackage("zig-libffi", upper_bound="x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libffi.a
+          - ${{ sub }}/include/ffi.h
+          - ${{ sub }}/include/ffitarget.h
+          - ${{ sub }}/lib/pkgconfig/libffi.pc
+          - ${{ sub }}/licenses/libffi/LICENSE
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library, no shared object or dylib, no libtool archive; no
+        # programs, no info or man pages
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
+          - "**/*.la"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+  # tests/pkgtest2.zig (its header says what it checks): libffi.pc names
+  # -lffi; the relocated .pc resolves to existing paths, no absolute prefix
+  # in it, no build path in libffi.a, no dllexport directive (FFI_API is
+  # empty for a static MinGW build), and tests/smoke/libffi.c links (and
+  # runs where the host has the target's OS and arch: C functions called
+  # through ffi_call with mixed arguments, a struct return and a variadic
+  # call, and a closure called through its trampoline; on linux it also
+  # links into a shared object). One plain command for bash (linux) and
+  # cmd.exe (Windows).
+  - script:
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lffi ${{ zt }} libffi zig-libs-tests/smoke/libffi.c
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/libffi.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://sourceware.org/libffi/
+  license: MIT
+  license_file: LICENSE
+  summary: libffi (portable foreign function interface library), static library built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/libffi/libffi

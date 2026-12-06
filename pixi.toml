@@ -147,6 +147,7 @@ depends-on = [
   { task = "build", args = ["zig-libarchive", "{{ subdir }}"] },
   { task = "build", args = ["zig-mariadb-connector-c", "{{ subdir }}"] },
   { task = "build", args = ["zig-pixman", "{{ subdir }}"] },
+  { task = "build", args = ["zig-libffi", "{{ subdir }}"] },
   { task = "build", args = ["zig-fontconfig", "{{ subdir }}"] },
   { task = "build", args = ["zig-cairo", "{{ subdir }}"] },
   { task = "build", args = ["zig-lcms2", "{{ subdir }}"] },

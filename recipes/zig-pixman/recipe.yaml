@@ -1,18 +1,22 @@
 # zig-pixman: pixman (low-level pixel manipulation: compositing, gradients,
 # transformed images, regions; cairo's rasterizer), static only, for
-# Windows (win-64, win-arm64), cross-built on linux with zig-toolchain
-# through pixman's own meson build (D1; slice5 D145, D146: Rtools45's
+# Windows (win-64, win-arm64), linux (linux-64, linux-aarch64) and macOS
+# (osx-64, osx-arm64), cross-built on linux with zig-toolchain through
+# pixman's own meson build (D1; slice5 D145, D146: Rtools45's
 # 0.46.4, the version of conda-forge's pixman that r-zig's own
 # winCairo.dll imports, S5-F4). SIMD as upstream picks it per arch (x86_64:
 # MMX, SSE2, SSSE3 with cpuid detection at run time; aarch64: A64 NEON).
-# Installed under the private sub-prefix Library/zig-libs/<zig triple>/
-# (D2): lib/libpixman-1.a, include/pixman-1/pixman.h and pixman-version.h,
+# Installed under the private sub-prefix zig-libs/<dir>/ (D2;
+# Library/zig-libs/ on Windows, slice7 D168): lib/libpixman-1.a, include/pixman-1/pixman.h and pixman-version.h,
 # lib/pkgconfig/pixman-1.pc (meson's, closed and relocatable),
 # licenses/pixman/. For zig-cairo, and R packages through it.
 context:
   version: ${{ pixman_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
 
 package:
   name: zig-pixman
@@ -23,13 +27,13 @@ source:
   # sha256 is of the file whose sha512 matched it)
   - url: https://www.cairographics.org/releases/pixman-${{ version }}.tar.gz
     sha256: d09c44ebc3bd5bee7021c79f922fe8fb2fb57f7320f55e97ff9914d2346a591c
-  # the package test (tests/pkgtest.zig, tests/smoke/pixman.c), for
+  # the package test (tests/pkgtest2.zig, tests/smoke/pixman-v2.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -72,29 +76,36 @@ tests:
           - ${{ sub }}/lib/pkgconfig/pixman-1.pc
           - ${{ sub }}/licenses/pixman/COPYING
         # static only (D3): no DLL, no import library, no MSVC-named
-        # library, no programs, no tests or demos
+        # library, no shared object or dylib, no programs, no tests or
+        # demos
         not_exists:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.exe"
           - ${{ sub }}/bin/**
           - ${{ sub }}/share/**
-  # tests/pkgtest.zig (its header says what it checks): pixman-1.pc names
+  # tests/pkgtest2.zig (its header says what it checks): pixman-1.pc names
   # -lpixman-1; the relocated .pc resolves to existing paths, no absolute
   # prefix in it, no build path in libpixman-1.a, no dllexport directive
-  # (static build: PIXMAN_API is empty), and tests/smoke/pixman.c links
-  # (and runs, on Windows of the same arch: SRC, OVER and ADD composites in
-  # a8r8g8b8, r5g6b5 and a8 with an a8 mask, a linear gradient, scaled
-  # nearest and bilinear composites, a region, and composites from four
-  # threads, every pixel compared with values computed in the test). One
-  # plain command for bash (linux) and cmd.exe (Windows).
+  # (static build: PIXMAN_API is empty), and tests/smoke/pixman-v2.c links
+  # (and runs where the host has the target's OS and arch: SRC, OVER and
+  # ADD composites in a8r8g8b8, r5g6b5 and a8 with an a8 mask, a linear
+  # gradient, scaled nearest and bilinear composites, a region, and
+  # composites from four threads, every pixel compared with values
+  # computed in the test; on linux it also links into a shared object).
+  # pixman-v2.c is pixman.c with the four threads also on linux and macOS
+  # (pthreads; pixman.c, which the published Windows builds carry, runs
+  # them on Windows only). One plain command for bash (linux) and cmd.exe
+  # (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -lpixman-1 ${{ zt }} pixman-1 zig-libs-tests/smoke/pixman.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lpixman-1 ${{ zt }} pixman-1 zig-libs-tests/smoke/pixman-v2.c
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
-        - zig-libs-tests/smoke/pixman.c
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/pixman-v2.c
     requirements:
       build:
         - zig ==${{ zig }}
@@ -105,5 +116,5 @@ about:
   homepage: https://pixman.org/
   license: MIT
   license_file: COPYING
-  summary: pixman (low-level pixel manipulation library), static library for Windows built with zig (private zig-libs sub-prefix)
+  summary: pixman (low-level pixel manipulation library), static library built with zig (private zig-libs sub-prefix)
   repository: https://gitlab.freedesktop.org/pixman/pixman

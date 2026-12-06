@@ -269,3 +269,5 @@ poppler_data_version:
 # slice6 (D158: the font set r-zig bundles on every OS)
 liberation_version:
   - "2.1.5"
+libffi_version:
+  - "3.8.3"
