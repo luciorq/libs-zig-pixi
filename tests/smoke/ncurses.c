@@ -1,11 +1,13 @@
 /* zig-ncurses smoke test: links the static ncursesw and reads terminal
  * descriptions.
  * 1. The test writes a compiled "dumb" entry (the legacy binary format of
- *    ncurses' own dumb: am, bel=^G, cr=\r, cud1=\n, ind=\n, but cols#81
- *    where ncurses has 80) into its own TERMINFO directory, then:
+ *    ncurses' own dumb: am, cols#80, bel=^G, cr=\r, cud1=\n, ind=\n, plus
+ *    it#7, which ncurses' dumb lacks) into its own TERMINFO directory:
  *    setupterm("dumb"), tigetflag/tigetnum/tigetstr, the termcap calls
  *    tgetent/tgetnum/tgetstr (what readline uses), tiparm and keyname.
- *    cols 81 shows the database entry won over the compiled-in dumb.
+ *    it 7 shows the database entry won over the compiled-in dumb (not
+ *    cols: on Windows the console driver replaces cols and lines by the
+ *    console's size, so cols is checked off Windows only).
  * 2. With TERMINFO, TERMINFO_DIRS and HOME at empty directories:
  *    setupterm("xterm-256color") succeeds with colors 256 and setaf. The
  *    library's compiled-in entries (zig-ncurses' --with-fallbacks) must
@@ -61,13 +63,14 @@ static size_t dumb_entry(unsigned char *b) {
   i = put16(b, i, 0432);                 /* magic */
   i = put16(b, i, (int)sizeof names);    /* names, with the NUL */
   i = put16(b, i, 2);                    /* booleans: bw, am */
-  i = put16(b, i, 1);                    /* numbers: cols */
+  i = put16(b, i, 2);                    /* numbers: cols, it */
   i = put16(b, i, nstr);
   i = put16(b, i, (int)sizeof table);
   memcpy(b + i, names, sizeof names); i += (int)sizeof names;
   b[i++] = 0; b[i++] = 1;                /* bw no, am yes */
   if (i % 2) b[i++] = 0;
-  i = put16(b, i, 81);                   /* cols (ncurses' dumb: 80) */
+  i = put16(b, i, 80);                   /* cols */
+  i = put16(b, i, 7);                    /* it (init_tabs; ncurses' dumb has none) */
   for (k = 0; k < nstr; k++) {
     int off = -1;
     if (k == 1) off = 0;                 /* bel */
@@ -115,7 +118,10 @@ int main(void) {
   if (setupterm("dumb", 1, &err) != OK) FAIL("setupterm(dumb) failed, err=%d", err);
   if (tigetflag("am") != 1) FAIL("tigetflag(am)=%d", tigetflag("am"));
   if (tigetflag("bw") != 0) FAIL("tigetflag(bw)=%d", tigetflag("bw"));
-  if (tigetnum("cols") != 81) FAIL("tigetnum(cols)=%d (81: the TERMINFO entry, 80: the compiled-in one)", tigetnum("cols"));
+  if (tigetnum("it") != 7) FAIL("tigetnum(it)=%d (7: the TERMINFO entry; the compiled-in dumb has none)", tigetnum("it"));
+#ifndef _WIN32
+  if (tigetnum("cols") != 80) FAIL("tigetnum(cols)=%d", tigetnum("cols"));
+#endif
   s = tigetstr("cr");
   if (s == NULL || s == (char *)-1 || strcmp(s, "\r") != 0) FAIL("tigetstr(cr)");
   s = tigetstr("ind");
@@ -128,7 +134,10 @@ int main(void) {
 
   /* the termcap interface readline uses */
   if (tgetent(tc, "dumb") != 1) FAIL("tgetent(dumb)");
-  if (tgetnum("co") != 81) FAIL("tgetnum(co)=%d", tgetnum("co"));
+  if (tgetnum("it") != 7) FAIL("tgetnum(it)=%d", tgetnum("it"));
+#ifndef _WIN32
+  if (tgetnum("co") != 80) FAIL("tgetnum(co)=%d", tgetnum("co"));
+#endif
   if (tgetflag("am") != 1) FAIL("tgetflag(am)");
   s = tgetstr("do", &area);
   if (s == NULL || strcmp(s, "\n") != 0) FAIL("tgetstr(do)");
