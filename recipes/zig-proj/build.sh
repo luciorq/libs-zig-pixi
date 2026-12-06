@@ -43,7 +43,8 @@ cmake --install _build
 # libraries as shell32.lib/ole32.lib, which no MinGW link resolves, and
 # proj.pc is the interface (DESIGN 5.5); zig-gdal finds PROJ through its
 # own FindPROJ module.
-rm -f "${ZIG_LIBS_PREFIX}"/lib/*.dll.a "${ZIG_LIBS_PREFIX}"/lib/*.lib
+rm -f "${ZIG_LIBS_PREFIX}"/lib/*.dll.a "${ZIG_LIBS_PREFIX}"/lib/*.lib \
+  "${ZIG_LIBS_PREFIX}"/lib/*.so* "${ZIG_LIBS_PREFIX}"/lib/*.dylib
 rm -rf "${ZIG_LIBS_PREFIX}/bin" "${ZIG_LIBS_PREFIX}/share/man" "${ZIG_LIBS_PREFIX}/share/doc" \
   "${ZIG_LIBS_PREFIX}/share/bash-completion" "${ZIG_LIBS_PREFIX}/lib/cmake/proj" \
   "${ZIG_LIBS_PREFIX}/lib/cmake/proj4"
@@ -58,6 +59,18 @@ rmdir "${ZIG_LIBS_PREFIX}/lib/cmake" 2>/dev/null || true
 # src/lib_proj.cmake links on WIN32.
 pc="${ZIG_LIBS_PREFIX}/lib/pkgconfig/proj.pc"
 echo "zig-proj: proj.pc as installed:"; cat "$pc"
-zig-toolchain close-pc --libs "-lc++ -lole32 -lshell32" "$pc"
+# On linux and macOS PROJ's non-MinGW branch lists CMake's implicit C++
+# link libraries instead, which with zig c++ are absolute paths of the
+# libc++abi.a and libc++.a zig built in its cache (`-l/<cache>/libc++.a`, a
+# build path): they are dropped, -lc++ stands for them; the thread
+# library, -lm and -ldl it lists stay.
+case "${target_platform}" in
+  win-*) zig-toolchain close-pc --libs "-lc++ -lole32 -lshell32" "$pc" ;;
+  *)
+    sed -i -E '/^Libs\.private:/ s# -l/[^ ]*##g' "$pc"
+    if grep -n -e '-l/' "$pc"; then echo "zig-proj: absolute -l path left in proj.pc" >&2; exit 1; fi
+    zig-toolchain close-pc --libs "-lc++" "$pc"
+    ;;
+esac
 echo "zig-proj: proj.pc closed:"; cat "$pc"
 install -Dm644 COPYING "${ZIG_LIBS_PREFIX}/licenses/proj/COPYING"

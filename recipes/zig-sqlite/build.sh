@@ -25,7 +25,15 @@ $RANLIB "${ZIG_LIBS_PREFIX}/lib/libsqlite3.a"
 install -m644 sqlite3.h sqlite3ext.h "${ZIG_LIBS_PREFIX}/include/"
 
 # Windows needs no system library beyond zig's defaults (kernel32), so the
-# closed Libs is -lsqlite3 alone and there is no Requires.
+# closed Libs is -lsqlite3 alone and there is no Requires. On linux the
+# libraries upstream's sqlite3.pc puts in Libs.private (LDFLAGS_MATH,
+# LDFLAGS_DLOPEN, LDFLAGS_PTHREAD: math functions, extension loading,
+# THREADSAFE=1; glibc 2.17 keeps dlopen and pthreads in libdl and
+# libpthread); macOS has them all in libSystem, as upstream's probes find.
+case "${target_platform}" in
+  linux-*) syslibs=" -lm -ldl -lpthread" ;;
+  *) syslibs="" ;;
+esac
 cat > "${ZIG_LIBS_PREFIX}/lib/pkgconfig/sqlite3.pc" <<PC
 prefix=${ZIG_LIBS_PREFIX}
 exec_prefix=\${prefix}
@@ -35,7 +43,7 @@ includedir=\${prefix}/include
 Name: SQLite
 Description: SQL database engine (static, zig-built)
 Version: ${PKG_VERSION}
-Libs: -L\${libdir} -lsqlite3
+Libs: -L\${libdir} -lsqlite3${syslibs}
 Cflags: -I\${includedir}
 PC
 zig-toolchain close-pc "${ZIG_LIBS_PREFIX}/lib/pkgconfig/sqlite3.pc"

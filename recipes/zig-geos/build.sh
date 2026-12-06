@@ -19,11 +19,14 @@ cmake --install _build
 
 # lib<n>.a only, no shell scripts: GEOS installs geos-config into bin/
 # (R packages read geos.pc on Windows).
-rm -f "${ZIG_LIBS_PREFIX}"/lib/*.dll.a "${ZIG_LIBS_PREFIX}"/lib/*.lib
+rm -f "${ZIG_LIBS_PREFIX}"/lib/*.dll.a "${ZIG_LIBS_PREFIX}"/lib/*.lib \
+  "${ZIG_LIBS_PREFIX}"/lib/*.so* "${ZIG_LIBS_PREFIX}"/lib/*.dylib
 rm -rf "${ZIG_LIBS_PREFIX}/bin"
 
 # geos.pc: Libs -lgeos_c, Libs.private -lgeos -lstdc++ -lm; close-pc moves
 # them into Libs and spells the C++ runtime -lc++, as proj.pc and gdal.pc
 # (zig links its libc++ for either spelling).
+echo "zig-geos: geos.pc as installed:"; cat "${ZIG_LIBS_PREFIX}/lib/pkgconfig/geos.pc"
 zig-toolchain close-pc "${ZIG_LIBS_PREFIX}/lib/pkgconfig/geos.pc"
+echo "zig-geos: geos.pc closed:"; cat "${ZIG_LIBS_PREFIX}/lib/pkgconfig/geos.pc"
 install -Dm644 COPYING "${ZIG_LIBS_PREFIX}/licenses/geos/COPYING"
