@@ -271,3 +271,9 @@ liberation_version:
   - "2.1.5"
 libffi_version:
   - "3.8.3"
+icu_version:
+  - "78.3"
+glib_version:
+  - "2.88.4"
+pango_version:
+  - "1.58.3"

@@ -30,7 +30,8 @@ cmake -S . -B _build ${CMAKE_ARGS} \
 cmake --build _build
 cmake --install _build
 
-rm -f "${ZIG_LIBS_PREFIX}"/lib/*.dll.a "${ZIG_LIBS_PREFIX}"/lib/*.lib
+rm -f "${ZIG_LIBS_PREFIX}"/lib/*.dll.a "${ZIG_LIBS_PREFIX}"/lib/*.lib \
+  "${ZIG_LIBS_PREFIX}"/lib/*.so* "${ZIG_LIBS_PREFIX}"/lib/*.dylib
 rm -rf "${ZIG_LIBS_PREFIX}/bin" "${ZIG_LIBS_PREFIX}/share/man"
 # share/WebP/cmake stays: install(EXPORT) and configure_package_config_file
 # locate the prefix from the file's own directory, so it is relocatable

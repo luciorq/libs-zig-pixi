@@ -1,13 +1,18 @@
 # zig-fribidi: GNU FriBidi, static only, for Windows (win-64, win-arm64),
-# cross-built on linux with zig-toolchain through FriBidi's own meson build
+# linux (linux-64, linux-aarch64) and macOS (osx-64, osx-arm64), cross-built
+# on linux with zig-toolchain through FriBidi's own meson build
 # (D1; slice2 D119). Installed under the private sub-prefix
-# Library/zig-libs/<zig triple>/ (D2): lib/libfribidi.a, include/fribidi/,
-# lib/pkgconfig/fribidi.pc (meson's, -DFRIBIDI_LIB_STATIC in Cflags, closed
-# and relocatable), licenses/fribidi/.
+# zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7 D168):
+# lib/libfribidi.a, include/fribidi/, lib/pkgconfig/fribidi.pc (meson's,
+# -DFRIBIDI_LIB_STATIC in Cflags on Windows, closed and relocatable),
+# licenses/fribidi/.
 context:
   version: ${{ fribidi_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
 
 package:
   name: zig-fribidi
@@ -16,13 +21,13 @@ package:
 source:
   - url: https://github.com/fribidi/fribidi/releases/download/v${{ version }}/fribidi-${{ version }}.tar.xz
     sha256: 1b1cde5b235d40479e91be2f0e88a309e3214c8ab470ec8a2744d82a5a9ea05c
-  # the package test (tests/pkgtest.zig, tests/smoke/fribidi.c), for
+  # the package test (tests/pkgtest2.zig, tests/smoke/fribidi.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 1
+  number: 2
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -60,26 +65,30 @@ tests:
           - ${{ sub }}/lib/pkgconfig/fribidi.pc
           - ${{ sub }}/licenses/fribidi/COPYING
         # static only (D3): no DLL, no import library, no MSVC-named
-        # library, no programs, no man pages
+        # library, no shared object or dylib, no programs, no man pages
         not_exists:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.exe"
           - ${{ sub }}/bin/**
           - ${{ sub }}/share/**
-  # tests/pkgtest.zig (its header says what it checks): fribidi.pc has
-  # -DFRIBIDI_LIB_STATIC (fribidi-common.h dllimports otherwise); the
+  # tests/pkgtest2.zig (its header says what it checks): fribidi.pc has
+  # -DFRIBIDI_LIB_STATIC on Windows (fribidi-common.h dllimports
+  # otherwise; meson.build adds it only there, build.sh); the
   # relocated .pc resolves to existing paths, no absolute prefix in it, no
   # build path in libfribidi.a, no dllexport directive, and
-  # tests/smoke/fribidi.c links (and runs, on Windows of the same arch:
-  # mixed Hebrew/Latin text reordered to visual order, the version). One
+  # tests/smoke/fribidi.c links (and runs where the host has the target's
+  # OS and arch: mixed Hebrew/Latin text reordered to visual order, the
+  # version; on linux it also links into a shared object). One
   # plain command for bash (linux) and cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -DFRIBIDI_LIB_STATIC ${{ zt }} fribidi zig-libs-tests/smoke/fribidi.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport ${{ "--require -DFRIBIDI_LIB_STATIC " if target_platform in ["win-64", "win-arm64"] else "" }}${{ zt }} fribidi zig-libs-tests/smoke/fribidi.c
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/pkgtest2.zig
         - zig-libs-tests/smoke/fribidi.c
     requirements:
       build:
@@ -91,5 +100,5 @@ about:
   homepage: https://github.com/fribidi/fribidi
   license: LGPL-2.1-or-later
   license_file: COPYING
-  summary: GNU FriBidi Unicode bidirectional algorithm library, static library for Windows built with zig (private zig-libs sub-prefix)
+  summary: GNU FriBidi Unicode bidirectional algorithm library, static library built with zig (private zig-libs sub-prefix)
   repository: https://github.com/fribidi/fribidi

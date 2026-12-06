@@ -1,14 +1,19 @@
 # zig-libwebp: libwebp, static only, for Windows (win-64, win-arm64),
+# linux (linux-64, linux-aarch64) and macOS (osx-64, osx-arm64),
 # cross-built on linux with zig-toolchain through libwebp's own CMake build
-# (D1). Installed under the private sub-prefix Library/zig-libs/<zig
-# triple>/ (D2): lib/lib{webp,sharpyuv,webpdecoder,webpdemux,webpmux}.a,
+# (D1). Installed under the private sub-prefix zig-libs/<dir>/ (D2;
+# Library/zig-libs/ on Windows, slice7 D168):
+# lib/lib{webp,sharpyuv,webpdecoder,webpdemux,webpmux}.a,
 # include/webp/, lib/pkgconfig/lib{webp,sharpyuv,webpdecoder,webpdemux,
 # webpmux}.pc (upstream's, closed and relocatable), share/WebP/cmake/
 # (relocatable), licenses/libwebp/.
 context:
   version: ${{ libwebp_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
 
 package:
   name: zig-libwebp
@@ -17,13 +22,13 @@ package:
 source:
   - url: https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-${{ version }}.tar.gz
     sha256: e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564
-  # the package test (tests/pkgtest.zig, tests/smoke/libwebp.c), for
+  # the package test (tests/pkgtest2.zig, tests/smoke/libwebp.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -77,21 +82,24 @@ tests:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.exe"
           - ${{ sub }}/bin/**
           - ${{ sub }}/share/man/**
-  # tests/pkgtest.zig (its header says what it checks): libwebp.pc pulls
+  # tests/pkgtest2.zig (its header says what it checks): libwebp.pc pulls
   # libsharpyuv through Requires; the relocated .pc files resolve to
   # existing paths, no absolute prefix in them, no build path in the
   # archives, no C symbol in two archives of the closure, no dllexport
-  # directive, and tests/smoke/libwebp.c links (and runs, on Windows of the
-  # same arch: a lossless encode/decode round trip, the decoder version).
+  # directive, and tests/smoke/libwebp.c links (and runs where the host has
+  # the target's OS and arch: a lossless encode/decode round trip, the
+  # decoder version; on linux it also links into a shared object).
   # One plain command for bash (linux) and cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -lsharpyuv ${{ zt }} libwebp,libwebpdemux,libwebpmux zig-libs-tests/smoke/libwebp.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lsharpyuv ${{ zt }} libwebp,libwebpdemux,libwebpmux zig-libs-tests/smoke/libwebp.c
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/pkgtest2.zig
         - zig-libs-tests/smoke/libwebp.c
     requirements:
       build:
@@ -105,5 +113,5 @@ about:
   license_file:
     - COPYING
     - PATENTS
-  summary: libwebp WebP image library, static library for Windows built with zig (private zig-libs sub-prefix)
+  summary: libwebp WebP image library, static library built with zig (private zig-libs sub-prefix)
   repository: https://chromium.googlesource.com/webm/libwebp

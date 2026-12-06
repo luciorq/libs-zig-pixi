@@ -37,7 +37,7 @@ z="${ZIG_LIBS_PREFIX}"
 # libharfbuzz-icu.a this build does not have; consumers read harfbuzz.pc.
 # Only harfbuzz's own directory: lib/cmake/ also holds zig-libpng's PNG/
 # from the host env.
-rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib
+rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib "$z"/lib/*.so* "$z"/lib/*.dylib
 rm -rf "$z/bin" "$z/lib/cmake/harfbuzz"
 
 # harfbuzz.pc: Requires.private freetype2, Libs.private -lm; close-pc

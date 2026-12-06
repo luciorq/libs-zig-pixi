@@ -1,15 +1,19 @@
 # zig-brotli: Brotli (libbrotlicommon, libbrotlidec, libbrotlienc), static
-# only, for Windows (win-64, win-arm64), cross-built on linux with
-# zig-toolchain through brotli's own CMake build (D1). Installed under the
-# private sub-prefix Library/zig-libs/<zig triple>/ (D2):
-# lib/libbrotli{common,dec,enc}.a, include/brotli/,
+# only, for Windows (win-64, win-arm64), linux (linux-64, linux-aarch64)
+# and macOS (osx-64, osx-arm64), cross-built on linux with zig-toolchain
+# through brotli's own CMake build (D1). Installed under the private
+# sub-prefix zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7
+# D168): lib/libbrotli{common,dec,enc}.a, include/brotli/,
 # lib/pkgconfig/libbrotli{common,dec,enc}.pc (closed, relocatable; dec and
 # enc Require libbrotlicommon), licenses/brotli/. freetype reads
 # libbrotlidec.
 context:
   version: ${{ brotli_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
 
 package:
   name: zig-brotli
@@ -18,13 +22,13 @@ package:
 source:
   - url: https://github.com/google/brotli/archive/refs/tags/v${{ version }}.tar.gz
     sha256: 816c96e8e8f193b40151dad7e8ff37b1221d019dbcb9c35cd3fadbfe6477dfec
-  # the package test (tests/pkgtest.zig, tests/smoke/brotli.c), for
+  # the package test (tests/pkgtest2.zig, tests/smoke/brotli.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -65,28 +69,31 @@ tests:
           - ${{ sub }}/lib/pkgconfig/libbrotlienc.pc
           - ${{ sub }}/licenses/brotli/LICENSE
         # static only (D3): no DLL, no import library, no MSVC-named
-        # library, no -static suffixed archive; no brotli program, no man
-        # pages
+        # library, no shared object or dylib, no -static suffixed archive;
+        # no brotli program, no man pages
         not_exists:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.exe"
           - "**/*-static.a"
           - ${{ sub }}/bin/**
           - ${{ sub }}/share/**
-  # tests/pkgtest.zig (its header says what it checks): the relocated .pc
+  # tests/pkgtest2.zig (its header says what it checks): the relocated .pc
   # files resolve to existing paths (dec and enc pull libbrotlicommon
   # through Requires), no absolute prefix in them, no build path in the
   # archives, no C symbol in two of the three archives, no dllexport
-  # directive, and tests/smoke/brotli.c links (and runs, on Windows of the
-  # same arch: an encode/decode round trip). One plain command for bash
-  # (linux) and cmd.exe (Windows).
+  # directive, and tests/smoke/brotli.c links (and runs where the host has
+  # the target's OS and arch: an encode/decode round trip; on linux it
+  # also links into a shared object). One plain command for bash (linux)
+  # and cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport ${{ zt }} libbrotlidec,libbrotlienc zig-libs-tests/smoke/brotli.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport ${{ zt }} libbrotlidec,libbrotlienc zig-libs-tests/smoke/brotli.c
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/pkgtest2.zig
         - zig-libs-tests/smoke/brotli.c
     requirements:
       build:
@@ -98,5 +105,5 @@ about:
   homepage: https://github.com/google/brotli
   license: MIT
   license_file: LICENSE
-  summary: Brotli compression (libbrotlicommon, libbrotlidec, libbrotlienc), static libraries for Windows built with zig (private zig-libs sub-prefix)
+  summary: Brotli compression (libbrotlicommon, libbrotlidec, libbrotlienc), static libraries built with zig (private zig-libs sub-prefix)
   repository: https://github.com/google/brotli

@@ -1,0 +1,37 @@
+macOS without an SDK (slice7 D172): zig ships no Apple frameworks, so
+meson's appleframeworks dependency (ApplicationServices for the CoreText
+probe, CoreFoundation and ApplicationServices for every darwin build) is
+not found and, being required, stops the configure. Here the probe's
+dependency is optional, and the frameworks are linked only when CoreText
+is available; without them Pango builds its fontconfig/FreeType backend
+only, as on linux (pango-language.c's default language then comes from
+the locale environment variables, the linux code path). Unchanged where
+the SDK has the frameworks.
+
+--- a/meson.build
++++ b/meson.build
+@@ -347,18 +347,20 @@
+   # for viewer-cocoa.m
+   add_languages('objc', native : false)
+ 
+-  has_core_text = cc.links('''#include <CoreText/CoreText.h>
++  # Without the Apple frameworks (a cross build without a macOS SDK)
++  # Pango builds its fontconfig/FreeType backend only, as on linux
++  appserv_dep = dependency('appleframeworks', modules: 'ApplicationServices', required: false)
++  has_core_text = appserv_dep.found() and cc.links('''#include <CoreText/CoreText.h>
+                               int main (void) {
+                                 CTGetCoreTextVersion ();
+                                 return 0;
+                               }''',
+                            name: 'CoreText availability',
+-                           dependencies: dependency('appleframeworks', modules: 'ApplicationServices'))
++                           dependencies: appserv_dep)
+   if has_core_text
+     pango_conf.set('HAVE_CORE_TEXT', 1)
++    pango_deps += dependency('appleframeworks', modules: [ 'CoreFoundation', 'ApplicationServices' ])
+   endif
+-
+-  pango_deps += dependency('appleframeworks', modules: [ 'CoreFoundation', 'ApplicationServices' ])
+ endif
+ 
+ # Check for dwrite_3.h (from more recent Windows SDK or mingw-w64)

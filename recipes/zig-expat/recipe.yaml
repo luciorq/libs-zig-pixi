@@ -1,14 +1,19 @@
-# zig-expat: expat, static only, for Windows (win-64, win-arm64), cross-built
-# on linux with zig-toolchain. Installed under the private sub-prefix
-# Library/zig-libs/<zig triple>/ (D2): lib/libexpat.a,
+# zig-expat: expat, static only, for Windows (win-64, win-arm64), linux
+# (linux-64, linux-aarch64) and macOS (osx-64, osx-arm64), cross-built on
+# linux with zig-toolchain. Installed under the private sub-prefix
+# zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7 D168):
+# lib/libexpat.a,
 # include/{expat,expat_config,expat_external}.h, lib/pkgconfig/expat.pc
 # (closed, relocatable, -DXML_STATIC in Cflags), lib/cmake/expat-<v>/,
 # licenses/expat/.
 context:
   version: ${{ expat_version }}
   tag: R_${{ version | replace(".", "_") }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
 
 package:
   name: zig-expat
@@ -17,13 +22,13 @@ package:
 source:
   - url: https://github.com/libexpat/libexpat/releases/download/${{ tag }}/expat-${{ version }}.tar.xz
     sha256: 71df8f40706a7bb0a80a5367079ea75d91da4f8c65c58ec59bcdfbf7decdab9f
-  # the package test (tests/pkgtest.zig, tests/smoke/expat.c), for
+  # the package test (tests/pkgtest2.zig, tests/smoke/expat.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 1
+  number: 2
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -59,22 +64,26 @@ tests:
           - ${{ sub }}/include/expat_external.h
           - ${{ sub }}/lib/pkgconfig/expat.pc
           - ${{ sub }}/licenses/expat/COPYING
-        # static only (D3): no DLL, no import library, no MSVC-named library
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library, no shared object or dylib
         not_exists:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/libexpatMD.a"
           - "**/libexpatMT.a"
-  # tests/pkgtest.zig (its header says what it checks): the relocated .pc
+  # tests/pkgtest2.zig (its header says what it checks): the relocated .pc
   # resolves to existing paths, no absolute prefix in it, no build path in
-  # libexpat.a, and tests/smoke/expat.c links (and runs, on Windows of the
-  # same arch). One plain command for bash (linux) and cmd.exe (Windows).
+  # libexpat.a, and tests/smoke/expat.c links (and runs where the host has
+  # the target's OS and arch; on linux it also links into a shared object).
+  # One plain command for bash (linux) and cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- ${{ zt }} expat zig-libs-tests/smoke/expat.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- ${{ zt }} expat zig-libs-tests/smoke/expat.c
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/pkgtest2.zig
         - zig-libs-tests/smoke/expat.c
     requirements:
       build:
@@ -85,5 +94,5 @@ about:
   homepage: https://libexpat.github.io/
   license: MIT
   license_file: COPYING
-  summary: expat XML parser, static library for Windows built with zig (private zig-libs sub-prefix)
+  summary: expat XML parser, static library built with zig (private zig-libs sub-prefix)
   repository: https://github.com/libexpat/libexpat

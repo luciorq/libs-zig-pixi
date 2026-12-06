@@ -198,7 +198,8 @@ pub fn cSymbolDefined(line: []const u8) ?[]const u8 {
     if (first.len == 1) return null; // `U name`
     if (t.len != 1 or sym.len == 0 or !std.ascii.isUpper(t[0])) return null;
     if (mem.indexOfScalar(u8, "UWVCI", t[0]) != null) return null;
-    if (mem.eql(u8, sym, "__clang_call_terminate")) return null;
+    // Mach-O adds a leading underscore to every C symbol name
+    if (mem.eql(u8, sym, "__clang_call_terminate") or mem.eql(u8, sym, "___clang_call_terminate")) return null;
     if (mem.startsWith(u8, sym, "_Z") or mem.startsWith(u8, sym, "__Z") or sym[0] == '.' or sym[0] == '?') return null;
     return sym;
 }
@@ -592,6 +593,7 @@ test "C-linkage definitions in llvm-nm output" {
     try testing.expect(cSymbolDefined("0000000000000000 T _ZN4geos4geom8Geometry4areaEv") == null);
     try testing.expect(cSymbolDefined("0000000000000000 R .refptr.x") == null);
     try testing.expect(cSymbolDefined("0000000000000000 T __clang_call_terminate") == null);
+    try testing.expect(cSymbolDefined("0000000000000000 T ___clang_call_terminate") == null);
     try testing.expect(cSymbolDefined("libz.a(adler32.c.obj):") == null);
 }
 

@@ -1,0 +1,160 @@
+# zig-glib: GLib (glib, gobject, gmodule, gthread, gio, girepository),
+# static only, for Windows (win-64, win-arm64), linux (linux-64,
+# linux-aarch64) and macOS (osx-64, osx-arm64), cross-built on linux with
+# zig-toolchain through GLib's own meson build (D1), on zig-zlib,
+# zig-libffi and zig-pcre2 (slice7 D180, D182: for pango and cairo on
+# linux and macOS). iconv: glibc's on linux, zig-libiconv's on macOS,
+# GLib's built-in win_iconv on Windows. gettext: glibc's on linux,
+# proxy-libintl (a stub: no translations) on macOS and Windows. Installed under the
+# private sub-prefix zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows,
+# slice7 D168): lib/lib{glib,gobject,gmodule,gthread,gio,girepository}-2.0.a
+# (and lib/libintl.a, include/libintl.h of proxy-libintl on macOS and
+# Windows), include/glib-2.0/, include/gio-unix-2.0/ (unix) or
+# include/gio-win32-2.0/ (Windows), lib/glib-2.0/include/glibconfig.h,
+# lib/pkgconfig/*.pc (closed, relocatable), bin/glib-mkenums and
+# bin/glib-genmarshal (Python, for a consumer's build), licenses/glib/.
+context:
+  version: ${{ glib_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # proxy-libintl's libintl.a: GLib's fallback where the C library has no
+  # gettext (macOS, Windows)
+  intl: ${{ target_platform in ["osx-64", "osx-arm64", "win-64", "win-arm64"] }}
+
+package:
+  name: zig-glib
+  version: ${{ version }}
+
+source:
+  - url: https://download.gnome.org/sources/glib/${{ (version | split(".") | list)[:2] | join(".") }}/glib-${{ version }}.tar.xz
+    sha256: 25fd169f3b2f91fe2391ad297883ce0fcf30c69fc789ffd1c9672d1332b1c5a8
+    patches:
+      # Windows: zig's MinGW headers have no WinRT headers; GIO's UWP
+      # package enumeration becomes a NOT_SUPPORTED stub (the patch says
+      # why)
+      - patches/0001-gio-win32-uwp-package-parser-stub-without-winrt-headers.patch
+  # proxy-libintl 0.5, the version and file of GLib's
+  # subprojects/proxy-libintl.wrap (meson would download it); used where
+  # the C library has no gettext (build.sh)
+  - url: https://github.com/frida/proxy-libintl/archive/refs/tags/0.5.tar.gz
+    sha256: f7a1cbd7579baaf575c66f9d99fb6295e9b0684a28b095967cfda17857595303
+    target_directory: subprojects/proxy-libintl-0.5
+  # the package test (tests/pkgtest2.zig, tests/smoke/glib.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11): the upstream-zig leg sets ZIG_BIN to PyPI
+      # ziglang's zig; empty means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # meson and ninja, exact: in the hash (variants.yaml); python runs
+    # meson and GLib's generators (gdbus-codegen, glib-mkenums; standard
+    # library only). pkgconf finds zlib, libffi and libpcre2-8 for meson
+    # (the cross file's pkg-config; PKG_CONFIG_LIBDIR is the host's
+    # zig-libs).
+    - meson ==${{ meson }}
+    - ninja ==${{ ninja }}
+    - python ==${{ python }}
+    - pkgconf ==${{ pkgconf }}
+  host:
+    - zig-zlib
+    - zig-libffi
+    - zig-pcre2
+    # macOS: iconv lives in /usr/lib/libiconv.2.dylib, not libSystem, and
+    # zig ships no stub for it (only libSystem.tbd), so GLib's iconv
+    # dependency is GNU libiconv from zig-libiconv (libiconv_* names, as
+    # conda-forge's glib on macOS); linux uses glibc's, Windows GLib's
+    # built-in win_iconv (build.sh)
+    - if: osx
+      then:
+        - zig-libiconv
+  run_exports:
+    weak:
+      # GLib keeps its ABI within 2.x (soname libglib-2.0.so.0)
+      - ${{ pin_subpackage("zig-glib", upper_bound="x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libglib-2.0.a
+          - ${{ sub }}/lib/libgobject-2.0.a
+          - ${{ sub }}/lib/libgmodule-2.0.a
+          - ${{ sub }}/lib/libgthread-2.0.a
+          - ${{ sub }}/lib/libgio-2.0.a
+          - ${{ sub }}/include/glib-2.0/glib.h
+          - ${{ sub }}/include/glib-2.0/glib-object.h
+          - ${{ sub }}/include/glib-2.0/gmodule.h
+          - ${{ sub }}/include/glib-2.0/gio/gio.h
+          - ${{ sub }}/lib/glib-2.0/include/glibconfig.h
+          - ${{ sub }}/lib/pkgconfig/glib-2.0.pc
+          - ${{ sub }}/lib/pkgconfig/gobject-2.0.pc
+          - ${{ sub }}/lib/pkgconfig/gmodule-2.0.pc
+          - ${{ sub }}/lib/pkgconfig/gthread-2.0.pc
+          - ${{ sub }}/lib/pkgconfig/gio-2.0.pc
+          - ${{ sub }}/bin/glib-mkenums
+          - ${{ sub }}/bin/glib-genmarshal
+          - ${{ sub }}/licenses/glib/COPYING
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library, no shared object or dylib; no target programs, no data
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
+          - "**/*.exe"
+          - ${{ sub }}/bin/gio
+          - ${{ sub }}/bin/gdbus
+          - ${{ sub }}/libexec/**
+          - ${{ sub }}/share/**
+  # tests/pkgtest2.zig (its header says what it checks): the .pc closure
+  # of glib-2.0, gobject-2.0, gmodule-2.0 and gio-2.0 names GLib's
+  # archives and its dependencies' (-lpcre2-8, -lffi, -lz; -lintl where
+  # proxy-libintl is used; -liconv on macOS only); the relocated .pc
+  # resolves to existing paths, no absolute prefix in it, no build path in the archives, no C symbol
+  # in two archives of the closure, no dllexport directive, and
+  # tests/smoke/glib.c links (and runs where the host has the target's OS
+  # and arch: a hash table, printf, UTF-8, iconv and a regex, a GObject
+  # type with a property and a signal through libffi, GIO streams and
+  # zlib; on linux it also links into a shared object). One plain command
+  # for bash (linux) and cmd.exe (Windows).
+  - script:
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lglib-2.0 --require -lgobject-2.0 --require -lgio-2.0 --require -lpcre2-8 --require -lffi --require -lz ${{ "--require -lintl " if intl else "--forbid -lintl " }}${{ "--require -liconv " if target_platform in ["osx-64", "osx-arm64"] else "--forbid -liconv " }}${{ zt }} glib-2.0,gobject-2.0,gmodule-2.0,gio-2.0 zig-libs-tests/smoke/glib.c
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/glib.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://gitlab.gnome.org/GNOME/glib
+  license: LGPL-2.1-or-later
+  # COPYING is a symlink to LICENSES/LGPL-2.1-or-later.txt
+  license_file: LICENSES/LGPL-2.1-or-later.txt
+  summary: GLib (with GObject, GModule and GIO), static library built with zig (private zig-libs sub-prefix)
+  repository: https://gitlab.gnome.org/GNOME/glib
