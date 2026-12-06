@@ -394,7 +394,7 @@ zig's own Mach-O linker exports ___dso_handle and __mh_dylib_header from
 every dylib (conda-forge's zig avoids it with a patch); static archives
 are not affected, so our packages are not, but any dylib or executable
 we link on macOS after the switch needs an `nm -gU` check (flang links
-libomp through ld64.lld). We do not read flang's zig-toolchain.txt.
+libomp through ld64.lld). We do not read flang's zig-toolchain.txt. Also (flang-pixi, 2026-12-06): upstream zig rejects `--exclude-libs` (conda-forge's zig drops it), so flang's shims drop it; zig-toolchain's flags.zig drops other options zig rejects but not this one: add it before the D194 switch.
 
 **S7-F29 V (r-zig's Windows stress, 2026-12-06).** r-zig's stress env had
 listed only 42 of our 69 published win-64 packages (hand-kept subset), so
@@ -549,3 +549,32 @@ on missing text, any zig-poppler error, or a leftover zpd*.tmp; its first
 real run is the PR CI's windows-latest and windows-11-arm jobs (the gate
 of D212). Windows variant hashes change (poppler-data's version enters
 the hash). Pushed to r-zig's local channel.
+
+**S7-F45 V. First native macOS and Windows test rows of the stack (PR #22
+run 47651399667, #23 run 47655700633, 2026-12-06).** (1) macOS: the C++
+smokes of zig-icu and zig-libtiff (libtiffxx) linked, then aborted with
+`dyld: Library not loaded: @rpath/libc++.1.dylib`. Cause: conda-forge's
+macOS zig carries the opt-in patch Lld.zig-prefer-shared-libcxx; its
+activation sets ZIG_LIBCXX=shared whenever CONDA_BUILD is set, as in
+rattler-build's test env, so `-lc++` linked the env's shared libc++
+(no rpath). Not a package defect: a consumer's link (no CONDA_BUILD)
+gets zig's static libc++, as omega's cross links and the omicron run
+(S7-F23) did. Fix: pkgtest2 removes ZIG_LIBCXX from the smoke links'
+environment. (2) Windows: zig-ncurses' smoke failed on `tigetnum(cols)
+= 120`: with --enable-term-driver the console driver reports the real
+console width, so cols cannot tell the TERMINFO entry from the compiled-in
+one; the smoke now checks a capability no driver adjusts. (3) #22's
+linux-aarch64 leg failed again on the ftp.gnu.org download (its branch
+predates the mirrors of S7-F35; the mirror commit goes into #22 too).
+
+**S7-F46 V. Second native macOS run on omicron (2026-12-06), the recipes
+ported after S7-F23.** Same method (rendered recipe test commands linked
+on omega against osx envs from r-zig's local channel; programs run on
+omicron, x86_64 under Rosetta, temp HOME, no CONDA_PREFIX): 106/106 OK
+for 49 packages x 2 subdirs, incl. gdal, proj, geos, onetbb, hdf5 (the
+pregenerated macOS H5Tinit.c type info, D206), netcdf, icu and icu-coll,
+poppler and poppler-data (CJK with set_data_dir; harness needed PREFIX
+and the sqlite smoke's ../../recipes include), protoc --version
+(libprotoc 29.5), arrow's closure members, mimalloc, libpq, libgit2,
+mariadb, libzmq, ncurses, readline, fftw. With S7-F23: every library R
+links and every ported recipe ran natively on macOS arm64 and x86_64.
