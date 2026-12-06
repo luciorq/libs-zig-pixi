@@ -9,6 +9,7 @@
 # autotools.
 set -euo pipefail
 : "${ZIG_LIBS_PREFIX:?zig-toolchain activation did not run}"
+: "${ZIG_LIBS_DESTDIR:?zig-toolchain activation did not run}"
 # both zigs (D11): $ZIG_BIN when the upstream-zig leg sets it; either way
 # the zig the wrappers run must be the variant's version
 zig_bin="${ZIG_BIN:-}"; v=$("${zig_bin:-zig}" version)
@@ -24,7 +25,10 @@ z="${ZIG_LIBS_PREFIX}"
 # takes POSIX threads, which "work without any flags": zig's MinGW libc
 # links winpthreads itself. That is Rtools45's choice too (its threads.o
 # calls pthread_create); THREADLIBS stays empty, so no -lpthread in the
-# .pc files (checked below and by the recipe test).
+# .pc files (checked below and by the recipe test). On linux and macOS
+# the same options (one build path): POSIX threads, glibc's libpthread
+# (zig links it into every glibc program) or libSystem, again with no
+# flags, so THREADLIBS stays empty there too.
 # SIMD (Rtools45 has none): FFTW picks the codelets at run time
 # (cpuid on x86_64), so enabling them keeps -mcpu=baseline machines working.
 #   x86_64: SSE2, AVX, AVX2 for double and float (conda-forge's set);
@@ -37,7 +41,10 @@ z="${ZIG_LIBS_PREFIX}"
 # "Don't know how to malloc() aligned memory ... try configuring
 # --with-our-malloc". FFTW's own aligned malloc (over plain malloc) is
 # its documented choice for Windows; without SIMD (long double) it is
-# not compiled in, so the option is passed for all three.
+# not compiled in, so the option is passed for all three. linux and macOS
+# would have posix_memalign; the option stays on every OS (one set of
+# options, the same allocator as Windows; fftw_malloc'd memory goes to
+# fftw_free either way).
 case "${ZIG_TOOLCHAIN_TARGET:-}" in
   x86_64-*)  simd="--enable-sse2 --enable-avx --enable-avx2" ;;
   aarch64-*) simd="--enable-neon" ;;
@@ -79,16 +86,17 @@ for prec in double float long-double; do
     # shellcheck disable=SC2086
     make -j"${CPU_COUNT:-2}" $noprog
     # shellcheck disable=SC2086
-    make install $noprog DESTDIR="${PREFIX}/Library"
+    make install $noprog DESTDIR="${ZIG_LIBS_DESTDIR}"
   )
 done
 
-# lib<n>.a only: no libtool archives. lib/cmake/fftw3: autotools writes
+# lib<n>.a only: no libtool archives (and no shared library, which
+# zig-toolchain configure's --disable-shared already leaves out). lib/cmake/fftw3: autotools writes
 # FFTW3*Config.cmake with the configure prefix and an include of
 # FFTW3LibraryDepends.cmake that only the CMake build installs, so the
 # files are broken as installed; consumers use the .pc files. share/ holds
 # the info and man pages; bin/ is empty with the programs left out.
-rm -f "$z"/lib/*.la
+rm -f "$z"/lib/*.la "$z"/lib/*.dll.a "$z"/lib/*.lib "$z"/lib/*.so* "$z"/lib/*.dylib
 rm -rf "$z/lib/cmake/fftw3" "$z/share"
 rmdir "$z/lib/cmake" "$z/bin" 2>/dev/null || true
 [ ! -e "$z/bin" ] || { echo "zig-fftw: unexpected files in bin/:" >&2; ls -R "$z/bin" >&2; exit 1; }
