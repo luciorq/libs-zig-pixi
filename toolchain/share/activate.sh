@@ -6,6 +6,7 @@
 #   CC CXX AR RANLIB    the <triple>-* wrappers
 #   RC WINDRES DLLTOOL  the same, for a Windows target only
 #   CFLAGS CXXFLAGS     -g0 -ffunction-sections -fdata-sections, and
+#   (ASMFLAGS)          the same, linux and macOS only (CMake's ASM), and
 #                       -ffile-prefix-map=$SRC_DIR=. when SRC_DIR is set
 #   ZIG_LIBS_PREFIX     <host prefix>/Library/zig-libs/<dir> (Windows) or
 #                       <host prefix>/zig-libs/<dir> (linux, macOS; slice7
@@ -60,6 +61,13 @@ if [ -n "${_zt_gnu}" ]; then
     export ZIG_LOCAL_CACHE_DIR="${SRC_DIR}/.zig-local-cache"
   fi
   export CFLAGS="${_zt_flags}" CXXFLAGS="${_zt_flags}"
+  # CMake's ASM language reads ASMFLAGS, not CFLAGS: without -g0 and the
+  # prefix map, zstd's .S objects carried DWARF build paths (slice7
+  # S7-F15). Not for Windows: its objects stay as published.
+  case "${_zt_zig}" in
+    *-windows-gnu) ;;
+    *) export ASMFLAGS="${_zt_flags}" ;;
+  esac
   export PKG_CONFIG_LIBDIR="${ZIG_LIBS_PREFIX}/lib/pkgconfig"
   export ZIG_TOOLCHAIN_MESON_CROSS="${_zt_root}/share/zig-toolchain/${_zt_gnu}.ini"
   export CMAKE_ARGS="-G Ninja -DCMAKE_TOOLCHAIN_FILE=${_zt_root}/share/zig-toolchain/${_zt_gnu}.cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=${ZIG_LIBS_PREFIX} -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_SHARED_LIBS=OFF -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF"
