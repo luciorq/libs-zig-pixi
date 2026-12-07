@@ -1,0 +1,21 @@
+The term driver (--enable-term-driver, zig-ncurses' Windows build) loads
+a compiled-in fallback entry (--with-fallbacks) by struct assignment, so
+the terminal's TERMTYPE2 shares the library's static string table and
+arrays. del_curterm() then frees them with _nc_free_termtype2(): heap
+corruption, seen as 0xC0000374 (x64) or a fast-fail 0xC0000409 (arm64)
+in setupterm("xterm-256color") + del_curterm() with no terminfo
+database (slice7 S7-F47). The path without the term driver
+(lib_setup.c) makes a deep copy with _nc_copy_termtype2(); this does
+the same.
+
+--- a/ncurses/tinfo/tinfo_driver.c
++++ b/ncurses/tinfo/tinfo_driver.c
+@@ -183,7 +183,7 @@
+ 
+ 	if (fallback) {
+ 	    T(("found fallback entry"));
+-	    TerminalType(termp) = *fallback;
++	    _nc_copy_termtype2(&(TerminalType(termp)), fallback);
+ 	    status = TGETENT_YES;
+ 	}
+     }

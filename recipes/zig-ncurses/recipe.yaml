@@ -40,6 +40,10 @@ source:
       - https://invisible-island.net/archives/ncurses/ncurses-${{ version }}.tar.gz
       - https://ftp.gnu.org/gnu/ncurses/ncurses-${{ version }}.tar.gz
     sha256: 355b4cbbed880b0381a04c46617b7656e362585d52e9cf84a67e2009b749ff11
+    patches:
+      # the Windows term driver loads a compiled-in entry as a shallow
+      # copy that del_curterm() then frees (the patch says why; S7-F47)
+      - 0001-term-driver-copy-fallback-entry.patch
   # the package test (tests/pkgtest2.zig, tests/smoke/ncurses.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
@@ -48,7 +52,8 @@ source:
 build:
   # 1: compiled-in terminal entries (slice7 D200); build 0 (system
   # databases only) is in r-zig's local channel
-  number: 1
+  # 2: the term-driver fallback fix (0001 patch; slice7 S7-F47)
+  number: 2
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
