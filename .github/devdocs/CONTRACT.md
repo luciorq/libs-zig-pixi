@@ -63,8 +63,16 @@ they differ from this summary.
   zig-font-ttf-liberation 2.1.5, the one noarch package (section 2).
   From slice 7 (slice7/PLAN.md) a library may also be built for
   linux-64, linux-aarch64, osx-64 and osx-arm64; such a recipe is built
-  for all six subdirs with one build number (D167, D174). So far:
-  zig-zlib (build 2).
+  for all six subdirs with one build number (D167, D174). Slice 7 ports
+  R's runtime closure (D180) and adds new recipes, all six subdirs:
+  zig-zlib, zig-zstd, zig-xz, zig-bzip2, zig-brotli, zig-libdeflate,
+  zig-libiconv, zig-expat, zig-pcre2 (JIT), zig-fribidi,
+  zig-libunistring, zig-libpng, zig-pixman, zig-openssl, zig-nghttp2,
+  zig-libssh2, zig-libidn2, zig-libpsl, zig-libcurl, zig-freetype,
+  zig-harfbuzz, zig-fontconfig, zig-cairo, zig-libjpeg, zig-libwebp,
+  zig-libtiff, zig-libxml2; new: zig-libffi 3.8.3, zig-icu 78.3,
+  zig-glib 2.88.4, zig-pango 1.58.3, zig-ncurses 6.6, zig-readline 8.3.
+  The other recipes are still Windows-only until ported.
   `zig-toolchain`
   (linux-64) is the build tool, not for consumers.
 - Only published builds are part of the contract. A consumer never
@@ -158,6 +166,49 @@ they differ from this summary.
   consumers pass a path or set `UDUNITS2_XML_PATH` (R's units ships its
   own copy).
 
+### Run-time behaviour on linux and macOS (slice7/PLAN.md)
+
+What a consumer can rely on beyond the files; the decision ids are
+slice 7's.
+- CA certificates (zig-openssl, and so zig-libcurl; D186, D187): when
+  `SSL_CERT_FILE` and `SSL_CERT_DIR` are unset, the default CA file is
+  `$CONDA_PREFIX/ssl/cacert.pem` when it exists (then no system CA dir
+  is added), else the first existing system bundle (linux
+  `/etc/ssl/certs/ca-certificates.crt`, `/etc/pki/tls/certs/ca-bundle.crt`,
+  `/etc/ssl/ca-bundle.pem`, `/etc/pki/tls/cacert.pem`, `/etc/ssl/cert.pem`,
+  with `/etc/ssl/certs` as dir; macOS `/etc/ssl/cert.pem`). OPENSSLDIR,
+  engines and modules dirs are the neutral, non-existent
+  `/zig-libs/<dir>/...`: `openssl.cnf` only through `OPENSSL_CONF`.
+  zig-libcurl has no compiled-in CA bundle or path (CA fallback on).
+  Windows keeps Schannel and the Windows store.
+- zig-libcurl on unix (D195): OpenSSL, HTTP/2, SFTP/SCP, IDN, PSL, zlib,
+  zstd, brotli; no LDAP, no Kerberos; on macOS no proxy-config priming
+  (no SystemConfiguration framework).
+- iconv (D184, D190): zig-libiconv defines only `libiconv_*`; its
+  `iconv.h` is in plain `include/` on every OS, so code compiled against
+  it must link `-liconv`. On linux glibc's iconv stays for code that
+  uses `<iconv.h>` from the system.
+- zig-fontconfig (D185, D197): with no `FONTCONFIG_FILE`, a compiled-in
+  fallback config on every OS (never the system `/etc/fonts`): linux
+  `/usr/share/fonts`, `/usr/local/share/fonts`, `~/.local/share/fonts`,
+  `~/.fonts`; macOS `/System/Library/Fonts`, `/Library/Fonts`,
+  `~/Library/Fonts`; plus `$CONDA_PREFIX/fonts` when set; cache under
+  `$XDG_CACHE_HOME/fontconfig` (linux) or `~/Library/Caches/fontconfig`;
+  sans/serif/mono aliases as on Windows (D152).
+- zig-pcre2: JIT on for all six subdirs (D191).
+- zig-icu (D192): full data built into `libicudata.a`, no `ICU_DATA`
+  needed; `icu-uc` Cflags `-DU_STATIC_IMPLEMENTATION`, Libs `-lc++`;
+  library names `-licuuc -licui18n -licudata` (Windows `-licuin -licudt`).
+- zig-glib (D196): intl is glibc's on linux and a stub (proxy-libintl,
+  no translations) on macOS and Windows; macOS links `-liconv`; Cocoa
+  and Carbon features off (no SDK; generic backends).
+- zig-ncurses (D200, D201): wide-char only; 36 common terminal
+  descriptions compiled in, used after `TERMINFO`, `~/.terminfo`,
+  `TERMINFO_DIRS` and the system dirs; no libtinfo split.
+  zig-readline links `-lncursesw` through `readline.pc`.
+- No `-lm`/`-ldl`/`-pthread` is added where an upstream build system
+  leaves it out (D199): consumers that link with zig need none.
+
 ## 3. pkg-config files
 
 Written by `zig-toolchain close-pc` (toolchain/src/closepc.zig):
@@ -195,7 +246,9 @@ Written by `zig-toolchain close-pc` (toolchain/src/closepc.zig):
   installed headers do not include thrift (slice4 S4-F1). No
   dllexport directive, checked by pkgtest `--no-dllexport` for the C++
   packages (abseil, onetbb, geos, proj, gdal).
-- Built and published with conda-forge zig (exact pin in variants.yaml);
+- Built and published with conda-forge zig (exact pin in variants.yaml;
+  after slice 7 is published, development builds move to upstream
+  ziglang and conda-forge zig is the once-per-wave check, D194);
   every recipe also builds with upstream ziglang in the gated
   `upstream-zig` leg, which never publishes.
 
@@ -218,7 +271,8 @@ Written by `zig-toolchain close-pc` (toolchain/src/closepc.zig):
 ## 6. What r-zig-pixi does with them (consumer side)
 
 Owned by r-zig-pixi; listed so the producer knows what a change can
-break. Windows only; unix never looks for zig-libs.
+break. Through build 15 Windows only; unix from build 16 (below, last
+part of this section).
 
 The first r-zig build that carries this section is 12, published on
 universe 2026-11-24 (4.6.2; win-64 r-zig-slim `hb04b5bb_12`, win-arm64
@@ -302,6 +356,34 @@ archive is a link error (lld: unable to find library -lregex).
   sets the `windowsFonts()` defaults; on unix its fonts.conf scans the
   fonts and includes the alias file. R packages that use fontconfig
   (Cairo, unigd, systemfonts) keep their own fonts (r-zig B16-D42).
+
+### Unix (linux, macOS), from r-zig build 16 (T9; build 17 if slice 7 is not on universe by then)
+
+Text from r-zig-pixi-ed (2026-12-06); four items are its implementer's
+defaults pending its user's menu (the switch, its name, -lc++ on C
+links, R_ZIG_SYSTEM_LIBS implying it).
+- Location: `<env>/zig-libs/<triple>` (x86_64-linux-gnu,
+  aarch64-linux-gnu, x86_64-macos, aarch64-macos). rzig searches it right
+  before that env's own include and lib directories, as plain `-I`/`-L`
+  (never `-idirafter` on unix), never as an rpath.
+- R CMD: `etc/Rcmd_environ` sets `R_ZIG_LIBS=${R_HOME}/../../zig-libs/<triple>`,
+  puts its `lib/pkgconfig` first on `PKG_CONFIG_PATH` and its `bin`
+  after PATH, each only when the directory exists; plain R sessions are
+  untouched. `etc/r-zig.cmake` adds zig-libs to `CMAKE_PREFIX_PATH`.
+- Links: on linux the symbols of zig-libs archives stay local to each
+  package (a version script). On linux and macOS rzig adds zig-libs'
+  `lib/libiconv.a` by path, last, when the link mentions iconv (D190).
+- C++ on linux: zig's libc++, statically, so zig-* C++ libraries must be
+  libc++ builds. A C shared link holding C++ objects gets `-lc++`; a link
+  using the C++ API of a libstdc++-built library outside zig-libs gets a
+  warning; libc++ packages carry a marker symbol (`R_zig_cxx_stdlib`) and
+  R warns when both runtimes are loaded in one session.
+- Switch `R_ZIG_ENV_LIBS=1` (unix): builds as through build 15 (no
+  zig-libs, no iconv archive, linux C++ with libstdc++);
+  `R_ZIG_SYSTEM_LIBS=1` implies it on linux.
+- Not in build 16: R itself (libR, its modules) still links its
+  conda-forge/vendored libraries; moving R's own build to zig-*
+  (readline with `-lncursesw`) is wave 17.
 
 ## 7. Testing responsibilities
 

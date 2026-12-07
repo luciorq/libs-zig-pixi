@@ -1,0 +1,131 @@
+# zig-readline: GNU readline and history, static only, for Windows
+# (win-64, win-arm64), linux (linux-64, linux-aarch64) and macOS (osx-64,
+# osx-arm64), cross-built on linux with zig-toolchain through readline's
+# own autotools configure (D1), run by `zig-toolchain configure` (slice2
+# D104), on zig-ncurses (termcap functions from libncursesw.a); for R's
+# console on linux and macOS. Installed under the private sub-prefix
+# zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7 D168):
+# lib/lib{readline,history}.a, include/readline/*.h,
+# lib/pkgconfig/{readline,history}.pc (closed, relocatable; readline.pc
+# requires ncursesw), licenses/readline/.
+context:
+  version: ${{ readline_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+
+package:
+  name: zig-readline
+  version: ${{ version }}
+
+source:
+  # sha256 as computed on download (conda-forge's readline 8.3 has the
+  # same); the official patches readline83-001 .. -006 (ftp.gnu.org
+  # readline-8.3-patches/, context diffs for patch -p0) rewritten as
+  # unified diffs with their bug reports as headers, applied in order
+  # (patchlevel 6); 0007 is ours
+  - url:
+      - https://ftp.gnu.org/gnu/readline/readline-${{ version }}.tar.gz
+      - https://ftpmirror.gnu.org/readline/readline-${{ version }}.tar.gz
+    sha256: fe5383204467828cd495ee8d1d3c037a7eba1389c22bc6a041f627976f9061cc
+    patches:
+      - patches/0001-readline83-001.patch
+      - patches/0002-readline83-002.patch
+      - patches/0003-readline83-003.patch
+      - patches/0004-readline83-004.patch
+      - patches/0005-readline83-005.patch
+      - patches/0006-readline83-006.patch
+      # MinGW: struct winsize declared at file scope (the patch says why)
+      - patches/0007-mingw-file-scope-struct-winsize.patch
+  # the package test (tests/pkgtest2.zig, tests/smoke/readline.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11): the upstream-zig leg sets ZIG_BIN to PyPI
+      # ziglang's zig; empty means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # configure and make; exact: puts make and llvm_tools in the hash
+    # (variants.yaml). llvm-nm is configure's NM (zig-toolchain configure).
+    - make ==${{ make }}
+    - llvm-tools ==${{ llvm_tools }}
+  host:
+    - zig-ncurses
+  run_exports:
+    weak:
+      # readline's soname changes with the major version (8)
+      - ${{ pin_subpackage("zig-readline", upper_bound="x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libreadline.a
+          - ${{ sub }}/lib/libhistory.a
+          - ${{ sub }}/include/readline/readline.h
+          - ${{ sub }}/include/readline/history.h
+          - ${{ sub }}/include/readline/rltypedefs.h
+          - ${{ sub }}/lib/pkgconfig/readline.pc
+          - ${{ sub }}/lib/pkgconfig/history.pc
+          - ${{ sub }}/licenses/readline/COPYING
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library, no shared object or dylib; no examples, docs or info
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
+          - "**/*.la"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+  # tests/pkgtest2.zig (its header says what it checks): the relocated .pc
+  # resolves to existing paths (with zig-ncurses' ncursesw.pc), no absolute
+  # prefix in it, no build path in the archives, no C symbol in two
+  # archives, no dllexport directive, and tests/smoke/readline.c links
+  # (and runs where the host has the target's OS and arch: readline() over
+  # a file with TERM=dumb and its own INPUTRC, emacs editing keys, the
+  # history list and history expansion; on linux it also links into a
+  # shared object). libreadline.a holds the history functions too (as
+  # upstream builds it), so readline and history are checked as two
+  # closures: a program links one of them, never both. One plain command
+  # per line for bash (linux) and cmd.exe (Windows).
+  - script:
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lreadline --require -lncursesw ${{ zt }} readline zig-libs-tests/smoke/readline.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lhistory --forbid -lreadline ${{ zt }} history
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/readline.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://tiswww.cwru.edu/php/chet/readline/rltop.html
+  license: GPL-3.0-or-later
+  license_file: COPYING
+  summary: GNU readline and history (line editing), static libraries built with zig (private zig-libs sub-prefix)
+  repository: https://git.savannah.gnu.org/git/readline.git

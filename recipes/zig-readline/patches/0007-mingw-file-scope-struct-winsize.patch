@@ -1,0 +1,25 @@
+zig-readline: declare struct winsize at file scope in rlwinsize.h.
+
+On MinGW no header defines struct winsize, so the `struct winsize *`
+parameters of the _rl_tcgetwinsize/_rl_tcsetwinsize prototypes have
+prototype scope, and terminal.c's definitions declare a second, different
+struct: clang stops with "conflicting types for '_rl_tcgetwinsize'"
+(zig cc -target x86_64-windows-gnu). A file-scope `struct winsize;` makes
+both one incomplete type; with a defined struct (linux, macOS) it changes
+nothing. Fit for upstream.
+
+diff -ruN a/rlwinsize.h b/rlwinsize.h
+--- a/rlwinsize.h
++++ b/rlwinsize.h
+@@ -55,6 +55,11 @@
+ #  define tcflow(fd, action)	ioctl(fd, TCXONC, action)
+ #endif
+ 
++/* a file-scope declaration: where no header defines struct winsize
++   (MinGW), the prototypes below and their definitions in terminal.c would
++   otherwise each declare a different prototype-scope struct */
++struct winsize;
++
+ extern int _rl_tcgetwinsize (int, struct winsize *);
+ extern void _rl_tcsetwinsize (int, struct winsize *);
+ 
