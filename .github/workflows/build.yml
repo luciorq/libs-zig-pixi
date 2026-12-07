@@ -397,7 +397,9 @@ jobs:
   # LOCAL_SOFT to zig-libs itself, so the D124 workaround is gone (slice3
   # PLAN.md D133). r-zig-slim/toolchain pinned *_14: build 14
   # (2026-11-30) puts zig-libs' bin/ (zig-protobuf's protoc) on R CMD's
-  # PATH, so the job no longer does (slice3 PLAN.md D134).
+  # PATH, so the job no longer does (slice3 PLAN.md D134). Pinned *_15
+  # since 2026-12-07: build 15 carries r-zig's SEC-1 fix and r-zig
+  # deletes build 14 from universe (slice7 D216).
   r-consumer:
     name: r-consumer ${{ matrix.subdir }}
     needs: [plan, cross]
@@ -480,9 +482,9 @@ jobs:
             echo "platforms = [\"$SUBDIR\"]"
             echo
             echo '[dependencies]'
-            # build 14: zig-libs in R_TOOLS_SOFT and LOCAL_SOFT, its bin/ on
-            # R CMD's PATH (CONTRACT 6)
-            for p in r-zig-slim r-zig-toolchain; do echo "$p = { version = \"==4.6.2\", build = \"*_14\" }"; done
+            # build 14 and later: zig-libs in R_TOOLS_SOFT and LOCAL_SOFT, its
+            # bin/ on R CMD's PATH (CONTRACT 6); build 15: SEC-1 (D216)
+            for p in r-zig-slim r-zig-toolchain; do echo "$p = { version = \"==4.6.2\", build = \"*_15\" }"; done
             for p in pkg-config $ZIG_LIBS $SYSDEPS; do echo "$p = \"*\""; done
           } > "$ws/pixi.toml"
           cat "$ws/pixi.toml"

@@ -293,7 +293,10 @@ without the Rtools45 tree, need `*_14`. Build 13 (2026-11-26) adds
 `hb04b5bb_14`, r-zig-toolchain `h16768e2_14`; win-arm64 `he73fba8_14`,
 `hb041489_14`) adds zig-libs' `bin/` to R CMD's PATH, retires the Rtools45 tree,
 and drops Rtools' curl link list where zig-libs does not have it (below).
-This repo's r-consumer pins `*_14`.
+Build 15 (2026-12-07, r-zig-pixi run 47829411011; win-64 r-zig-slim
+`hb04b5bb_15`, r-zig-toolchain `h36bc318_15`; win-arm64 `he73fba8_15`,
+`h53de3ed_15`) carries r-zig's SEC-1 fix; build 14 leaves universe.
+This repo's r-consumer pins `*_15` (slice7 D216).
 
 - rzig (`zigbuild/tools/rzig/environment.zig`), environment order: R's
   own env's `zig-libs/<triple>` (when it exists), R's env, the
