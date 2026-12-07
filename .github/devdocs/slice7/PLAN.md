@@ -71,6 +71,7 @@ libraries (S7-F1).
 | D212 | Where poppler-data is embedded (D208) | a ★ all six, the Windows temp-file path checked by a real Windows run before shipping (the PR CI's Windows test jobs run the smoke natively; it fails loudly if the path does not work); b linux and macOS only; c all six without waiting | a, user 2026-12-06; design A of the trial: poppler-data's 263 files zlib-compressed in a table generated at build time by embed-data.zig, served through one open helper, set_data_dir wins; +4.8 MB per libpoppler.a; patch 0003 replaces the CONDA_PREFIX patch; zig-poppler build 2 | the same behaviour on every OS, standalone and wheel | user |
 | D213 | Names of zig-icu's collation-only data (D210) | a ★ lib/libicudata-coll.a (Windows libicudt-coll.a) and one icu-coll.pc with no Requires (never pulls the full data); b icu-uc-coll.pc + icu-i18n-coll.pc; c a second lib dir with the same library name (fragile -L order) | a, my default 2026-12-06 (icu porter's pick); data sources icu4c-78.3-data.zip (sha512 matches the release's SHASUM512.txt), filter icu-coll-filter.json = r-zig's v1.json; python now a build requirement of zig-icu (ICU's data build tool) | R's build links icu-coll on every OS | my default |
 | D214 | The arrow group on unix (zig-abseil _2, zig-lz4, snappy, re2, utf8proc, thrift, simdjson, uriparser, mimalloc, protobuf _1, zig-arrow _2) | abseil patch 0002 (cctz's CoreFoundation zone lookup only when its header exists; TZ then /etc/localtime on macOS) and 0003 (randen per-processor flags without -Xarch_arm64, which zig passes to clang unparsed); mimalloc MI_LOCAL_DYNAMIC_TLS plus MI_TLS_MODEL_LOCAL on macOS (Arrow's own choice); protobuf ships native protoc and plugins in bin/ (no rpath, stripped with -s: unstripped, the linux protoc held 141 build-env paths; binary_relocation false: rattler-build's Mach-O relink needs install_name_tool); Windows-only system libs in win-* branches; zig-arrow: GIT_CEILING_DIRECTORIES=$(dirname $SRC_DIR), so Arrow's CMake no longer embeds the commit of whatever git repository surrounds the build dir (the published Windows builds carry libs-zig-pixi's merge commit 6742f5c as ARROW_GIT_ID; now empty, as in CRAN's tarball build; Windows config.cc.obj and ArrowOptions.cmake change) | as listed, my default 2026-12-06 (arrow porter's picks) | Windows archives otherwise identical to universe (mimalloc's options.c embeds __DATE__/__TIME__) | my default |
+| D215 | #24's CI needs ~5.5 h on the Windows cross leg (all 75 recipes are new to universe; 51 built in the 240-min job limit, run 47698827527), and the publish run after its merge would build the same set (S7-F48) | a ★ publish in two stages: merge #22 and #23, publish (that run builds the 33 recipes #23's run built in 92 min), then #24's run builds only its own recipes, merge, publish; sharding stays a follow-up for the next full rebuild; b shard the cross and test legs by dependency layer (shard 2 takes shard 1's channel artifact) before any publish; c raise the job limit to 360 min (GitHub's hosted maximum; the estimate already passes it with the tests) | a (two-stage publish), user 2026-12-07 | a needs no workflow change and uses runs that already fit; b is the lasting fix, needed when a toolchain bump rebuilds everything | user |
 
 ## Findings
 
@@ -578,3 +579,37 @@ and the sqlite smoke's ../../recipes include), protoc --version
 (libprotoc 29.5), arrow's closure members, mimalloc, libpq, libgit2,
 mariadb, libzmq, ncurses, readline, fftw. With S7-F23: every library R
 links and every ported recipe ran natively on macOS arm64 and x86_64.
+
+**S7-F47 V. zig-ncurses _1 corrupts the heap on Windows when a
+compiled-in entry is released (PR #23 run 47698828743, 2026-12-06).**
+With the S7-F45 smoke fix the Windows legs reached step 2 of the ncurses
+smoke for the first time and died without output: win-64 exit 116
+(0x74, low byte of 0xC0000374 heap corruption), win-arm64 exit 9 (low
+byte of 0xC0000409 fast-fail). Repro on delta's win2025 VM with a copy
+of the smoke that prints a checkpoint to stderr before each step (built
+on omega against the _1 package, -O2 and -O0 -g): both stop inside the
+second `del_curterm(cur_term)`, after `setupterm("xterm-256color")`
+loaded the compiled-in entry. Cause, upstream ncurses 6.6: the term
+driver (`--enable-term-driver`, our Windows build only) takes a fallback
+entry by struct assignment (`tinfo/tinfo_driver.c:186`,
+`TerminalType(termp) = *fallback;`), so the terminal shares the
+library's static tables, and `del_curterm()` frees them with
+`_nc_free_termtype2()`. The path without the driver (`lib_setup.c:982`,
+Linux and macOS) makes a deep copy with `_nc_copy_termtype2()`. A real
+defect for consumers: on Windows the compiled-in entries are the normal
+source (no terminfo database), so any program that releases its
+terminal (del_curterm, endwin paths) would crash. Fix: patch
+0001-term-driver-copy-fallback-entry.patch makes the same deep copy;
+zig-ncurses build 2 on all six subdirs (D174: one build number per
+package; the unix builds are unchanged in behaviour). To report upstream
+(bug-ncurses) after the publish.
+
+**S7-F48 V. #24's CI does not fit the job limits (run 47698827527,
+2026-12-06).** The planner selects every recipe not on universe; with
+#24 every Windows-only recipe is ported, so all 75 are new (#23's run:
+33). Windows cross legs build them one after another at about 4-5 min
+each (arrow 17 min, gdal 20 min): cross win-64 was cancelled at the
+240-min job limit after 51 recipes, so the win-64 test, r-consumer and
+alignment rows failed for lack of its artifact; the win-arm64 test step
+hit its 180-min limit. Not a package defect. The publish run after the
+merge would select the same set. Decision D215.
