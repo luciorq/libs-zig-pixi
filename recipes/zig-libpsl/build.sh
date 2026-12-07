@@ -53,17 +53,32 @@ meson install -C _build --no-rebuild --tags devel
   || { echo "zig-libpsl: unexpected bin/ or share/ in the sub-prefix" >&2; ls -R "$z/bin" "$z/share" >&2 || true; exit 1; }
 
 # libpsl.pc: on a static-only build meson writes Requires libidn2 (found
-# through pkg-config) and the find_library results into Libs (-lunistring
-# -lws2_32 -liconv). libunistring goes into Requires instead (its .pc
-# requires iconv), so the closure comes from the .pc files in dependency
-# order; -lws2_32 (a system library) stays. close-pc folds any private
-# field into the public ones.
+# through pkg-config) and the find_library results into Libs (Windows:
+# -lunistring -lws2_32 -liconv; linux and macOS: -lunistring, and
+# -liconv where meson did not take iconv as built into the C library).
+# libunistring goes into Requires instead (its .pc requires iconv), so
+# the closure comes from the .pc files in dependency order; -lws2_32 (a
+# system library, Windows only) stays. close-pc folds any private field
+# into the public ones.
 pcf="$z/lib/pkgconfig/libpsl.pc"
+case "${target_platform}" in
+  win-*) libs_re='-lpsl -lunistring -lws2_32 -liconv'; libs='-lpsl -lws2_32' ;;
+  *) libs_re='-lpsl -lunistring( -liconv)?'; libs='-lpsl' ;;
+esac
 grep -E '^Requires: +libidn2 *$' "$pcf" >/dev/null \
-  && grep -E '^Libs: +-L\$\{libdir\} -lpsl -lunistring -lws2_32 -liconv *$' "$pcf" >/dev/null \
+  && grep -E "^Libs: +-L\\\$\\{libdir\\} ${libs_re} *\$" "$pcf" >/dev/null \
   || { echo "zig-libpsl: unexpected Requires or Libs in libpsl.pc:" >&2; cat "$pcf" >&2; exit 1; }
 sed -i -E -e 's/^Requires: +libidn2 *$/Requires: libidn2 libunistring/' \
-  -e 's/^Libs: .*$/Libs: -L${libdir} -lpsl -lws2_32/' "$pcf"
+  -e "s/^Libs: .*\$/Libs: -L\${libdir} ${libs}/" "$pcf"
+# -DPSL_STATIC: meson writes it into Cflags on Windows only (libpsl.h
+# dllimports every function without it there). On linux and macOS it goes
+# in too, one .pc for every OS: it keeps libpsl.h off its
+# __has_declspec_attribute(dllimport) branch and is a no-op otherwise.
+case "${target_platform}" in
+  win-*) ;;
+  *) grep -E '^Cflags:.* -DPSL_STATIC( |$)' "$pcf" >/dev/null \
+       || sed -i -E 's|^Cflags: (.*)$|Cflags: \1 -DPSL_STATIC|' "$pcf" ;;
+esac
 zig-toolchain close-pc "$pcf"
 grep -E '^Cflags:.* -DPSL_STATIC( |$)' "$pcf" >/dev/null \
   || { echo "zig-libpsl: -DPSL_STATIC missing from libpsl.pc:" >&2; cat "$pcf" >&2; exit 1; }

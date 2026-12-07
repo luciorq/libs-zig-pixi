@@ -47,6 +47,18 @@ libraries (S7-F1).
 | D188 | zig's own libc headers come before -isystem dirs: for macOS lib/zig/libc/include/any-darwin-any has zlib.h 1.2.12 and iconv.h, for linux glibc's iconv.h; CMake passes imported targets (ZLIB::ZLIB, Iconv::Iconv) as -isystem, so a recipe compiled against zig's zlib.h (gfx porter: libpng on osx-64, `pngpriv.h:1027 The include path of <zlib.h> is incorrect`) | a ★ CMAKE_NO_SYSTEM_FROM_IMPORTED ON in the four unix CMake toolchain files (imported include dirs as -I); b per recipe (-DCMAKE_NO_SYSTEM_FROM_IMPORTED=ON, what the libpng port did first and keeps: harmless); c a wrapper change | a, my default 2026-12-05; zig-toolchain 0.2.0 build 2 (unpublished build 1 not rebuilt under its name, S7-F7) | one place; pkg-config consumers get -I already. Windows files unchanged (zig ships no zlib.h for mingw). rzig's -idirafter for zig-libs has the same effect for R packages on macOS (told to r-zig) | my default |
 | D189 | zig-libffi (new, 3.8.3, glib needs it) | patch 0001 puts libffi's _WIN32 FlushInstructionCache branch before __GNUC__'s __clear_cache (zig has no __clear_cache for aarch64-windows: `lld-link: undefined symbol: __clear_cache`); run_exports `upper_bound="x"` (libffi's ABI has been stable since 3.4; others use x.x); a new smoke tests/smoke/libffi.c (ffi_call with mixed args, struct return, variadic, a closure through its trampoline). zig-pixman gets tests/smoke/pixman-v2.c (its four-thread test through pthreads on unix; pixman.c untouched) | as listed, gfx porter's picks, my default 2026-12-05 | the patch is the MSVC build's call, fit for upstream | my default |
 | D190 | Where zig-libiconv's iconv.h goes on linux and macOS, after r-zig's correction (2026-12-05, rzig compiler.zig envFlags at 3861e56): on unix rzig passes the env's include dirs as plain -I after the package's flags (-idirafter is its Windows rule only), so zig-libs' headers win for packages; D184's "packages keep the system <iconv.h>" does not hold by itself | a a subdirectory on unix (include/libiconv/iconv.h, iconv.pc Cflags -I${includedir}/libiconv); b ★ plain include/ on every OS, as published for Windows | b, user 2026-12-05. Amends D184: on unix R packages also compile against GNU libiconv's iconv.h (libiconv_* names), as with conda-forge's libiconv today; a package calling iconv() needs libiconv's symbols at link or load time (r-zig's side). zig-libiconv still defines only libiconv_* names. Also corrects D188's note: rzig's -I for zig-libs on unix puts zig-zlib's zlib.h before zig's darwin copy, so packages are not affected there | user |
+| D191 | PCRE2's JIT (off on Windows so far, Rtools45 parity; R uses it for perl=TRUE when present, as CRAN's linux and macOS R and conda-forge's pcre2 do) | a ★ JIT on for all six; b off for all six; c on for unix only | a, user 2026-12-05; zig-pcre2 build 2 (build 1 was copied by the glib porter, so no same-name rebuild) | the same regex engine and speed as CRAN's unix R on every OS; JIT builds for all four unix targets and runs on x86_64-linux (text porter's side test); aarch64-macos uses Apple's W^X calls | user |
+| D192 | zig-icu (new, 78.3; r-zig links conda-forge's icu 78) | data packaging static (libicudata.a holds the full data; no ICU_DATA, no data file); ICU's own library names without its static `s` prefix: unix -licuuc -licui18n -licudata, Windows -licuuc -licuin -licudt (r-zig's Windows ICU_LIBS and Rtools45's); icu-uc.pc Cflags -DU_STATIC_IMPLEMENTATION on every OS and Libs -lc++ (and -ladvapi32 on win-*); no Python (`ac_cv_prog_PYTHON=`); patch 0001 replaces <tzfile.h> on macOS (zig has none) with Apple's TZDIR /var/db/timezone/zoneinfo and TZDEFAULT /etc/localtime; a native ICU build with zig cc/c++ for the data tools | as listed, icu porter's picks, my default 2026-12-05 | the names R's Windows link line already uses; nothing compiled in that points at a build path (strings) | my default |
+| D193 | Our unpublished omega builds in r-zig's local universe channel on delta (its feat-just-works P31) | a ★ push final ones now (not ones still being rebuilt under the same name), announce the build strings to r-zig, `sync`/`rm` after the publish; b only CI-green artifacts; c none | a, user 2026-12-05; first push 2026-12-06: zlib _2, zstd, xz, bzip2, brotli, libdeflate, libiconv _1, openssl _2, libpng _1, freetype _2, harfbuzz _2, six subdirs each (66 files) | r-zig's build-16 rzig work (T9) tests against them | user |
+| D194 | Which zig builds libs-zig-pixi in development (r-zig's P28: development on upstream zig, conda-forge zig once per wave; unified plan P38) | a ★ adopt for development: omega/local builds run upstream ziglang 0.17.1 (ZIG_BIN, the upstream-zig env), CI's published leg keeps conda-forge zig once per wave, the upstream-zig leg stays the gated check; b adopt fully (publish upstream-zig builds); c keep conda-forge zig here | a, user 2026-12-06 (in this session; the same as P38, which the user approved in r-zig's just-works dialogue the same day: switch after slice 7 is published) | slice 7 finishes and publishes as built now; then the default dev zig becomes upstream, D11's both-zigs rule stays until r-zig's cut 3 | user |
+| D195 | libcurl on unix (net porter) | macOS: patch 0001 adds CURL_MACOS_COPYPROXIES (default ON; build.sh sets it OFF on osx-*): curl's CMake otherwise needs SystemConfiguration/CoreFoundation/CoreServices (no SDK, D172) only for Curl_macos_init's SCDynamicStoreCopyProxies (NAT64 priming of IPv4 literals); IPv6 stays on (alternatives: IPv6 off; a zig-c-ares recipe; the SDK). HAVE_PIPE2=0 on macOS (zig's headers mark pipe2/dup3 as macOS 27.0; curl's -Werror=partial-availability caught it). LDAP off on unix (no OpenLDAP in the zig-* set; Windows keeps wldap32). libpsl.pc carries -DPSL_STATIC on every OS (meson writes it only on Windows; one .pc shape) | as listed, my default 2026-12-06 (net porter's picks) | loses only NAT64 priming on macOS; Windows unchanged | my default |
+| D196 | zig-glib (new, 2.88.4) | macOS needs zig-libiconv (zig's libSystem.tbd has no iconv_open and zig ships no libiconv.tbd; glib-2.0.pc gets -liconv on macOS only; linux uses glibc's iconv, Windows glib's win_iconv); intl: glibc's on linux, proxy-libintl 0.5 STUB_ONLY on macOS and Windows (a second source; libintl.a + -DG_INTL_STATIC_COMPILATION); compiled-in dirs under the neutral /zig-libs/<dir>/ (GIO_MODULE_DIR overrides); macOS: Carbon/Cocoa off (no SDK): user dirs, content types, app info, notifications, settings backend, network monitor and g_utf8_collate fall back to the generic ones; build-time header shims (arpa/nameser.h, resolv.h, fstab.h, sys/xattr.h; never installed) because zig's darwin libc lacks them while libSystem has the functions; a second meson cross file with subsystem='macos', kernel='xnu', objc; Windows patch 0001 stubs gio's UWP package parser (zig's MinGW headers have no WinRT headers) | as listed, my default 2026-12-06 (glib porter's picks) | the generic GLib backends; nothing loaded from the system | my default |
+| D197 | zig-fontconfig on unix (D185 implemented) | patch 0003 renamed (quiet fallback and generic aliases on every OS, Windows objects unchanged); new 0005: `<dir prefix="conda">fonts</dir>` (relative to $CONDA_PREFIX, skipped when unset) and on linux only $XDG_CACHE_HOME/fontconfig as cache; compiled-in config dir the neutral /zig-libs/<dir>/etc/fonts (probed, never exists); aliases the Windows D152 list everywhere (sans -> Arial, Liberation Sans, Arimo, Helvetica, DejaVu Sans ...); macOS dirs D185's three (no MobileAsset dirs); new smokes fontconfig-v2.c and cairo-v2.c for unix (Windows keeps its published ones). zig-cairo on unix: FreeType, fontconfig, image, recording, PNG, PDF, PS, SVG, script; no Quartz (macOS, no SDK) and no Xlib/XCB (r-zig builds R --with-x=no); bin/cairo-trace and lib/cairo/ tracers removed | as listed, my default 2026-12-06 (cairo porter's picks) | one fallback config on every OS; R's quartz() device does not use cairo | my default |
+| D198 | zig-pango (new; R's cairo device on unix links pango, pangocairo, pangoft2) | 1.58.3 static (first built as 1.57.1; 1.58.3, released 2026-12-04 with out-of-bounds write fixes #901/#902, built in a separate tree with only the sha256 changed and both patches unchanged, all six pkgtest2 pass, .pc differs only by Version and the higher glib >= 2.88 / harfbuzz >= 11.0 minimums that ours meet, S7-F31; switched, 1.57.1 removed from the local channel); fontconfig/FreeType backend and cairo on every OS, pangowin32 (DirectWrite) also on Windows, no CoreText on macOS; patch 0001 makes Pango's Apple-framework dependency conditional on CoreText (no SDK, D172); patch 0002 drops <initguid.h> from pangowin32's DirectWrite file (384 GUIDs were defined twice, there and in gio); --wrap-mode=nofallback; neutral /zig-libs/<dir> prefix (only two deprecated functions read it; PANGO_SYSCONFDIR/PANGO_LIBDIR override); pangowin32.pc adds -ladvapi32 (registry calls); bin/ removed; introspection, docs, tests, sysprof, libthai, Xft off | as listed, my default 2026-12-06 (pango porter's picks) | the same backend as linux on macOS; R's devices use pangocairo with fontconfig | my default |
+| D199 | System libraries in unix .pc files that the build systems leave out (their probes link against zig's libc stubs, and zig adds libm, libpthread and libdl to every glibc link): libtiff no -lm, libwebp no -lm/-pthread, libxml2 no -ldl although libxml2.a calls dlopen (glibc 2.17 has it in libdl) | a ★ keep the build systems' output (as zstd and xz, S7-F15); b add them on linux with close-pc --libs (a new build number) | a, my default 2026-12-06 | they matter only to a non-zig linker against glibc < 2.34; r-zig links with zig everywhere. Revisit if a non-zig consumer appears | my default |
+| D200 | zig-ncurses' terminfo database (R's readline console on unix; in a bare container without terminfo R would fall back to dumb mode) | a system dirs plus a few compiled-in fallbacks; b system dirs only (built as ncurses _0); c ship a database found through $CONDA_PREFIX | user 2026-12-06: "Ship a database, but make it independent of conda-forge, should work for standalone and wheel". Implemented as: a broad set of common terminal entries compiled into libncursesw.a (--with-fallbacks), generated by a tic built natively from the same ncurses source with zig cc (no conda-forge at build or run time, no path); lookup TERMINFO, TERMINFO_DIRS, ~/.terminfo, system dirs, then the compiled-in entries; zig-ncurses build 1 | works with no env, no CONDA_PREFIX, no system database (standalone tree, wheel) | user |
+| D201 | zig-ncurses and zig-readline (new; r-zig's small base needs readline) | ncurses 6.6 wide-char only (libncursesw, panelw, menuw, formw), no libtinfo split (readline links -lncursesw; option: --with-termlib if anything needs -ltinfo), -DNCURSES_STATIC in ncursesw.pc on every OS (needed for MinGW dllimport; a no-op elsewhere), cf_cv_ar_flags=-crv (no timestamps), build-machine generators with zig cc, a build-time <sys/ttydev.h> shim on macOS, terminfo layout per OS (mixed case on linux, hex dirs on macOS/Windows), Windows term driver; readline 8.3 with the six official patches (as unified diffs) and patch 0007 (file-scope struct winsize for MinGW), readline.pc Requires ncursesw; both on all six subdirs (D182) | as listed, my default 2026-12-06 (term porter's picks) | r-zig's build.zig must link -lncursesw with -lreadline (or use readline.pc) | my default |
+| D202 | ICU for R on Windows and macOS: our zig-icu, or the operating system's (Windows icu.dll, macOS libicucore; R itself calls nine collation functions; just-works fork review) | a ★ the same zig-icu on every platform (text sorts the same everywhere); b the system ICU on Windows and macOS, zig-icu on linux only | a, user 2026-12-06 (in r-zig's just-works fork: "Ship the same ICU everywhere"); also from that review: zlib, libdeflate, bzip2, xz, zstd stay static C libraries (Zig's std cannot compress xz/zstd/bzip2; its deflate is 2-3x slower than libdeflate) | packages that link ICU (stringi, Cairo, ...) need more than collation, so zig-icu keeps the full data (libicudata.a 33 MB); a collation-only data set for R alone is a possible later size cut | user |
 
 ## Findings
 
@@ -189,3 +201,220 @@ unix). libssh2: Windows system libs in its .pc only on win-* (its CMake),
 test `--require -lws2_32` through a `winreq` context only for win-*; no
 compiled-in path. Windows .pc/headers identical to universe; archives
 differ by the compiler ident and the 4-byte .debug$S aux checksum.
+
+**S7-F11 V. zig-icu 78.3 build 0 on six subdirs (icu porter, omega
+~/libs/b7-icu/logs/).** libicuuc, libicui18n (Windows libicuin), libicudata
+(33 MB, full data; Windows libicudt), libicuio; pkgtest2 --libcxx: 310-497
+std::__1, 0 __cxx11 symbols; linux-64 smoke (a "de" collator compare and
+a ucnv conversion) links into a shared object and runs ("ICU 78.3", OK).
+On macOS pkgtest2's --unique-c-symbols failed only because Mach-O spells
+clang's helper `___clang_call_terminate` (extra underscore): fixed in
+tests/pkgtest2.zig (both spellings exempt; with it both osx subdirs pass).
+ICU writes `name = value` in its .pc; close-pc wants `name=value`, so
+build.sh normalises them first (follow-up: close-pc could accept the
+spaced form). MinGW: MINGW_MOVEDLLSTOBINDIR=NO, and pkgdata's empty
+LIBPREFIX gives icudt.a, renamed to libicudt.a.
+
+**S7-F12 V. zig-libiconv 1.17 _1, zig-expat 2.7.3 _2, zig-pcre2 10.47 _1,
+zig-fribidi 1.0.16 _2, zig-libunistring 1.4.1 _1 (text porter,
+~/libs/b7-text/logs/).** pkgtest2 on six subdirs each; Windows .pc files,
+headers and llvm-nm symbol tables identical to universe. libiconv.a
+defines only libiconv_* (no plain iconv/iconv_open/iconv_close) on every
+OS, upstream's default. libunistring compiled against zig-libiconv's
+iconv.h (-H in live builds) and references only libiconv_*; threads posix
+on unix (weak), windows on win-*; libunistring.pc gets -lpthread on linux
+only. fribidi: -DFRIBIDI_LIB_STATIC only on Windows (upstream's meson and
+header use it only there). Side test with -idirafter (moot after D190):
+on aarch64-macos zig's own iconv.h has plain names and zig ships no
+libiconv .tbd, so a package using the system <iconv.h> cannot link
+-liconv there; on linux mixing -I and -idirafter objects that share an
+iconv_t segfaults.
+
+**S7-F13 V. zig-freetype 2.14.1 _2 and zig-harfbuzz 12.3.0 _2 (font porter,
+~/libs/b7-font/logs/).** pkgtest2 on six subdirs; linux-64 smokes link
+into shared objects and run. freetype needs no Apple framework (no ftmac
+code compiled). harfbuzz references no C++ runtime symbol (meson links it
+as C): its test keeps `--forbid -lstdc++ --forbid -lc++` on every OS, so
+it is not the first libc++ library on linux (zig-icu is). Windows
+archives byte-identical to universe's build 1 (only the test file
+differs: pkgtest2.zig).
+
+**S7-F14 V. zig-zlib _2 rebuilt cleanly on omega (2026-12-06) with
+zig-toolchain _2 and a private cache, all six pkgtest2 pass; the
+earlier _2 files (built before the pkgtest2 rename) are in
+~/libs/b-unix/old-zlib/.**
+
+**S7-F15 V. zig-zstd 1.5.7, zig-xz 5.8.2, zig-bzip2 1.0.8, zig-brotli 1.2.0,
+zig-libdeflate 1.25, all build 1 (compress porter,
+~/libs/b7-compress/logs/).** pkgtest2 on six subdirs each; Windows .pc
+files identical to universe, archive members differ only in the compiler
+ident and its COFF section checksum. zstd: on x86_64 unix CMake assembles
+huf_decompress_amd64.S with ASMFLAGS (not CFLAGS), and zig cc emits DWARF
+by default, so the archive held rattler-build_ build paths (pkgtest2 check
+3); build.sh exports ASMFLAGS="${CFLAGS}" for non-win targets (the Windows
+object has no path, kept unchanged). zstd and xz .pc carry no -pthread
+(CMake found pthread in zig's libc). Follow-ups for the next toolchain
+build: the activation exports ASMFLAGS too (any CMake recipe with .S
+files), and close-pc accepts `name = value` lines (ICU's .pc, S7-F11).
+
+**S7-F16 V. PR #20 CI green on real runners (run 47584883787).** zlib's
+smoke ran natively on macos-15-intel (`zlib-smoke-x86_64 ran: OK`),
+macos-15 (aarch64, OK), ubuntu-24.04-arm (OK) and ubuntu-latest (OK);
+r-consumer ALL_PASS on win-64 and win-arm64; alignment over six subdirs
+ok.
+
+**S7-F17 V. zig-libidn2 2.3.8 _1, zig-libpsl 0.21.5 _2, zig-libcurl 8.18.0
+_3 on six subdirs (net porter, ~/libs/b7-net/logs/).** libcurl on unix:
+OpenSSL, no compiled-in CA bundle or path, CA fallback on; HTTP/2, SFTP/
+SCP, IDN, PSL, zlib, zstd, brotli as Windows. Offline curl test (local
+openssl s_server, root -> intermediate -> leaf): CONDA_PREFIX with the
+root CA -> 0/200; nothing set -> 60 (system bundle opened); unrelated or
+missing env bundle -> 60; SSL_CERT_FILE wins either way; CAINFO/CAPATH
+report (none); strace opens only <env>/ssl/cacert.pem or
+/etc/ssl/certs/ca-certificates.crt. Windows .pc and headers identical to
+universe; libpsl.a byte-identical; libidn2/libcurl objects differ only by
+the compiler ident. Note: a CMake/configure function probe on macOS links
+against zig's libSystem stubs and can enable functions newer than 13.0
+(pipe2); suggestion for the toolchain: `-Werror=unguarded-availability-new`
+in the macOS wrappers.
+
+**S7-F18 V. The shared zig cache on omega deadlocked (2026-12-05 ~19:13).**
+About 40 parallel `zig cc` links in the glib build waited in
+locks_lock_inode_wait: two processes each held a READ flock on a file in
+~/libs/zig-cache/h/ the other wanted to WRITE (net porter's /proc/locks
+dump). Killed and rerun; porters now use private zig caches (s7 BRIEF).
+Cause looks like zig's cache lock upgrade under many processes (I).
+
+**S7-F19 V. zig-glib 2.88.4 _0 (glib porter, ~/libs/b7-glib/logs/).**
+pkgtest2 on six subdirs (linux-64 smoke ran: GHashTable, printf, a GObject
+type, UTF-8 checks); static glib, gobject, gmodule, gthread, gio,
+girepository; glib-mkenums and glib-genmarshal kept (Python, for pango's
+meson). glib-2.0.pc has -latomic on every OS (meson's probe; harmless with
+zig), no -ldl on linux. Four subdirs used zig-pcre2 build 1 (static, so
+the package is unaffected).
+
+**S7-F20 V. zig-fontconfig 2.17.1 _1 and zig-cairo 1.18.6 _1 (cairo porter,
+~/libs/b7-cairo/logs/).** linux-64 fontconfig smoke in a temp HOME: no
+config file, no stderr, scans ~/.fonts, ~/.local/share/fonts,
+/usr/local/share/fonts, /usr/share/fonts, $CONDA_PREFIX/fonts; cache only
+under $XDG_CACHE_HOME; strace shows no /etc/fonts access. cairo smoke:
+PNG round trip exact, "sans-serif" -> DejaVu Sans via cairo-ft, PDF/SVG/
+PS/script written. Windows fontconfig and cairo packages byte-identical
+to universe's (every file).
+
+**S7-F21 V. zig-pango 1.57.1 _0 on six subdirs (pango porter,
+~/libs/b7-pango/logs/).** pkgtest2 passes on all six (0 duplicate C
+symbols after patch 0002); linux-64 smoke in a temp HOME: default and
+fontconfig font maps give "sans 12" -> DejaVu Sans 12, "Hello zig"
+renders (366 inked pixels), Hebrew RTL and Latin LTR directions right.
+pango.pc etc. require only zig-libs modules; Windows pangocairo.pc adds
+pangowin32 and -lgdi32.
+
+**S7-F23 V. Native macOS run of every slice-7 package before the hosted
+round (2026-12-06, omicron: arm64, macOS 26.4.1; x86_64 under Rosetta).**
+Each package's recipe test command (rendered, context substituted) linked
+its smoke program on omega against an osx-arm64 and an osx-64 env made
+from r-zig's local channel (micromamba --platform); omicron then ran the
+52 Mach-O programs, each in a temp HOME and XDG_CACHE_HOME with
+CONDA_PREFIX unset: 52 OK, 0 failed (zlib, zstd, xz, bzip2, brotli,
+libdeflate, libiconv, expat, pcre2 with JIT, fribidi, libunistring,
+libpng, pixman, libffi, openssl, nghttp2, libssh2, libidn2, libpsl,
+libcurl, freetype, harfbuzz, icu, fontconfig, cairo, glib). So pcre2's JIT
+works under Apple's W^X on arm64, libffi's trampoline-table closures run,
+fontconfig's compiled-in fallback finds fonts on macOS, cairo renders. pango 1.57.1 added later the same day: 2/2 OK (pangocairo renders text through the fontconfig fallback on macOS), so 54/54 for every library R links.
+Scripts: omega ~/libs/maccheck*.sh, omicron ~/libs7-check/macrun.sh,
+results ~/libs7-check/run.log.
+
+**S7-F24 V (r-zig's report, 2026-12-06).** r-zig's Windows stress shard
+core-01 (110 top CRAN/Bioconductor targets, main 3861e56, our 42
+published Windows zig-* from the local channel): 107 ok; rjags needs JAGS
+(not built), FNN a makefile race, rhdf5filters a makefile calling `gcc`;
+no failure came from a zig-* library.
+
+**S7-F25 V. zig-libjpeg 9f _1, zig-libwebp 1.6.0 _1, zig-libtiff 4.7.1 _2
+(with libtiffxx, --libcxx: 18 std::__1, 0 __cxx11), zig-libxml2 2.12.10 _2
+on six subdirs (img porter, ~/libs/b7-img/logs/).** pkgtest2 passes on
+all six; linux-64 smokes run. libjpeg's published smoke includes
+<windows.h> unconditionally, so unix uses a new libjpeg-v2.c. libxml2's
+-DLIBXML_STATIC is written by configure for MinGW only and read only
+under _WIN32: the test requires it on win-* only (`winreq`). libxml2
+compiles against zig-libiconv's iconv.h (libiconv_* undefined, D190); its
+default catalog is the neutral file:///zig-libs/<dir>/etc/xml/catalog
+(XML_CATALOG_FILES overrides), as the published Windows build. Windows
+.pc files and headers identical to universe; libtiff and libxml2 archives
+byte-identical, libjpeg and libwebp differ only by the compiler ident.
+All 24 packages pushed to r-zig's local channel.
+
+**S7-F26 V. zig-ncurses 6.6 _0 and zig-readline 8.3 _0 on six subdirs (term
+porter, ~/libs/b7-term/logs/).** pkgtest2 passes on all six; linux-64
+smokes run (ncurses with its own TERMINFO entry; readline from a file with
+editing keys, history and `!!` expansion). libreadline.a includes the
+history objects (upstream), so the test checks `readline` and `history`
+as separate closures. ncurses _0 has no compiled-in database (system dirs
+only); superseded by build 1 (D200).
+
+**S7-F27 V. zig-ncurses 6.6 build 1 with compiled-in terminfo (D200; term
+porter, ~/libs/b7-term/logs/).** tic and infocmp are built natively from
+the same source with zig cc and generate fallback.c with 36 entries: dumb,
+ansi, vt100, vt102, vt220, linux, xterm, xterm-color, xterm-16color,
+xterm-256color, xterm-direct, screen, screen-256color, tmux,
+tmux-256color, tmux-direct, rxvt, rxvt-256color, putty, putty-256color,
+konsole, konsole-256color, gnome-256color, vte-256color, alacritty,
+kitty, foot, wezterm, st-256color, contour, ghostty, iTerm2.app, nsterm,
+cygwin, mintty, ms-terminal (aliases such as iterm2, Apple_Terminal
+answer too). ncurses 6.6 has `ghostty` but no `xterm-ghostty` (Ghostty's
+own TERM; Ghostty ships its own terminfo), no rxvt-unicode, and calls
+kitty's entry `kitty`. Lookup order (ncurses source): TERMINFO,
+~/.terminfo, TERMINFO_DIRS, system dirs, then the compiled-in entries
+(the smoke shows a TERMINFO entry wins). With system dirs hidden (an
+LD_PRELOAD shim; omega forbids user namespaces) setupterm("xterm-256color")
+succeeds with 256 colors and strace shows no system terminfo opened.
+Cost: libncursesw.a +0.5 MB (macOS) to +1.7 MB (linux-aarch64); a linked
+program carries about 0.5 MB. zig-readline 8.3 stays build 0 (it holds no
+ncurses objects). Pushed to r-zig's local channel.
+
+**S7-F28 I (flang-pixi via r-zig, 2026-12-06), for the D194 switch to
+upstream zig.** flang-pixi now builds with the ziglang.org 0.17.1 archive
+and keeps conda-forge's zig as a once-per-wave check (zig_source=conda);
+its defaults equal zig-toolchain's (glibc 2.17, <arch>-windows-gnu,
+baseline CPU, no UBSan; its macOS floor is 11.0, ours 13.0). Upstream
+zig's own Mach-O linker exports ___dso_handle and __mh_dylib_header from
+every dylib (conda-forge's zig avoids it with a patch); static archives
+are not affected, so our packages are not, but any dylib or executable
+we link on macOS after the switch needs an `nm -gU` check (flang links
+libomp through ld64.lld). We do not read flang's zig-toolchain.txt.
+
+**S7-F29 V (r-zig's Windows stress, 2026-12-06).** r-zig's stress env had
+listed only 42 of our 69 published win-64 packages (hand-kept subset), so
+CRAN's Cairo first linked against conda-forge's cairo and failed (GDI
+symbols); with every published zig-* in the env, Cairo installs and loads
+on win-64 against zig-cairo _1 (link: -lcairo -lgdi32 -lmsimg32 -ldwrite
+from Cairo's own Makevars.win). arrow (zig-arrow and its closure, via
+pkg-config) and RMySQL (zig-mariadb-connector-c) also install there.
+
+**S7-F30 V (r-zig's Windows stress round, 2026-12-06, main 3861e56, win-64).**
+Five shards of 110 top CRAN/Bioconductor targets: 525 of 550 ok; with all
+71 published zig-* in the env from core-03 on (install 9 s). No failure
+came from a zig-* library; zig-cairo (Cairo), zig-arrow (arrow as a
+dependency and as a target via pkg-config: arrow_table smoke ok) and
+zig-mariadb-connector-c (RMySQL) confirmed. The failures are makefiles
+naming gcc/ar, Rust, a makefile race, and two missing libraries, our
+demand list: JAGS (rjags) and libltdl (Rgraphviz's bundled graphviz on
+Windows; low priority).
+
+**S7-F31 V. zig-pango 1.58.3 _0 on six subdirs (trial tree ~/libs/b7-pango2,
+2026-12-06).** Only the tarball sha256 changes in the recipe; patches 0001
+(1-line offset) and 0002 apply; pkgtest2 passes on all six (linux-64 smoke
+runs; 0 duplicate symbols). Two build chains unpacking the same new
+tarball into one src_cache at once collide (`failed to rename ...
+Directory not empty`): start parallel chains only after the source is
+cached.
+
+**S7-F32 I (just-works fork, 2026-12-06; user decision recorded there).**
+libcurl stays in base R as our static zig-libcurl; no Zig download module
+until the Zig 0.18 wave (Zig's std.http cannot do https through a proxy
+and has no connect timeout). R's own code uses http, https, ftp and file
+URLs, HTTP/2 multiplexing, cookies and netrc, no Kerberos or SSH.
+zig-libcurl on unix has no krb5/GSSAPI, c-ares or libev; it keeps
+libssh2 (SFTP/SCP) and libidn2/libpsl, which packages (curl, httr2,
+gert's users) expect, as Windows has since slice 3.

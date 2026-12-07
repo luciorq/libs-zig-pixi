@@ -29,7 +29,7 @@ z="${ZIG_LIBS_PREFIX}"
 # (no find_dependency) and Brotli as the build's absolute path to
 # libbrotlidec.a, so it is neither usable nor relocatable; consumers read
 # freetype2.pc (CMake's own FindFreetype does too).
-rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib
+rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib "$z"/lib/*.so* "$z"/lib/*.dylib
 rm -rf "$z/bin" "$z/lib/cmake/freetype"
 rmdir "$z/lib/cmake" 2>/dev/null || true
 

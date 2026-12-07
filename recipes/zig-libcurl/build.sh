@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # curl's own CMake build (D1), the library only, static only (D3), into the
-# sub-prefix (D2), with Schannel TLS and Windows' CA store, on zig-zlib,
+# sub-prefix (D2), with Schannel TLS and Windows' CA store on Windows and
+# zig-openssl's TLS on linux and macOS (slice7 D181), on zig-zlib,
 # zig-zstd and zig-brotli (slice2 D126 B) and, since build 2, zig-libssh2,
 # zig-nghttp2, zig-libidn2 and zig-libpsl (slice3 D130) from the host env.
 # zig-toolchain's activation script set CMAKE_ARGS, ZIG_LIBS_PREFIX, CC, ...
@@ -35,6 +36,48 @@ echo "zig-libcurl: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin
 # No curl tool, docs, man pages, tests or examples.
 CFLAGS="${CFLAGS} -DNGHTTP2_STATICLIB -DPSL_STATIC"
 export CFLAGS
+# linux and macOS (slice7 D181, D186, D187): TLS through zig-openssl (curl
+# finds libssl.a and libcrypto.a in the sub-prefix), with no CA bundle and
+# no CA path compiled in (CURL_CA_BUNDLE/CURL_CA_PATH none: no build or
+# system path in libcurl.a) and CURL_CA_FALLBACK, so OpenSSL's default
+# verify paths apply: SSL_CERT_FILE/SSL_CERT_DIR, else zig-openssl's
+# $CONDA_PREFIX/ssl/cacert.pem, else the OS bundle (D187). SSPI, WinIDN,
+# wldap32 and the iphlpapi workaround are Windows only; LDAP is off (no
+# OpenLDAP in the zig-* set). On macOS, curl with IPv6 and without
+# c-ares calls SCDynamicStoreCopyProxies and requires the
+# SystemConfiguration, CoreFoundation and CoreServices frameworks, which
+# zig does not ship (D172): patches/0001 adds CURL_MACOS_COPYPROXIES,
+# OFF here, so libcurl.a needs no framework. HAVE_PIPE2=0 on macOS: CMake's
+# link test finds pipe2 in zig's libSystem stubs, but the headers mark it
+# macOS 27.0 (above the 13.0 floor, D171), so socketpair.c fails with
+# -Werror=partial-availability and the call would not resolve on older
+# macOS; curl then uses pipe() and fcntl().
+case "${target_platform}" in
+  win-*)
+    os_args=(
+      -DCURL_USE_SCHANNEL=ON
+      -DCURL_USE_OPENSSL=OFF
+      -DCURL_WINDOWS_SSPI=ON
+      -DUSE_WIN32_IDN=OFF
+      -DCURL_DISABLE_LDAP=OFF
+      -DUSE_WIN32_LDAP=ON
+      -D_CURL_PREFILL=OFF
+      -DHAVE_IF_NAMETOINDEX=0
+    ) ;;
+  *)
+    os_args=(
+      -DCURL_USE_SCHANNEL=OFF
+      -DCURL_USE_OPENSSL=ON
+      -DCURL_CA_BUNDLE=none
+      -DCURL_CA_PATH=none
+      -DCURL_CA_FALLBACK=ON
+      -DCURL_DISABLE_LDAP=ON
+      -DCURL_DISABLE_LDAPS=ON
+    )
+    case "${target_platform}" in
+      osx-*) os_args+=(-DCURL_MACOS_COPYPROXIES=OFF -DHAVE_PIPE2=0) ;;
+    esac ;;
+esac
 # if_nametoindex (slice2 D128, S2-F35): off, so curl loads it from
 # iphlpapi.dll at run time (Curl_if_nametoindex, its pre-Vista path) and
 # libcurl.a needs no -liphlpapi, as Rtools45's libcurl; R packages that
@@ -51,10 +94,7 @@ cmake -S . -B _build ${CMAKE_ARGS} \
   -DBUILD_MISC_DOCS=OFF \
   -DENABLE_CURL_MANUAL=OFF \
   -DCURL_ENABLE_SSL=ON \
-  -DCURL_USE_SCHANNEL=ON \
-  -DCURL_USE_OPENSSL=OFF \
-  -DCURL_WINDOWS_SSPI=ON \
-  -DUSE_WIN32_IDN=OFF \
+  "${os_args[@]}" \
   -DUSE_LIBIDN2=ON \
   -DCURL_USE_LIBPSL=ON \
   -DCURL_USE_LIBSSH2=ON \
@@ -64,21 +104,29 @@ cmake -S . -B _build ${CMAKE_ARGS} \
   -DUSE_QUICHE=OFF \
   -DUSE_LIBRTMP=OFF \
   -DCURL_USE_GSSAPI=OFF \
-  -DCURL_DISABLE_LDAP=OFF \
-  -DUSE_WIN32_LDAP=ON \
   -DCURL_ZLIB=ON \
   -DCURL_BROTLI=ON \
-  -DCURL_ZSTD=ON \
-  -D_CURL_PREFILL=OFF \
-  -DHAVE_IF_NAMETOINDEX=0
-grep -q '^/\* #undef HAVE_IF_NAMETOINDEX \*/$' _build/lib/curl_config.h \
-  || { echo "zig-libcurl: HAVE_IF_NAMETOINDEX is set (D128)" >&2; exit 1; }
+  -DCURL_ZSTD=ON
+cfg=_build/lib/curl_config.h
+case "${target_platform}" in
+  win-*)
+    grep -q '^/\* #undef HAVE_IF_NAMETOINDEX \*/$' "$cfg" \
+      || { echo "zig-libcurl: HAVE_IF_NAMETOINDEX is set (D128)" >&2; exit 1; } ;;
+  *)
+    # OpenSSL, the CA fallback, and no CA bundle or path (D186, D187)
+    for d in USE_OPENSSL CURL_CA_FALLBACK; do
+      grep -q "^#define $d 1\$" "$cfg" \
+        || { echo "zig-libcurl: $d not set in curl_config.h (D181)" >&2; exit 1; }
+    done
+    ! grep -E '^#define CURL_CA_(BUNDLE|PATH) ' "$cfg" \
+      || { echo "zig-libcurl: a CA bundle or path is compiled in (D186)" >&2; exit 1; } ;;
+esac
 # the D130 features, each found (nghttp2 and libidn2 are optional to curl)
 for d in USE_LIBSSH2 USE_NGHTTP2 HAVE_LIBIDN2 HAVE_IDN2_H USE_LIBPSL; do
-  grep -q "^#define $d 1\$" _build/lib/curl_config.h \
+  grep -q "^#define $d 1\$" "$cfg" \
     || { echo "zig-libcurl: $d not set in curl_config.h (D130)" >&2; exit 1; }
 done
-! grep -q '^#define USE_WIN32_IDN 1$' _build/lib/curl_config.h \
+! grep -q '^#define USE_WIN32_IDN 1$' "$cfg" \
   || { echo "zig-libcurl: USE_WIN32_IDN is set (D130: libidn2)" >&2; exit 1; }
 cmake --build _build
 # no dllimport reference to a static zig-* library (NGHTTP2_STATICLIB,
@@ -92,7 +140,7 @@ fi
 cmake --install _build
 
 z="${ZIG_LIBS_PREFIX}"
-rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib
+rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib "$z"/lib/*.so* "$z"/lib/*.dylib
 # bin/ holds curl-config and wcurl (shell scripts for the build machine,
 # curl-config with the build's absolute paths); consumers read libcurl.pc.
 # lib/cmake/CURL goes: CURLConfig.cmake sets CURL_LIBRARIES_PRIVATE to the
@@ -119,12 +167,23 @@ sed -i -E '/^(Requires|Libs|Cflags)\.private:/d' "$pcf"
 sed -i -E '/^Libs:/s/ -liphlpapi( |$)/\1/' "$pcf"
 ! grep -q -- '-liphlpapi' "$pcf" \
   || { echo "zig-libcurl: -liphlpapi left in libcurl.pc:" >&2; cat "$pcf" >&2; exit 1; }
-for w in -DCURL_STATICLIB -lz -lzstd -lbrotlidec -lbrotlicommon -lssh2 -lnghttp2 -lidn2 -lpsl -lbcrypt -ladvapi32 -lcrypt32 -lsecur32 -lwldap32 -lws2_32; do
+# Windows: the Windows system libraries; linux and macOS: OpenSSL's
+# libssl and libcrypto (Libs) and zig-openssl's openssl.pc (Requires, as
+# curl's CMake writes it; it requires libssl and libcrypto)
+case "${target_platform}" in
+  win-*)
+    words="-lbcrypt -ladvapi32 -lcrypt32 -lsecur32 -lwldap32 -lws2_32"
+    want_req="libbrotlicommon libbrotlidec libidn2 libnghttp2 libpsl libssh2 libzstd zlib " ;;
+  *)
+    words="-lssl -lcrypto"
+    want_req="libbrotlicommon libbrotlidec libidn2 libnghttp2 libpsl libssh2 libzstd openssl zlib " ;;
+esac
+for w in -DCURL_STATICLIB -lz -lzstd -lbrotlidec -lbrotlicommon -lssh2 -lnghttp2 -lidn2 -lpsl $words; do
   grep -E "^(Cflags|Libs):.* ${w}( |$)" "$pcf" >/dev/null \
     || { echo "zig-libcurl: '${w}' missing from libcurl.pc:" >&2; cat "$pcf" >&2; exit 1; }
 done
 req=$(sed -n -E 's/^Requires: *//p' "$pcf" | tr ', ' '\n\n' | sed '/^$/d' | sort | tr '\n' ' ')
-[ "$req" = "libbrotlicommon libbrotlidec libidn2 libnghttp2 libpsl libssh2 libzstd zlib " ] \
+[ "$req" = "$want_req" ] \
   || { echo "zig-libcurl: unexpected Requires in libcurl.pc ($req):" >&2; cat "$pcf" >&2; exit 1; }
 zig-toolchain close-pc "$pcf"
 install -Dm644 COPYING "$z/licenses/libcurl/COPYING"

@@ -1,22 +1,36 @@
 # zig-cairo: cairo (2D vector graphics: image, PNG, PDF, PostScript, SVG
-# and Win32 surfaces), static only, for Windows (win-64, win-arm64),
-# cross-built on linux with zig-toolchain through cairo's own meson build
-# (D1), on zig-pixman, zig-freetype, zig-fontconfig, zig-libpng and
-# zig-zlib. Version 1.18.6, the cairo of r-zig's own winCairo.dll (slice5
-# D149, S5-F4); the features Rtools45's cairo has for packages (D148,
-# D149): FreeType, fontconfig, Win32 (GDI) and DirectWrite font backends;
-# image, recording, PNG, PDF, PS, SVG, script, tee and Win32 surfaces. The
-# DirectWrite backend is C++: cairo.pc names zig's libc++ (-lc++).
-# Installed under the private sub-prefix Library/zig-libs/<zig triple>/
-# (D2): lib/libcairo.a and lib/libcairo-script-interpreter.a,
-# include/cairo/*.h, lib/pkgconfig/cairo.pc (closed, relocatable; Cflags
+# and, on Windows, Win32 surfaces), static only, for Windows (win-64,
+# win-arm64), linux (linux-64, linux-aarch64) and macOS (osx-64,
+# osx-arm64), cross-built on linux with zig-toolchain through cairo's own
+# meson build (D1), on zig-pixman, zig-freetype, zig-fontconfig,
+# zig-libpng and zig-zlib. Version 1.18.6, the cairo of r-zig's own
+# winCairo.dll (slice5 D149, S5-F4); the features Rtools45's cairo has for
+# packages (D148, D149): FreeType and fontconfig font backends, on Windows
+# also Win32 (GDI) and DirectWrite; image, recording, PNG, PDF, PS, SVG,
+# script and tee surfaces, on Windows also Win32. The DirectWrite backend
+# is C++: the Windows cairo.pc names zig's libc++ (-lc++); linux and macOS
+# need no C++ runtime. Not on linux and macOS: Xlib, XCB (R's devices use
+# image surfaces; r-zig builds R without X11) and Quartz (Apple
+# frameworks, slice7 D172). Installed under the private sub-prefix
+# zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7 D168):
+# lib/libcairo.a and lib/libcairo-script-interpreter.a, include/cairo/*.h,
+# lib/pkgconfig/cairo.pc (closed, relocatable; on Windows Cflags
 # -DCAIRO_WIN32_STATIC_BUILD) and upstream's per-feature .pc files
 # (cairo-ft, cairo-fc, cairo-png, cairo-pdf, ...), licenses/cairo/. For R
 # packages (Cairo, unigd; later magick and rsvg through librsvg).
 context:
   version: ${{ cairo_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # the package test's options, .pc modules and smoke program: Windows
+  # keeps the published command and cairo.c (Win32 and DirectWrite
+  # checks); linux and macOS run cairo-v2.c
+  testopts: ${{ "--require -DCAIRO_WIN32_STATIC_BUILD --require -lcairo --require -lcairo-script-interpreter --require -lpixman-1 --require -lfontconfig --require -lfreetype --require -lpng16 --require -lz --require -lc++ --require -lole32 --require -luser32 --require -lgdi32 --require -lmsimg32 --require -ldwrite --require -ld2d1 --require -lwindowscodecs --forbid -lstdc++ --forbid -lintl" if target_platform in ["win-64", "win-arm64"] else "--require -lcairo --require -lcairo-script-interpreter --require -lpixman-1 --require -lfontconfig --require -lfreetype --require -lexpat --require -lpng16 --require -lz --forbid -DCAIRO_WIN32_STATIC_BUILD --forbid -lc++ --forbid -lstdc++ --forbid -lintl --forbid -lX11 --forbid -lxcb" }}
+  pcmods: ${{ "cairo,cairo-ft,cairo-fc,cairo-png,cairo-pdf,cairo-ps,cairo-svg,cairo-script,cairo-tee,cairo-win32,cairo-win32-font,cairo-dwrite-font,cairo-script-interpreter" if target_platform in ["win-64", "win-arm64"] else "cairo,cairo-ft,cairo-fc,cairo-png,cairo-pdf,cairo-ps,cairo-svg,cairo-script,cairo-tee,cairo-script-interpreter" }}
+  smoke: ${{ "cairo.c" if target_platform in ["win-64", "win-arm64"] else "cairo-v2.c" }}
 
 package:
   name: zig-cairo
@@ -32,13 +46,14 @@ source:
       # its public functions are dllexport) and in cairo.pc's Cflags (else
       # consumers declare cairo's API dllimport); the patch says why
       - patches/0001-static-build-define-for-cpp-and-cairo-pc.patch
-  # the package test (tests/pkgtest.zig, tests/smoke/cairo.c), for
+  # the package test (tests/pkgtest2.zig, tests/smoke/cairo.c and
+  # cairo-v2.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -86,8 +101,6 @@ tests:
           - ${{ sub }}/include/cairo/cairo.h
           - ${{ sub }}/include/cairo/cairo-features.h
           - ${{ sub }}/include/cairo/cairo-ft.h
-          - ${{ sub }}/include/cairo/cairo-win32.h
-          - ${{ sub }}/include/cairo/cairo-dwrite.h
           - ${{ sub }}/include/cairo/cairo-pdf.h
           - ${{ sub }}/include/cairo/cairo-ps.h
           - ${{ sub }}/include/cairo/cairo-svg.h
@@ -103,48 +116,76 @@ tests:
           - ${{ sub }}/lib/pkgconfig/cairo-svg.pc
           - ${{ sub }}/lib/pkgconfig/cairo-script.pc
           - ${{ sub }}/lib/pkgconfig/cairo-tee.pc
-          - ${{ sub }}/lib/pkgconfig/cairo-win32.pc
-          - ${{ sub }}/lib/pkgconfig/cairo-win32-font.pc
-          - ${{ sub }}/lib/pkgconfig/cairo-dwrite-font.pc
           - ${{ sub }}/lib/pkgconfig/cairo-script-interpreter.pc
           - ${{ sub }}/licenses/cairo/COPYING
           - ${{ sub }}/licenses/cairo/COPYING-LGPL-2.1
           - ${{ sub }}/licenses/cairo/COPYING-MPL-1.1
+          # the Windows backends (Win32 surface and font, DirectWrite)
+          - if: win
+            then:
+              - ${{ sub }}/include/cairo/cairo-win32.h
+              - ${{ sub }}/include/cairo/cairo-dwrite.h
+              - ${{ sub }}/lib/pkgconfig/cairo-win32.pc
+              - ${{ sub }}/lib/pkgconfig/cairo-win32-font.pc
+              - ${{ sub }}/lib/pkgconfig/cairo-dwrite-font.pc
         # static only (D3): no DLL, no import library, no MSVC-named
-        # library, no programs (csi-replay, csi-exec are built, not
-        # installed), no cairo-gobject (glib off)
+        # library, no shared object or dylib, no programs (csi-replay,
+        # csi-exec are built, not installed; cairo-trace, built on linux
+        # and macOS, is removed), no cairo-gobject (glib off); linux and
+        # macOS: no Windows, X11 or Quartz backend
         not_exists:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.exe"
           - ${{ sub }}/bin/**
           - ${{ sub }}/share/**
           - ${{ sub }}/lib/cmake/**
+          - ${{ sub }}/lib/cairo/**
           - ${{ sub }}/lib/pkgconfig/cairo-gobject.pc
-  # tests/pkgtest.zig (its header says what it checks): every .pc cairo
+          - if: not win
+            then:
+              - ${{ sub }}/include/cairo/cairo-win32.h
+              - ${{ sub }}/include/cairo/cairo-dwrite.h
+              - ${{ sub }}/include/cairo/cairo-xlib.h
+              - ${{ sub }}/include/cairo/cairo-xcb.h
+              - ${{ sub }}/include/cairo/cairo-quartz.h
+              - ${{ sub }}/lib/pkgconfig/cairo-win32*.pc
+              - ${{ sub }}/lib/pkgconfig/cairo-dwrite-font.pc
+              - ${{ sub }}/lib/pkgconfig/cairo-xlib*.pc
+              - ${{ sub }}/lib/pkgconfig/cairo-xcb*.pc
+              - ${{ sub }}/lib/pkgconfig/cairo-quartz*.pc
+  # tests/pkgtest2.zig (its header says what it checks): every .pc cairo
   # installs, in one pkgconf call; cairo.pc pulls zig-pixman's pixman-1,
   # zig-fontconfig's fontconfig (with freetype2, expat), zig-libpng's
-  # libpng and zig-zlib's zlib through Requires, and names -lc++ (the
-  # DirectWrite backend) and the Windows libraries; Cflags carries
+  # libpng and zig-zlib's zlib through Requires. Windows: it names -lc++
+  # (the DirectWrite backend) and the Windows libraries; Cflags carries
   # -DCAIRO_WIN32_STATIC_BUILD. Not --libcxx: the C++ object uses only
   # the C++ ABI runtime (no std::__1 symbol), so that check finds nothing
-  # to look at. The relocated .pc files resolve to existing paths, no
+  # to look at. linux and macOS: no C++ runtime, no static-build define,
+  # no X11 library. The relocated .pc files resolve to existing paths, no
   # absolute prefix in them, no build path in the archives, no C symbol
   # defined in two archives of the closure, no dllexport directive, and
-  # tests/smoke/cairo.c links (and runs, on Windows of the same arch:
-  # image surface fills and strokes checked pixel by pixel, text through
-  # cairo-ft on a fontconfig-matched "sans-serif", through the toy font
-  # "Arial" (DirectWrite) and through the Win32 GDI font backend, PNG
-  # written to memory and read back, PDF, SVG, PS and CairoScript to
-  # memory streams, a recording surface replayed). One plain command for
-  # bash (linux) and cmd.exe (Windows).
+  # the smoke program links (and runs where the host has the target's OS
+  # and arch; on linux it also links into a shared object). Windows,
+  # tests/smoke/cairo.c: image surface fills and strokes checked pixel by
+  # pixel, text through cairo-ft on a fontconfig-matched "sans-serif",
+  # through the toy font "Arial" (DirectWrite) and through the Win32 GDI
+  # font backend, PNG written to memory and read back, PDF, SVG, PS and
+  # CairoScript to memory streams, a recording surface replayed. linux
+  # and macOS, tests/smoke/cairo-v2.c: the same without the Windows
+  # backends; text through cairo-ft and the toy font (FreeType on
+  # fontconfig's fallback config). One plain command for bash (linux) and
+  # cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -DCAIRO_WIN32_STATIC_BUILD --require -lcairo --require -lcairo-script-interpreter --require -lpixman-1 --require -lfontconfig --require -lfreetype --require -lpng16 --require -lz --require -lc++ --require -lole32 --require -luser32 --require -lgdi32 --require -lmsimg32 --require -ldwrite --require -ld2d1 --require -lwindowscodecs --forbid -lstdc++ --forbid -lintl ${{ zt }} cairo,cairo-ft,cairo-fc,cairo-png,cairo-pdf,cairo-ps,cairo-svg,cairo-script,cairo-tee,cairo-win32,cairo-win32-font,cairo-dwrite-font,cairo-script-interpreter zig-libs-tests/smoke/cairo.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport ${{ testopts }} ${{ zt }} ${{ pcmods }} zig-libs-tests/smoke/${{ smoke }}
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/pkgtest2.zig
         - zig-libs-tests/smoke/cairo.c
+        - zig-libs-tests/smoke/cairo-v2.c
     requirements:
       build:
         - zig ==${{ zig }}
@@ -159,5 +200,5 @@ about:
     - COPYING
     - COPYING-LGPL-2.1
     - COPYING-MPL-1.1
-  summary: cairo (2D graphics library), static library for Windows built with zig (private zig-libs sub-prefix)
+  summary: cairo (2D graphics library), static library built with zig (private zig-libs sub-prefix)
   repository: https://gitlab.freedesktop.org/cairo/cairo

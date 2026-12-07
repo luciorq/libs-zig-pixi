@@ -32,8 +32,8 @@ make -j"${CPU_COUNT:-2}" lib/localcharset.h
 make -j"${CPU_COUNT:-2}" -C lib OBJECTS_RES_yes=
 # the libraries' own install targets, then iconv.h as the top-level
 # `install` copies it (include/iconv.h.inst: the installed variant)
-make -C libcharset install DESTDIR="${PREFIX}/Library"
-make -C lib install OBJECTS_RES_yes= DESTDIR="${PREFIX}/Library"
+make -C libcharset install DESTDIR="${ZIG_LIBS_DESTDIR}"
+make -C lib install OBJECTS_RES_yes= DESTDIR="${ZIG_LIBS_DESTDIR}"
 install -Dm644 include/iconv.h.inst "${ZIG_LIBS_PREFIX}/include/iconv.h"
 cd ..
 

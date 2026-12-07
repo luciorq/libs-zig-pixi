@@ -11,9 +11,12 @@ echo "zig-xz: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:-zig
 [ "$v" = "${ZIG_VERSION}" ] || { echo "zig-xz: zig is $v, variants.yaml says ${ZIG_VERSION}" >&2; exit 1; }
 
 # XZ_THREADS=yes picks Windows (Vista) threads on a 64-bit Windows target,
-# so liblzma.pc gets no -pthread. XZ_NLS off: no libintl in the
-# sub-prefix, and only the tools have translations. XZ_TOOL_SCRIPTS is a
-# UNIX-only option.
+# so liblzma.pc gets no -pthread. On linux and macOS it picks POSIX
+# threads; CMake's FindThreads finds pthread_create in zig's libc
+# (CMAKE_HAVE_LIBC_PTHREAD), so liblzma.pc gets no -pthread there either
+# (zig links glibc's libpthread stub with libc). XZ_NLS off: no libintl
+# in the sub-prefix, and only the tools have translations.
+# XZ_TOOL_SCRIPTS is a UNIX-only option.
 cmake -S . -B _build ${CMAKE_ARGS} \
   -DXZ_TOOL_XZ=OFF \
   -DXZ_TOOL_XZDEC=OFF \
@@ -28,7 +31,8 @@ cmake --install _build
 
 # lib<n>.a only: with a MinGW compiler XZ Utils' CMake names the static
 # archive liblzma.a (its .pc says -llzma).
-rm -f "${ZIG_LIBS_PREFIX}"/lib/*.dll.a "${ZIG_LIBS_PREFIX}"/lib/*.lib
+rm -f "${ZIG_LIBS_PREFIX}"/lib/*.dll.a "${ZIG_LIBS_PREFIX}"/lib/*.lib \
+  "${ZIG_LIBS_PREFIX}"/lib/*.so* "${ZIG_LIBS_PREFIX}"/lib/*.dylib
 rm -rf "${ZIG_LIBS_PREFIX}/bin" "${ZIG_LIBS_PREFIX}/share"
 
 # liblzma.pc carries -DLZMA_API_STATIC in Cflags.private; close-pc merges

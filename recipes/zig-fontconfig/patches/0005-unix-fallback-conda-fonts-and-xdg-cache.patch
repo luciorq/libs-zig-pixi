@@ -1,0 +1,62 @@
+zig-fontconfig's fallback config on linux and macOS (libs-zig-pixi slice7
+D185; Windows unchanged, every addition is outside _WIN32):
+
+1. fcxml.c: a <dir> (or other path element) with prefix="conda" is
+   relative to the active conda env, $CONDA_PREFIX, found at run time, so
+   no install path is compiled in; with CONDA_PREFIX unset or empty the
+   element is skipped quietly, as a missing <dir> is.
+2. fcinit.c, the fallback config: <dir prefix="conda">fonts</dir> after
+   the compiled-in dirs and the xdg one (conda-forge's font-ttf-* layout
+   and zig-font-ttf-liberation's, <env>/fonts). On linux the cache goes
+   only to <cachedir prefix="xdg">fontconfig</cachedir>
+   ($XDG_CACHE_HOME/fontconfig, else ~/.cache/fontconfig): the compiled-in
+   FC_CACHEDIR is dropped from the fallback there, or it would come first
+   and win over XDG_CACHE_HOME; macOS keeps FC_CACHEDIR first
+   (~/Library/Caches/fontconfig, the recipe's -Dcache-dir).
+
+--- a/src/fcinit.c
++++ b/src/fcinit.c
+@@ -44,8 +44,20 @@
+ 	""
+ 	"<fontconfig>" FC_DEFAULT_FONTS
+ 	"  <dir prefix=\"xdg\">fonts</dir>"
++#ifndef _WIN32
++	/* zig-fontconfig (libs-zig-pixi slice7 D185): the active conda env's
++	 * fonts, $CONDA_PREFIX/fonts (conda-forge's font-ttf-* layout, and
++	 * zig-font-ttf-liberation's); nothing when CONDA_PREFIX is unset */
++	"  <dir prefix=\"conda\">fonts</dir>"
++#endif
++#if defined(_WIN32) || defined(__APPLE__)
+ 	"  <cachedir>" FC_CACHEDIR
+ 	"</cachedir>"
++#endif
++	/* zig-fontconfig (slice7 D185): on linux only this one,
++	 * $XDG_CACHE_HOME/fontconfig (~/.cache/fontconfig), so XDG_CACHE_HOME
++	 * decides where the cache is written; macOS writes to FC_CACHEDIR
++	 * (~/Library/Caches/fontconfig) first */
+ 	"  <cachedir prefix=\"xdg\">fontconfig</cachedir>"
+ 	"  <include ignore_missing=\"yes\">" CONFIGDIR
+ 	"</include>"
+--- a/src/fcxml.c
++++ b/src/fcxml.c
+@@ -1288,6 +1288,20 @@
+ 	    if (!parent)
+ 		return NULL;
+ 	}
++#ifndef _WIN32
++	/* zig-fontconfig (libs-zig-pixi slice7 D185): prefix="conda" is the
++	 * active conda env, $CONDA_PREFIX; the element is skipped quietly
++	 * when CONDA_PREFIX is unset or empty (as a missing <dir> is) */
++	else if (FcStrCmp (prefix, (const FcChar8 *)"conda") == 0) {
++	    const char *env = getenv ("CONDA_PREFIX");
++
++	    if (!env || !env[0])
++		return NULL;
++	    parent = FcStrCopy ((const FcChar8 *)env);
++	    if (!parent)
++		return NULL;
++	}
++#endif
+     }
+ #ifndef _WIN32
+     /* For Win32, check this later for dealing with special cases */

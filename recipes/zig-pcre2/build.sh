@@ -11,9 +11,12 @@ echo "zig-pcre2: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:-
 
 # The 8-bit library and its POSIX wrapper (Rtools45's, what libgit2 and
 # most R packages use), the 16-bit one (also in Rtools45) and the 32-bit
-# one (one more option, no other cost). Unicode on (the default). JIT off:
-# Rtools45's archives have none (pcre2_jit_compile.o is the 1-2 kB stub on
-# both arches). With BUILD_SHARED_LIBS off the .pc files carry
+# one (one more option, no other cost). Unicode on (the default). JIT on
+# for all six subdirs (slice7 D191): the engine CRAN's linux and macOS R
+# link (Rtools45's archives have none; builds 0 and 1 had it off).
+# PCRE2's sljit allocates executable memory with VirtualAlloc on Windows
+# and with MAP_JIT plus pthread_jit_write_protect_np on Apple arm64 (W^X).
+# With BUILD_SHARED_LIBS off the .pc files carry
 # -DPCRE2_STATIC (pcre2.h dllimports every function without it) and the
 # archives are lib<n>.a (pcre2-8-static only with MSVC).
 cmake -S . -B _build ${CMAKE_ARGS} \
@@ -23,7 +26,7 @@ cmake -S . -B _build ${CMAKE_ARGS} \
   -DPCRE2_BUILD_PCRE2_16=ON \
   -DPCRE2_BUILD_PCRE2_32=ON \
   -DPCRE2_SUPPORT_UNICODE=ON \
-  -DPCRE2_SUPPORT_JIT=OFF \
+  -DPCRE2_SUPPORT_JIT=ON \
   -DPCRE2_BUILD_PCRE2GREP=OFF \
   -DPCRE2_BUILD_TESTS=OFF \
   -DPCRE2_SHOW_REPORT=ON
@@ -31,7 +34,7 @@ cmake --build _build
 cmake --install _build
 
 z="${ZIG_LIBS_PREFIX}"
-rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib
+rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib "$z"/lib/*.so* "$z"/lib/*.dylib
 # bin/ holds pcre2-config (a shell script for the build machine, with the
 # build's absolute prefix); share/ the docs and man pages.
 rm -rf "$z/bin" "$z/share"

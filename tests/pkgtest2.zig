@@ -198,7 +198,8 @@ pub fn cSymbolDefined(line: []const u8) ?[]const u8 {
     if (first.len == 1) return null; // `U name`
     if (t.len != 1 or sym.len == 0 or !std.ascii.isUpper(t[0])) return null;
     if (mem.indexOfScalar(u8, "UWVCI", t[0]) != null) return null;
-    if (mem.eql(u8, sym, "__clang_call_terminate")) return null;
+    // Mach-O adds a leading underscore to every C symbol name
+    if (mem.eql(u8, sym, "__clang_call_terminate") or mem.eql(u8, sym, "___clang_call_terminate")) return null;
     if (mem.startsWith(u8, sym, "_Z") or mem.startsWith(u8, sym, "__Z") or sym[0] == '.' or sym[0] == '?') return null;
     return sym;
 }
@@ -296,6 +297,13 @@ pub fn main(init: std.process.Init) !u8 {
     const cwd_path = try std.process.currentPathAlloc(io, a);
     try child_env.put("PKG_CONFIG_LIBDIR", pcdir);
     try child_env.put("ZIG_LOCAL_CACHE_DIR", try std.fs.path.join(a, &.{ cwd_path, ".zig-local-cache" }));
+    // conda-forge's macOS zig links the env's shared libc++ (an @rpath
+    // dylib) instead of its own static one when ZIG_LIBCXX=shared, which
+    // its activation sets whenever CONDA_BUILD is set, as in rattler-build's
+    // test env. The smoke programs are meant to link like a consumer's link
+    // (static libc++, no rpath): without this they abort with "Library not
+    // loaded: @rpath/libc++.1.dylib" (slice7 S7-F45).
+    _ = child_env.swapRemove("ZIG_LIBCXX");
 
     // 1. pkgconf
     const module_list = try mem.join(a, " ", modules.items);
@@ -592,6 +600,7 @@ test "C-linkage definitions in llvm-nm output" {
     try testing.expect(cSymbolDefined("0000000000000000 T _ZN4geos4geom8Geometry4areaEv") == null);
     try testing.expect(cSymbolDefined("0000000000000000 R .refptr.x") == null);
     try testing.expect(cSymbolDefined("0000000000000000 T __clang_call_terminate") == null);
+    try testing.expect(cSymbolDefined("0000000000000000 T ___clang_call_terminate") == null);
     try testing.expect(cSymbolDefined("libz.a(adler32.c.obj):") == null);
 }
 

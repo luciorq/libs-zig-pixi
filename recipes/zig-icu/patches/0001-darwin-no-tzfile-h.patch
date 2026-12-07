@@ -1,0 +1,20 @@
+putil.cpp: define TZDIR and TZDEFAULT on macOS instead of including
+<tzfile.h>, which zig 0.17.1's macOS libc headers do not ship (no macOS
+SDK in the cross build, slice7 D172). The values are the ones Apple's
+tzfile.h has since macOS 10.13 (ICU's own comment above lists
+/var/db/timezone/zoneinfo for 10.13); ICU uses them only to find the
+Olson ID of /etc/localtime. Other platforms are unchanged.
+--- a/source/common/putil.cpp
++++ b/source/common/putil.cpp
+@@ -696,7 +696,10 @@
+ 
+ #define CHECK_LOCALTIME_LINK 1
+ #if U_PLATFORM_IS_DARWIN_BASED
+-#include <tzfile.h>
++/* zig-icu: zig's macOS libc headers have no <tzfile.h>; the two values
++   it gives here, as Apple's SDK defines them since macOS 10.13 */
++#define TZDIR           "/var/db/timezone/zoneinfo"
++#define TZDEFAULT       "/etc/localtime"
+ #define TZZONEINFO      (TZDIR "/")
+ #elif U_PLATFORM == U_PF_SOLARIS
+ #define TZDEFAULT       "/etc/localtime"

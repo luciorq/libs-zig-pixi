@@ -1,16 +1,20 @@
 # zig-libidn2: GNU libidn2 (IDNA2008 / UTS#46), static only, for Windows
-# (win-64, win-arm64), cross-built on linux with zig-toolchain through
-# libidn2's own autotools configure (D1), run by `zig-toolchain configure`
-# (slice2 D104), on zig-libunistring and zig-libiconv; for zig-libcurl's IDN
-# and zig-libpsl, as Rtools45 (slice3 D130). The library only: no idn2
+# (win-64, win-arm64), linux (linux-64, linux-aarch64) and macOS (osx-64,
+# osx-arm64), cross-built on linux with zig-toolchain through libidn2's own
+# autotools configure (D1), run by `zig-toolchain configure` (slice2
+# D104), on zig-libunistring and zig-libiconv; for zig-libcurl's IDN and
+# zig-libpsl, as Rtools45 (slice3 D130). The library only: no idn2
 # program, no translations, no docs or man pages. Installed under the
-# private sub-prefix Library/zig-libs/<zig triple>/ (D2): lib/libidn2.a,
-# include/idn2.h, lib/pkgconfig/libidn2.pc (closed, relocatable, Requires
-# libunistring), licenses/libidn2/.
+# private sub-prefix zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows,
+# slice7 D168): lib/libidn2.a, include/idn2.h, lib/pkgconfig/libidn2.pc
+# (closed, relocatable, Requires libunistring), licenses/libidn2/.
 context:
   version: ${{ libidn2_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
 
 package:
   name: zig-libidn2
@@ -20,15 +24,20 @@ source:
   # sha256 as computed on download; the tarball's GPG signature
   # (libidn2-2.3.8.tar.gz.sig) verifies with Simon Josefsson's key
   # A3CC9C870B9D310ABAD4CF2F51722B08FE4745A2 (gnu-keyring.gpg)
-  - url: https://ftp.gnu.org/gnu/libidn/libidn2-${{ version }}.tar.gz
+  # GNU's main server and two mirrors: one flaky download must not fail
+  # a CI leg (S7-F35)
+  - url:
+      - https://ftp.gnu.org/gnu/libidn/libidn2-${{ version }}.tar.gz
+      - https://ftpmirror.gnu.org/gnu/libidn/libidn2-${{ version }}.tar.gz
+      - https://mirrors.kernel.org/gnu/libidn/libidn2-${{ version }}.tar.gz
     sha256: f557911bf6171621e1f72ff35f5b1825bb35b52ed45325dcdee931e5d3c0787a
-  # the package test (tests/pkgtest.zig, tests/smoke/libidn2.c), for
+  # the package test (tests/pkgtest2.zig, tests/smoke/libidn2.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -70,29 +79,32 @@ tests:
           - ${{ sub }}/licenses/libidn2/COPYINGv2
           - ${{ sub }}/licenses/libidn2/COPYING.unicode
         # static only (D3): no DLL, no import library, no MSVC-named
-        # library; no libtool archive, no idn2 program, no translations,
+        # library, no shared object or dylib; no libtool archive, no idn2 program, no translations,
         # no man or info pages
         not_exists:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.la"
           - "**/*.exe"
           - ${{ sub }}/bin/**
           - ${{ sub }}/share/**
-  # tests/pkgtest.zig (its header says what it checks): libidn2.pc pulls
+  # tests/pkgtest2.zig (its header says what it checks): libidn2.pc pulls
   # libunistring.pc and iconv.pc through Requires (--require -l<n> for
   # each); the relocated .pc resolves to existing paths, no absolute prefix
   # in it, no build path in the archives, no C symbol in two archives of
   # the closure, no dllexport directive, and tests/smoke/libidn2.c links
-  # (and runs, on Windows of the same arch: IDNA2008 to and from ASCII,
-  # UTS#46 mapping, a disallowed code point). One plain command for bash
-  # (linux) and cmd.exe (Windows).
+  # (and runs where the host has the target's OS and arch: IDNA2008 to and
+  # from ASCII, UTS#46 mapping, a disallowed code point; on linux it also
+  # links into a shared object). One plain command for bash (linux) and
+  # cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -lidn2 --require -lunistring --require -liconv ${{ zt }} libidn2 zig-libs-tests/smoke/libidn2.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lidn2 --require -lunistring --require -liconv ${{ zt }} libidn2 zig-libs-tests/smoke/libidn2.c
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/pkgtest2.zig
         - zig-libs-tests/smoke/libidn2.c
     requirements:
       build:
@@ -110,5 +122,5 @@ about:
     - COPYING.LESSERv3
     - COPYINGv2
     - COPYING.unicode
-  summary: GNU libidn2 (internationalized domain names, IDNA2008), static library for Windows built with zig (private zig-libs sub-prefix)
+  summary: GNU libidn2 (internationalized domain names, IDNA2008), static library built with zig (private zig-libs sub-prefix)
   repository: https://gitlab.com/libidn/libidn2

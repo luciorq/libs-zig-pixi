@@ -1,19 +1,33 @@
 # zig-fontconfig: fontconfig (font configuration and matching), static
-# only, for Windows (win-64, win-arm64), cross-built on linux with
-# zig-toolchain through fontconfig's own meson build (D1), on zig-freetype
-# and zig-expat (slice5 D145, D146: Rtools45 build 6768's 2.17.1; D148:
-# cairo's FreeType + fontconfig backend). No tools, no NLS. At run time it
-# needs no fonts.conf: its compiled-in fallback config is Rtools45's
-# (fonts in %WINDIR%\Fonts and the per-user font folder, cache in
-# %LOCALAPPDATA%\fontconfig\cache; S5-F3), with no build or install path.
-# Installed under the private sub-prefix Library/zig-libs/<zig triple>/
-# (D2): lib/libfontconfig.a, include/fontconfig/*.h,
-# lib/pkgconfig/fontconfig.pc (closed, relocatable; Requires freetype2
-# expat), licenses/fontconfig/.
+# only, for Windows (win-64, win-arm64), linux (linux-64, linux-aarch64)
+# and macOS (osx-64, osx-arm64), cross-built on linux with zig-toolchain
+# through fontconfig's own meson build (D1), on zig-freetype and zig-expat
+# (slice5 D145, D146: Rtools45 build 6768's 2.17.1; D148: cairo's
+# FreeType + fontconfig backend). No tools, no NLS. At run time it needs
+# no fonts.conf: with FONTCONFIG_FILE unset and no fonts.conf in
+# FONTCONFIG_PATH it always takes its compiled-in fallback config (slice7
+# D185, never the system's /etc/fonts), with no build or install path:
+# Windows Rtools45's (fonts in %WINDIR%\Fonts and the per-user font
+# folder, cache in %LOCALAPPDATA%\fontconfig\cache; S5-F3); linux
+# /usr/share/fonts, /usr/local/share/fonts, ~/.fonts, $XDG_DATA_HOME/fonts
+# (~/.local/share/fonts) and $CONDA_PREFIX/fonts, cache in
+# $XDG_CACHE_HOME/fontconfig (~/.cache/fontconfig); macOS
+# /System/Library/Fonts, /Library/Fonts, ~/Library/Fonts and
+# $CONDA_PREFIX/fonts, cache in ~/Library/Caches/fontconfig; generic
+# families on every OS (D152). Installed under the private sub-prefix
+# zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7 D168):
+# lib/libfontconfig.a, include/fontconfig/*.h, lib/pkgconfig/fontconfig.pc
+# (closed, relocatable; Requires freetype2 expat), licenses/fontconfig/.
 context:
   version: ${{ fontconfig_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # the smoke program: Windows keeps the published fontconfig.c (its
+  # Windows font folder checks); linux and macOS run fontconfig-v2.c
+  smoke: ${{ "fontconfig.c" if target_platform in ["win-64", "win-arm64"] else "fontconfig-v2.c" }}
 
 package:
   name: zig-fontconfig
@@ -31,22 +45,28 @@ source:
       # meson's cc.preprocess passes -E and -c, and zig cc takes the last
       # one (compiles fcobjshash.gperf.h): the same -E step without -c
       - patches/0002-preprocess-without-c-for-zig-cc.patch
-      # Windows fallback config (slice5 D152): no "Cannot load default
-      # config file" error when there is simply no fonts.conf, and generic
-      # families (sans/sans-serif, serif, mono/monospace) bound to Arial,
-      # Times New Roman and Courier New, then metric-compatible families
-      - patches/0003-windows-fallback-quiet-and-generic-families.patch
+      # the fallback config (slice5 D152; every OS since slice7 D185): no
+      # "Cannot load default config file" error when there is simply no
+      # fonts.conf, and generic families (sans/sans-serif, serif,
+      # mono/monospace) bound to Arial, Times New Roman and Courier New,
+      # then metric-compatible families
+      - patches/0003-fallback-quiet-and-generic-families.patch
       # Windows: no local AppData folder (a process started without
       # USERPROFILE): skip the per-user font dir and that cache dir
       # without a "SHGetFolderPathA failed" error (slice5 S5-F28, D160)
       - patches/0004-windows-no-appdata-quiet.patch
-  # the package test (tests/pkgtest.zig, tests/smoke/fontconfig.c), for
+      # linux and macOS (slice7 D185): $CONDA_PREFIX/fonts in the fallback
+      # (a new prefix="conda", found at run time), and on linux the cache
+      # only under $XDG_CACHE_HOME
+      - patches/0005-unix-fallback-conda-fonts-and-xdg-cache.patch
+  # the package test (tests/pkgtest2.zig, tests/smoke/fontconfig.c,
+  # fontconfig-v2.c and its test font freetype.h), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -96,34 +116,45 @@ tests:
           - ${{ sub }}/lib/pkgconfig/fontconfig.pc
           - ${{ sub }}/licenses/fontconfig/COPYING
         # static only (D3): no DLL, no import library, no MSVC-named
-        # library, no tools, no config files (etc/fonts, conf.d), no
+        # library, no shared object or dylib, no tools, no config files (etc/fonts, conf.d), no
         # share/ (conf.avail, fonts.dtd, gettext ITS files)
         not_exists:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.exe"
           - ${{ sub }}/bin/**
           - ${{ sub }}/etc/**
           - ${{ sub }}/share/**
           - ${{ sub }}/lib/cmake/**
-  # tests/pkgtest.zig (its header says what it checks): fontconfig.pc
+  # tests/pkgtest2.zig (its header says what it checks): fontconfig.pc
   # pulls zig-freetype's freetype2.pc (with its png, zlib, bzip2, brotli)
   # and zig-expat's expat.pc through Requires; the relocated .pc files
   # resolve to existing paths, no absolute prefix in them, no build path
   # in the archives, no C symbol in two archives of the closure, no
-  # dllexport directive, and tests/smoke/fontconfig.c links (and runs, on
-  # Windows of the same arch: FcInit on the fallback config with no
-  # "Fontconfig error" on stderr; "Arial", "sans-serif", "sans", "serif",
-  # "monospace" and "mono" matched to Arial, Times New Roman or Courier
-  # New in the Windows font folder). One plain
-  # command for bash (linux) and cmd.exe (Windows).
+  # dllexport directive, and the smoke program links (and runs where the
+  # host has the target's OS and arch; on linux it also links into a
+  # shared object). Windows, tests/smoke/fontconfig.c: FcInit on the
+  # fallback config with no "Fontconfig error" on stderr; "Arial",
+  # "sans-serif", "sans", "serif", "monospace" and "mono" matched to
+  # Arial, Times New Roman or Courier New in the Windows font folder.
+  # linux and macOS, tests/smoke/fontconfig-v2.c (its header says what it
+  # checks): the fallback with HOME, XDG_* and CONDA_PREFIX in a temp dir
+  # (the test font in ~/.fonts or ~/Library/Fonts and in
+  # $CONDA_PREFIX/fonts, the cache written under XDG_CACHE_HOME or
+  # ~/Library/Caches), the system font dirs scanned, the generic families,
+  # nothing on stderr, then FONTCONFIG_FILE and FONTCONFIG_PATH honoured.
+  # One plain command for bash (linux) and cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -lfontconfig --require -lfreetype --require -lexpat --forbid -lintl --forbid -liconv ${{ zt }} fontconfig zig-libs-tests/smoke/fontconfig.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lfontconfig --require -lfreetype --require -lexpat --forbid -lintl --forbid -liconv ${{ zt }} fontconfig zig-libs-tests/smoke/${{ smoke }}
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/pkgtest2.zig
         - zig-libs-tests/smoke/fontconfig.c
+        - zig-libs-tests/smoke/fontconfig-v2.c
+        - zig-libs-tests/smoke/freetype.h
     requirements:
       build:
         - zig ==${{ zig }}
@@ -136,5 +167,5 @@ about:
   # parts, Unicode data (CaseFolding.txt)
   license: HPND-sell-variant AND MIT AND Unicode-DFS-2016
   license_file: COPYING
-  summary: fontconfig (font configuration and matching), static library for Windows built with zig (private zig-libs sub-prefix)
+  summary: fontconfig (font configuration and matching), static library built with zig (private zig-libs sub-prefix)
   repository: https://gitlab.freedesktop.org/fontconfig/fontconfig

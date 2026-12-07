@@ -1,16 +1,21 @@
 # zig-libiconv: GNU libiconv, static only, for Windows (win-64, win-arm64),
-# cross-built on linux with zig-toolchain through libiconv's own autotools
+# linux (linux-64, linux-aarch64) and macOS (osx-64, osx-arm64), cross-built
+# on linux with zig-toolchain through libiconv's own autotools
 # configure (D1), run by `zig-toolchain configure` (slice2 D104); for
 # zig-libxml2 (slice2 D125 B, Rtools45 parity). The libraries only: no
 # iconv program, no translations, no man pages or docs. Installed under the
-# private sub-prefix Library/zig-libs/<zig triple>/ (D2): lib/libiconv.a,
+# private sub-prefix zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows,
+# slice7 D168): lib/libiconv.a,
 # lib/libcharset.a, include/{iconv,libcharset,localcharset}.h,
 # lib/pkgconfig/iconv.pc (written by the recipe: upstream ships none;
 # closed, relocatable), licenses/libiconv/.
 context:
   version: ${{ libiconv_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
 
 package:
   name: zig-libiconv
@@ -19,15 +24,20 @@ package:
 source:
   # sha256 as computed on download; the tarball's GPG signature
   # (libiconv-1.17.tar.gz.sig) verifies with Bruno Haible's key 9001B85A...
-  - url: https://ftp.gnu.org/pub/gnu/libiconv/libiconv-${{ version }}.tar.gz
+  # GNU's main server and two mirrors: one flaky download must not fail
+  # a CI leg (S7-F35)
+  - url:
+      - https://ftp.gnu.org/pub/gnu/libiconv/libiconv-${{ version }}.tar.gz
+      - https://ftpmirror.gnu.org/gnu/libiconv/libiconv-${{ version }}.tar.gz
+      - https://mirrors.kernel.org/gnu/libiconv/libiconv-${{ version }}.tar.gz
     sha256: 8f74213b56238c85a50a5329f77e06198771e70dd9a739779f4c02f65d971313
-  # the package test (tests/pkgtest.zig, tests/smoke/libiconv.c), for
+  # the package test (tests/pkgtest2.zig, tests/smoke/libiconv.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -75,20 +85,22 @@ tests:
           - "**/*.lib"
           - "**/*.la"
           - "**/*.exe"
-          - "**/*.so"
+          - "**/*.so*"
+          - "**/*.dylib"
           - ${{ sub }}/bin/**
           - ${{ sub }}/share/**
-  # tests/pkgtest.zig (its header says what it checks): the relocated .pc
+  # tests/pkgtest2.zig (its header says what it checks): the relocated .pc
   # resolves to existing paths, no absolute prefix in it, no build path in
   # libiconv.a, no C symbol in two archives, no dllexport directive, and
-  # tests/smoke/libiconv.c links (and runs, on Windows of the same arch:
-  # ISO-8859-1, SHIFT_JIS and EUC-JP to UTF-8, byte for byte). One plain
+  # tests/smoke/libiconv.c links (and runs where the host has the target's
+  # OS and arch: ISO-8859-1, SHIFT_JIS and EUC-JP to UTF-8, byte for byte;
+  # on linux it also links into a shared object). One plain
   # command for bash (linux) and cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -liconv ${{ zt }} iconv zig-libs-tests/smoke/libiconv.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -liconv ${{ zt }} iconv zig-libs-tests/smoke/libiconv.c
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/pkgtest2.zig
         - zig-libs-tests/smoke/libiconv.c
     requirements:
       build:
@@ -102,5 +114,5 @@ about:
   # tests, none of them in this package
   license: LGPL-2.1-or-later
   license_file: COPYING.LIB
-  summary: GNU libiconv (character set conversion), static library for Windows built with zig (private zig-libs sub-prefix)
+  summary: GNU libiconv (character set conversion), static library built with zig (private zig-libs sub-prefix)
   repository: https://git.savannah.gnu.org/git/libiconv.git

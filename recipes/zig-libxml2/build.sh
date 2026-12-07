@@ -18,7 +18,11 @@ z="${ZIG_LIBS_PREFIX}"
 # into libxml-2.0.pc. iconv: configure has no pkg-config lookup and links
 # -liconv itself, so the sub-prefix goes in CPPFLAGS/LDFLAGS (as plain
 # flags; --with-iconv=<dir> would write the absolute build path into the
-# .pc). Each missing library silently turns its option off, so the check
+# .pc). On linux and macOS too (slice7 D184/D190): zig-libiconv's iconv.h
+# comes first, so configure's iconv_open probe without -liconv fails (the
+# header renames it libiconv_open) and the one with -liconv succeeds;
+# libxml2.a then calls libiconv_*, never glibc's or libSystem's iconv.
+# Each missing library silently turns its option off, so the check
 # below fails the build instead. --without-python: configure would find the
 # build machine's python and build the bindings; --without-icu is the
 # default, said explicitly (slice2 D125).
@@ -35,17 +39,21 @@ make -j"${CPU_COUNT:-2}" libxml2.la
 # xmlversion.h among them) and libxml-2.0.pc; `make install` would build
 # xmllint and xmlcatalog and install xml2-config, the CMake config,
 # libxml.m4, the docs and the example sources.
-make install-libLTLIBRARIES install-pkgconfigDATA DESTDIR="${PREFIX}/Library"
-make -C include install DESTDIR="${PREFIX}/Library"
+make install-libLTLIBRARIES install-pkgconfigDATA DESTDIR="${ZIG_LIBS_DESTDIR}"
+make -C include install DESTDIR="${ZIG_LIBS_DESTDIR}"
 cd ..
 
-# lib<n>.a only: no libtool archive
-rm -f "$z"/lib/*.la
+# lib<n>.a only: no libtool archive (no shared library is built, the
+# .so/.dylib removal is a guard)
+rm -f "$z"/lib/*.la "$z"/lib/*.so* "$z"/lib/*.dylib
 
 # libxml-2.0.pc: a static-only configure already folds the private fields
-# into Requires (zlib liblzma) and Libs (-liconv, -lws2_32 for nanohttp
-# and nanoftp), and puts -DLIBXML_STATIC in Cflags (xmlexports.h
-# dllimports every symbol without it). iconv goes into Requires too:
+# into Requires (zlib liblzma) and Libs (-liconv; on Windows -lws2_32 for
+# nanohttp and nanoftp; on linux and macOS -lm: configure finds dlopen and
+# pthread_join in zig's libc, so no -ldl or -lpthread), and on Windows puts
+# -DLIBXML_STATIC in Cflags (xmlexports.h dllimports every symbol without
+# it; on linux and macOS it does not read the macro and configure does not
+# write it). iconv goes into Requires too:
 # libxml/encoding.h includes <iconv.h>, which sits in include/, not in
 # include/libxml2/ (Cflags' only -I); iconv.pc's Cflags brings it.
 pcf="$z/lib/pkgconfig/libxml-2.0.pc"

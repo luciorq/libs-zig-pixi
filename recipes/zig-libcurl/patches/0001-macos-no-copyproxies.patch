@@ -1,0 +1,38 @@
+zig-libs (slice7, macOS): an option to build without the
+SCDynamicStoreCopyProxies call in Curl_macos_init (lib/macos.c). curl
+makes it on macOS with IPv6 and without c-ares, and its CMake then
+requires the SystemConfiguration, CoreFoundation and CoreServices
+frameworks, which zig does not ship (no macOS SDK in the cross build,
+slice7 D172). The call only primes the IPv4-literal to IPv6 (NAT64)
+synthesis of getaddrinfo; curl uses no value it returns. Default ON
+(upstream behaviour); zig-libcurl sets CURL_MACOS_COPYPROXIES=OFF on
+macOS only. No effect on Windows or linux.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -626,7 +626,13 @@
+       set(ENABLE_IPV6 OFF CACHE BOOL "Enable IPv6 support" FORCE)  # Force the feature off as we use this name as guard macro
+     endif()
+ 
+-    if(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND NOT ENABLE_ARES)
++    # zig-libs: CURL_MACOS_COPYPROXIES OFF drops the SCDynamicStoreCopyProxies
++    # call (lib/macos.c) and with it the frameworks it needs
++    option(CURL_MACOS_COPYPROXIES "Call SCDynamicStoreCopyProxies at init (macOS IPv6)" ON)
++    if(NOT CURL_MACOS_COPYPROXIES)
++      add_definitions("-DCURL_NO_MACOS_COPYPROXIES")
++    endif()
++    if(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND NOT ENABLE_ARES AND CURL_MACOS_COPYPROXIES)
+       set(_use_core_foundation_and_core_services ON)
+ 
+       find_library(SYSTEMCONFIGURATION_FRAMEWORK NAMES "SystemConfiguration")
+--- a/lib/curl_setup.h
++++ b/lib/curl_setup.h
+@@ -370,7 +370,7 @@
+ #if defined(__APPLE__) && !defined(USE_ARES)
+ #  define USE_RESOLVE_ON_IPS 1
+ #  if TARGET_OS_MAC && !(defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE) && \
+-     defined(USE_IPV6)
++     defined(USE_IPV6) && !defined(CURL_NO_MACOS_COPYPROXIES)
+ #    define CURL_MACOS_CALL_COPYPROXIES 1
+ #  endif
+ #endif

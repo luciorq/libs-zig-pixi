@@ -1,15 +1,20 @@
 # zig-xz: liblzma from XZ Utils, static only, for Windows (win-64,
-# win-arm64), cross-built on linux with zig-toolchain through XZ Utils' own
+# win-arm64), linux (linux-64, linux-aarch64) and macOS (osx-64,
+# osx-arm64), cross-built on linux with zig-toolchain through XZ Utils' own
 # CMake build, the library only (no xz, xzdec, lzmadec, lzmainfo, scripts,
 # docs or translations). Installed under the private sub-prefix
-# Library/zig-libs/<zig triple>/ (D2): lib/liblzma.a (multithreaded, with
-# Windows Vista threads), include/lzma.h and include/lzma/,
+# zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7 D168):
+# lib/liblzma.a (multithreaded: Windows Vista threads on Windows, pthreads
+# on linux and macOS), include/lzma.h and include/lzma/,
 # lib/pkgconfig/liblzma.pc (closed, relocatable, -DLZMA_API_STATIC in
 # Cflags), lib/cmake/liblzma/, licenses/xz/.
 context:
   version: ${{ xz_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
 
 package:
   name: zig-xz
@@ -18,13 +23,13 @@ package:
 source:
   - url: https://github.com/tukaani-project/xz/releases/download/v${{ version }}/xz-${{ version }}.tar.xz
     sha256: 890966ec3f5d5cc151077879e157c0593500a522f413ac50ba26d22a9a145214
-  # the package test (tests/pkgtest.zig, tests/smoke/xz.c), for
+  # the package test (tests/pkgtest2.zig, tests/smoke/xz.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -62,25 +67,29 @@ tests:
           - ${{ sub }}/licenses/xz/COPYING
           - ${{ sub }}/licenses/xz/COPYING.0BSD
         # static only (D3): no DLL, no import library, no MSVC-named
-        # library, no tools, no docs, man pages or translations
+        # library, no shared object or dylib, no tools, no docs, man pages
+        # or translations
         not_exists:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.exe"
           - ${{ sub }}/bin/**
           - ${{ sub }}/share/**
-  # tests/pkgtest.zig (its header says what it checks): the relocated .pc
+  # tests/pkgtest2.zig (its header says what it checks): the relocated .pc
   # resolves to existing paths and says -DLZMA_API_STATIC, no absolute
   # prefix in it, no build path in liblzma.a, no dllexport directive, and
-  # tests/smoke/xz.c links (and runs, on Windows of the same arch: an .xz
-  # round trip, the header against the library version). One plain
-  # command for bash (linux) and cmd.exe (Windows).
+  # tests/smoke/xz.c links (and runs where the host has the target's OS
+  # and arch: an .xz round trip, the header against the library version;
+  # on linux it also links into a shared object). One plain command for
+  # bash (linux) and cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -DLZMA_API_STATIC ${{ zt }} liblzma zig-libs-tests/smoke/xz.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -DLZMA_API_STATIC ${{ zt }} liblzma zig-libs-tests/smoke/xz.c
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/pkgtest2.zig
         - zig-libs-tests/smoke/xz.c
     requirements:
       build:
@@ -96,5 +105,5 @@ about:
   license_file:
     - COPYING
     - COPYING.0BSD
-  summary: liblzma (XZ Utils) compression library, static library for Windows built with zig (private zig-libs sub-prefix)
+  summary: liblzma (XZ Utils) compression library, static library built with zig (private zig-libs sub-prefix)
   repository: https://github.com/tukaani-project/xz
