@@ -1,15 +1,23 @@
 # zig-libsodium: libsodium (crypto library: NaCl-compatible boxes,
 # signatures, hashing, password hashing), static only, for Windows (win-64,
-# win-arm64), cross-built on linux with zig-toolchain through libsodium's
+# win-arm64), linux (linux-64, linux-aarch64) and macOS (osx-64,
+# osx-arm64), cross-built on linux with zig-toolchain through libsodium's
 # own autotools build (slice4 D138, D140: Rtools45's 1.0.21). No
-# dependencies. Installed under the private sub-prefix
-# Library/zig-libs/<zig triple>/ (D2): lib/libsodium.a, include/sodium.h,
-# include/sodium/*.h, lib/pkgconfig/libsodium.pc (closed, relocatable,
-# Cflags -DSODIUM_STATIC, Libs -ladvapi32), licenses/libsodium/.
+# dependencies. Installed under the private sub-prefix zig-libs/<dir>/
+# (D2; Library/zig-libs/ on Windows, slice7 D168): lib/libsodium.a,
+# include/sodium.h, include/sodium/*.h, lib/pkgconfig/libsodium.pc
+# (closed, relocatable, Cflags -DSODIUM_STATIC; Libs -ladvapi32 on
+# Windows, configure's pthread flags on linux and macOS),
+# licenses/libsodium/.
 context:
   version: ${{ libsodium_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # -ladvapi32 (RtlGenRandom) is in libsodium.pc on Windows only
+  winreq: ${{ "--require -ladvapi32 " if target_platform in ["win-64", "win-arm64"] else "" }}
 
 package:
   name: zig-libsodium
@@ -20,13 +28,13 @@ source:
   # GitHub release asset libsodium-<v>.tar.gz
   - url: https://download.libsodium.org/libsodium/releases/libsodium-${{ version }}.tar.gz
     sha256: 9e4285c7a419e82dedb0be63a72eea357d6943bc3e28e6735bf600dd4883feaf
-  # the package test (tests/pkgtest.zig, tests/smoke/libsodium.c), for
+  # the package test (tests/pkgtest2.zig, tests/smoke/libsodium.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -70,22 +78,25 @@ tests:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.la"
           - "**/*.exe"
           - ${{ sub }}/bin/**
           - ${{ sub }}/share/**
-  # tests/pkgtest.zig (its header says what it checks): libsodium.pc gives
-  # -lsodium, -ladvapi32 and -DSODIUM_STATIC; the relocated .pc resolves
-  # to existing paths, no absolute prefix in it, no build path in the
-  # archive, no dllexport directive, and tests/smoke/libsodium.c links
-  # (and runs, on Windows of the same arch: version, known-answer SHA-256
-  # and BLAKE2b, a secretbox and a sign round trip). One plain command for
-  # bash (linux) and cmd.exe (Windows).
+  # tests/pkgtest2.zig (its header says what it checks): libsodium.pc gives
+  # -lsodium, -DSODIUM_STATIC and, on Windows, -ladvapi32; the relocated
+  # .pc resolves to existing paths, no absolute prefix in it, no build path
+  # in the archive, no dllexport directive, and tests/smoke/libsodium.c
+  # links (and runs where the host has the target's OS and arch: version,
+  # known-answer SHA-256 and BLAKE2b, a secretbox and a sign round trip; on
+  # linux it also links into a shared object). One plain command for bash
+  # (linux) and cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --unique-c-symbols --no-dllexport --require -lsodium --require -ladvapi32 --require -DSODIUM_STATIC ${{ zt }} libsodium zig-libs-tests/smoke/libsodium.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lsodium ${{ winreq }}--require -DSODIUM_STATIC ${{ zt }} libsodium zig-libs-tests/smoke/libsodium.c
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/pkgtest2.zig
         - zig-libs-tests/smoke/libsodium.c
     requirements:
       build:
@@ -97,5 +108,5 @@ about:
   homepage: https://libsodium.org/
   license: ISC
   license_file: LICENSE
-  summary: libsodium (modern, easy-to-use crypto library), static library for Windows built with zig (private zig-libs sub-prefix)
+  summary: libsodium (modern, easy-to-use crypto library), static library built with zig (private zig-libs sub-prefix)
   repository: https://github.com/jedisct1/libsodium

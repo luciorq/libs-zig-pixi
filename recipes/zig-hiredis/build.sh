@@ -23,13 +23,16 @@ cmake --build _build
 cmake --install _build
 
 z="${ZIG_LIBS_PREFIX}"
-rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib
+rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib "$z"/lib/*.so* "$z"/lib/*.dylib
 # share/hiredis and share/hiredis_ssl hold the CMake config (on WIN32
-# hiredis installs it there); its targets file names the build's absolute
-# path of libssl.a and libcrypto.a. Consumers read hiredis.pc.
-rm -rf "$z/bin" "$z/share"
+# hiredis installs it there; elsewhere lib/cmake); its targets file names
+# the build's absolute path of libssl.a and libcrypto.a. Consumers read
+# hiredis.pc.
+rm -rf "$z/bin" "$z/share" "$z/lib/cmake"
 
-# The .pc files, closed as Rtools45's (MXE adds the system libraries):
+# The .pc files, closed as Rtools45's (MXE adds the system libraries);
+# on linux and macOS no system library (upstream's CMake links none;
+# hiredis_ssl's CA lookup is OpenSSL's default verify paths, slice7 D187):
 #  hiredis.pc      Libs -lhiredis -lws2_32 -lcrypt32 (upstream's CMake
 #                  links both PUBLIC on WIN32; the .pc.in has neither);
 #  hiredis_ssl.pc  Libs -lhiredis_ssl -lws2_32 -lcrypt32 (ssl.c reads the
@@ -45,5 +48,8 @@ pcf="$z/lib/pkgconfig/hiredis_ssl.pc"
 grep -E '^Libs\.private: -lssl -lcrypto *$' "$pcf" >/dev/null \
   || { echo "zig-hiredis: unexpected Libs.private in hiredis_ssl.pc:" >&2; cat "$pcf" >&2; exit 1; }
 sed -i -E 's/^Libs\.private:.*$/Requires.private: libssl/' "$pcf"
-zig-toolchain close-pc --libs "-lws2_32 -lcrypt32" "$z/lib/pkgconfig/hiredis.pc" "$pcf"
+case "${target_platform}" in
+  win-*) zig-toolchain close-pc --libs "-lws2_32 -lcrypt32" "$z/lib/pkgconfig/hiredis.pc" "$pcf" ;;
+  *) zig-toolchain close-pc "$z/lib/pkgconfig/hiredis.pc" "$pcf" ;;
+esac
 install -Dm644 COPYING "$z/licenses/hiredis/COPYING"

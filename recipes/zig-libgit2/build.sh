@@ -2,7 +2,7 @@
 # libgit2's own CMake build (D1), static only (D3), into the sub-prefix (D2),
 # on zig-pcre2, zig-libssh2 (and its zig-openssl) and zig-zlib from the host
 # env. zig-toolchain's activation script set CMAKE_ARGS, ZIG_LIBS_PREFIX,
-# CC, DLLTOOL, ...
+# CC, DLLTOOL (Windows), ...
 set -euo pipefail
 : "${ZIG_LIBS_PREFIX:?zig-toolchain activation did not run}"
 # both zigs (D11): $ZIG_BIN when the upstream-zig leg sets it; either way
@@ -30,18 +30,58 @@ z="${ZIG_LIBS_PREFIX}"
 # libssh2_userauth_publickey_frommemory links libssh2.a, which needs
 # libcrypto and its system libraries: the flags reach only the probes'
 # executables (the build makes none; BUILD_CLI off).
+# Linux and macOS (slice7): HTTPS, SHA-256 and NTLM (libgit2's builtin
+# ntlmclient, on by default on unix) through zig-openssl's libssl and
+# libcrypto (FindOpenSSL in the sub-prefix; no SecureTransport or
+# CommonCrypto: no Apple SDK, slice7 D172). The CA certificates are
+# OpenSSL's default verify paths (CERT_LOCATION stays empty: no path
+# compiled in; zig-openssl's $CONDA_PREFIX/system lookup, slice7 D187).
+# iconv off on macOS (libgit2's Apple default is on, for
+# core.precomposeunicode; zig's libSystem stubs have no iconv, so it
+# would need zig-libiconv): the same feature set as linux and Windows.
+# The probes' executables link libcrypto and zlib (and zig links glibc's
+# libdl and libpthread itself).
+case "${target_platform}" in
+  win-*)
+    os_args=(
+      -DCMAKE_EXE_LINKER_FLAGS="-L${z}/lib -lcrypto -lz -lws2_32 -lgdi32 -lcrypt32 -lbcrypt -luser32 -ladvapi32"
+      -DDLLTOOL="$(command -v "${DLLTOOL}")"
+      -DUSE_HTTPS=WinHTTP
+    )
+    features="GIT_WINHTTP GIT_SHA256_WIN32"
+    ;;
+  *)
+    os_args=(
+      -DCMAKE_EXE_LINKER_FLAGS="-L${z}/lib -lcrypto -lz"
+      -DUSE_HTTPS=OpenSSL
+      -DUSE_SHA256=HTTPS
+      -DUSE_NTLMCLIENT=ON
+      -DUSE_ICONV=OFF
+    )
+    features="GIT_OPENSSL GIT_SHA256_OPENSSL GIT_NTLM"
+    ;;
+esac
 CFLAGS="${CFLAGS} -DPCRE2_STATIC"
+# libgit2 passes its include dirs as SYSTEM (-isystem), and zig searches
+# its own libc headers before -isystem dirs (slice7 D188): deps/xdiff's
+# "regexp.h" (libgit2's src/util) became glibc's obsolete <regexp.h> (an
+# #error) on linux, and on macOS <zlib.h> would be zig's darwin copy
+# (1.2.12) instead of zig-zlib's. -iquote puts src/util first for quoted
+# includes, -I the sub-prefix first for <...> ones; Windows unchanged
+# (MinGW has neither header).
+case "${target_platform}" in
+  win-*) ;;
+  *) CFLAGS="${CFLAGS} -iquote ${SRC_DIR}/src/util -I${z}/include" ;;
+esac
 export CFLAGS
 cmake -S . -B _build ${CMAKE_ARGS} \
-  -DCMAKE_EXE_LINKER_FLAGS="-L${z}/lib -lcrypto -lz -lws2_32 -lgdi32 -lcrypt32 -lbcrypt -luser32 -ladvapi32" \
-  -DDLLTOOL="$(command -v "${DLLTOOL}")" \
+  "${os_args[@]}" \
   -DPKG_CONFIG_EXECUTABLE=false \
   -DBUILD_SHARED_LIBS=OFF \
   -DBUILD_TESTS=OFF \
   -DBUILD_CLI=OFF \
   -DBUILD_EXAMPLES=OFF \
   -DBUILD_FUZZERS=OFF \
-  -DUSE_HTTPS=WinHTTP \
   -DUSE_SHA1=CollisionDetection \
   -DUSE_SSH=libssh2 \
   -DREGEX_BACKEND=pcre2 \
@@ -50,7 +90,7 @@ cmake -S . -B _build ${CMAKE_ARGS} \
   -DUSE_GSSAPI=OFF \
   -DUSE_THREADS=ON
 f=_build/src/util/git2_features.h
-for d in GIT_THREADS GIT_SSH GIT_SSH_LIBSSH2 GIT_SSH_LIBSSH2_MEMORY_CREDENTIALS GIT_HTTPS GIT_WINHTTP GIT_REGEX_PCRE2 GIT_COMPRESSION_ZLIB GIT_SHA1_COLLISIONDETECT GIT_SHA256_WIN32; do
+for d in GIT_THREADS GIT_SSH GIT_SSH_LIBSSH2 GIT_SSH_LIBSSH2_MEMORY_CREDENTIALS GIT_HTTPS GIT_REGEX_PCRE2 GIT_COMPRESSION_ZLIB GIT_SHA1_COLLISIONDETECT ${features}; do
   grep -qE "^#define $d( 1)?\$" "$f" \
     || { echo "zig-libgit2: $d not set in git2_features.h" >&2; cat "$f" >&2; exit 1; }
 done
@@ -65,7 +105,7 @@ if grep -E '__imp_(pcre2|libssh2|inflate|deflate|crc32|adler32)' <<< "$undef"; t
 fi
 cmake --install _build
 
-rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib
+rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib "$z"/lib/*.so* "$z"/lib/*.dylib
 # lib/cmake/libgit2 goes: libgit2Targets.cmake names the build's absolute
 # paths of libpcre2-8.a, libssh2.a and libz.a; consumers read libgit2.pc.
 rm -rf "$z/bin" "$z/share" "$z/lib/cmake/libgit2"
@@ -73,23 +113,43 @@ rmdir "$z/lib/cmake" 2>/dev/null || true
 
 # libgit2.pc: Libs.private has -lssh2 (libgit2 found libssh2 without
 # pkg-config) and the Windows libraries, but not -lwinhttp (a MinGW build
-# links its own import library); Requires.private has libpcre2-8 and zlib.
-# libssh2 goes to Requires (its .pc brings libcrypto and its system
-# libraries), -lwinhttp to Libs; libgit2's .pc quotes its paths, which
-# close-pc's prefix rewrite does not read, so the quotes go first.
+# links its own import library); Requires.private has libpcre2-8 and zlib
+# (and openssl on linux and macOS, libgit2's own entry for its OpenSSL
+# backend). libssh2 goes to Requires (its .pc brings libcrypto and its
+# system libraries), -lwinhttp to Libs; libgit2's .pc quotes its paths,
+# which close-pc's prefix rewrite does not read, so the quotes go first.
 pcf="$z/lib/pkgconfig/libgit2.pc"
 sed -i -E 's/^(prefix|libdir|includedir)="(.*)"$/\1=\2/' "$pcf"
 grep -E '^Libs\.private:.* -lssh2( |$)' "$pcf" >/dev/null \
   || { echo "zig-libgit2: -lssh2 missing from Libs.private:" >&2; cat "$pcf" >&2; exit 1; }
 sed -i -E '/^Libs\.private:/s/ -lssh2( |$)/\1/; s/^Requires\.private: (.*)$/Requires.private: \1 libssh2/' "$pcf"
-# advapi32 (CryptAcquireContextA, RegOpenKeyExW, ...) and user32
-# (wsprintfW): zig links both by default, named for CONTRACT 3
-zig-toolchain close-pc --libs "-lwinhttp -ladvapi32 -luser32" "$pcf"
-for w in -lgit2 -lwinhttp -lrpcrt4 -lcrypt32 -lole32 -lws2_32 -lsecur32; do
+case "${target_platform}" in
+  win-*)
+    # advapi32 (CryptAcquireContextA, RegOpenKeyExW, ...) and user32
+    # (wsprintfW): zig links both by default, named for CONTRACT 3
+    zig-toolchain close-pc --libs "-lwinhttp -ladvapi32 -luser32" "$pcf"
+    want="-lgit2 -lwinhttp -lrpcrt4 -lcrypt32 -lole32 -lws2_32 -lsecur32"
+    wantreq="libpcre2-8 libssh2 zlib "
+    ;;
+  *)
+    # the OpenSSL libraries come through openssl.pc (Requires), not as
+    # the archives' -l words in Libs.private; on macOS libgit2 writes
+    # zlib as -lz (its Apple/FreeBSD rule for the system zlib), here
+    # zig-zlib's zlib.pc as on the other OSes
+    sed -i -E '/^Libs\.private:/{s/ -l(ssl|crypto)( |$)/\2/g; s/ -l(ssl|crypto)( |$)/\2/g}' "$pcf"
+    if grep -qE '^Libs\.private:.* -lz( |$)' "$pcf"; then
+      sed -i -E '/^Libs\.private:/s/ -lz( |$)/\1/; s/^Requires\.private: (.*)$/Requires.private: \1 zlib/' "$pcf"
+    fi
+    zig-toolchain close-pc "$pcf"
+    want="-lgit2"
+    wantreq="libpcre2-8 libssh2 openssl zlib "
+    ;;
+esac
+for w in $want; do
   grep -E "^Libs:.* ${w}( |$)" "$pcf" >/dev/null \
     || { echo "zig-libgit2: '${w}' missing from libgit2.pc:" >&2; cat "$pcf" >&2; exit 1; }
 done
 req=$(sed -n -E 's/^Requires: *//p' "$pcf" | tr ', ' '\n\n' | sed '/^$/d' | sort | tr '\n' ' ')
-[ "$req" = "libpcre2-8 libssh2 zlib " ] \
+[ "$req" = "$wantreq" ] \
   || { echo "zig-libgit2: unexpected Requires in libgit2.pc ($req):" >&2; cat "$pcf" >&2; exit 1; }
 install -Dm644 COPYING "$z/licenses/libgit2/COPYING"

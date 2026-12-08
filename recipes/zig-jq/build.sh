@@ -23,11 +23,21 @@ z="${ZIG_LIBS_PREFIX}"
 # zig-oniguruma in one link). --disable-docs: no man page rebuild (no
 # pipenv); --disable-maintainer-mode: the shipped lexer.c and parser.c,
 # no flex or bison.
+# pow10 on linux: configure's AC_CHECK_LIB([m], [pow10]) links against
+# zig's glibc 2.17 stubs, which still have the symbol, but zig's glibc
+# headers no longer declare it (removed in glibc 2.27), so builtin.c's
+# call is an implicit declaration (an error). Answered "no": jq's pow10
+# builtin is then absent as on Windows (libm.h leaves it out on WIN32)
+# and with any glibc >= 2.27; exp10 does the same.
+case "${target_platform}" in
+  linux-*) mathcache="ac_cv_lib_m_pow10=no" ;;
+  *) mathcache= ;;
+esac
 mkdir -p _build && cd _build
 CFLAGS="-O2 ${CFLAGS}" zig-toolchain configure ../configure \
   --disable-docs --disable-maintainer-mode --disable-valgrind \
   --with-oniguruma=yes \
-  CPPFLAGS="-I${z}/include -DONIG_STATIC" LDFLAGS="-L${z}/lib"
+  CPPFLAGS="-I${z}/include -DONIG_STATIC" LDFLAGS="-L${z}/lib" ${mathcache}
 # (automake's conditional: "#" comments out the bundled build's lines)
 grep -F 'S["BUILD_ONIGURUMA_TRUE"]="#"' config.status >/dev/null \
   || { echo "zig-jq: configure builds modules/oniguruma" >&2; exit 1; }
@@ -41,18 +51,20 @@ make -j"${CPU_COUNT:-2}" libjq.la
 # automake's per-part install targets: the archive, jq.h and jv.h, and
 # libjq.pc; `make install` would build and install the jq program and its
 # man page
-make install-libLTLIBRARIES install-includeHEADERS install-pkgconfigDATA DESTDIR="${PREFIX}/Library"
+make install-libLTLIBRARIES install-includeHEADERS install-pkgconfigDATA DESTDIR="${ZIG_LIBS_DESTDIR}"
 cd ..
 
-# lib<n>.a only: no libtool archive
-rm -f "$z"/lib/*.la
+# lib<n>.a only: no libtool archive (no shared library is built, the
+# .so/.dylib removal is a guard)
+rm -f "$z"/lib/*.la "$z"/lib/*.so* "$z"/lib/*.dylib
 [ ! -e "$z/bin" ] && [ ! -e "$z/share" ] \
   || { echo "zig-jq: unexpected bin/ or share/ in the sub-prefix" >&2; ls -R "$z/bin" "$z/share" >&2 || true; exit 1; }
 
 # libjq.pc: upstream's has no private fields (libjq.la's dependencies,
 # -lonig -lshlwapi, are left out). libjq.a needs oniguruma (Requires, so
 # its -DONIG_STATIC comes along) and shlwapi (PathIsRelativeA in
-# linker.c), and -lpthread: configure's AX_PTHREAD put it in LIBS and
+# linker.c; Windows only), and -lpthread: configure's AX_PTHREAD put it
+# in LIBS on every OS (linux and macOS: no -lm, D199) and
 # libjq.a calls pthread_key_create, pthread_once, ... (winpthreads, which
 # zig's MinGW libc provides; Rtools45's libjq.la lists -lpthread too, its
 # jq.pc does not). Rtools45's libjq.pc has an empty Version:; this one
@@ -62,7 +74,11 @@ grep -E '^Libs: -L\$\{libdir\} -ljq *$' "$pcf" >/dev/null && ! grep -E '^(Requir
   || { echo "zig-jq: unexpected libjq.pc:" >&2; cat "$pcf" >&2; exit 1; }
 grep -E '^LIBS = -lonig -lpthread *$' _build/Makefile >/dev/null \
   || { echo "zig-jq: configure LIBS changed:" >&2; grep -E '^LIBS =' _build/Makefile >&2; exit 1; }
-printf 'Requires.private: oniguruma\nLibs.private: -lshlwapi -lpthread\n' >> "$pcf"
+case "${target_platform}" in
+  win-*) privlibs="-lshlwapi -lpthread" ;;
+  *) privlibs="-lpthread" ;;
+esac
+printf 'Requires.private: oniguruma\nLibs.private: %s\n' "${privlibs}" >> "$pcf"
 zig-toolchain close-pc "$pcf"
 # jq.pc: the module name jqr (CRAN) asks pkg-config for on Windows
 # (src/Makevars.win: PKG_CONFIG_NAME = jq). jq's build does not install

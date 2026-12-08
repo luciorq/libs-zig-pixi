@@ -1,19 +1,29 @@
 # zig-protobuf: Protocol Buffers (C++), static only, for Windows (win-64,
-# win-arm64), cross-built on linux with zig-toolchain (C++17, libc++) on
-# zig-abseil, with protoc.exe for the target (slice3 D132). Installed under
-# the private sub-prefix Library/zig-libs/<zig triple>/ (D2):
+# win-arm64), linux (linux-64, linux-aarch64) and macOS (osx-64,
+# osx-arm64), cross-built on linux with zig-toolchain (C++17, libc++ on
+# every OS, slice7 D170) on zig-abseil, with protoc for the target (slice3
+# D132; protoc.exe on Windows). Installed under the private sub-prefix
+# zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7 D168):
 # lib/libprotobuf.a, libprotobuf-lite.a, libprotoc.a, libupb.a,
 # libutf8_range.a, libutf8_validity.a, include/google/protobuf/,
 # include/upb/, lib/pkgconfig/protobuf.pc, protobuf-lite.pc,
 # utf8_range.pc, upb.pc (closed, relocatable; protobuf.pc requires the
 # absl_*.pc modules and utf8_range.pc), lib/cmake/protobuf/,
-# lib/cmake/utf8_range/, bin/protoc.exe (and upb's three protoc-gen-upb*
-# plugins, which protobuf's exported CMake targets name), licenses/protobuf/.
+# lib/cmake/utf8_range/, bin/protoc (protoc.exe on Windows; and upb's
+# three protoc-gen-upb* plugins, which protobuf's exported CMake targets
+# name), licenses/protobuf/.
 context:
   # Rtools45 build 6768 (D9), variants.yaml
   version: ${{ protobuf_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # executables' suffix
+  exe: ${{ ".exe" if target_platform in ["win-64", "win-arm64"] else "" }}
+  # abseil's Windows system libraries, in its .pc files on win-* only
+  winreq: ${{ "--require -ladvapi32 --require -ldbghelp --require -lbcrypt " if target_platform in ["win-64", "win-arm64"] else "" }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
 
 package:
   name: zig-protobuf
@@ -29,15 +39,21 @@ source:
       # libutf8_validity.a without its own copy of utf8_range.c (the patch
       # says why)
       - patches/0002-utf8-validity-links-utf8-range.patch
-  # the package test (tests/pkgtest.zig, tests/smoke/protobuf.cpp and the
+  # the package test (tests/pkgtest2.zig, tests/smoke/protobuf-v2.cpp and the
   # schema with protoc 29.5's generated code), for tests.files below; the
   # build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
+  # the executables need no relinking: they load only the C library (no
+  # run path, build.sh), and rattler-build's Mach-O relinking needs
+  # install_name_tool, which the linux build machine does not have (on
+  # linux it added an unused RPATH $ORIGIN/../../../lib with patchelf)
+  dynamic_linking:
+    binary_relocation: false
   script:
     file: build.sh
     env:
@@ -90,42 +106,48 @@ tests:
           # the first executables a zig-* package ships (slice3 D132):
           # protoc for the target, which R packages run at install time,
           # and upb's plugins (protobuf-targets-release.cmake names them)
-          - ${{ sub }}/bin/protoc.exe
-          - ${{ sub }}/bin/protoc-gen-upb.exe
-          - ${{ sub }}/bin/protoc-gen-upbdefs.exe
-          - ${{ sub }}/bin/protoc-gen-upb_minitable.exe
+          - ${{ sub }}/bin/protoc${{ exe }}
+          - ${{ sub }}/bin/protoc-gen-upb${{ exe }}
+          - ${{ sub }}/bin/protoc-gen-upbdefs${{ exe }}
+          - ${{ sub }}/bin/protoc-gen-upb_minitable${{ exe }}
           - ${{ sub }}/licenses/protobuf/LICENSE
           - ${{ sub }}/licenses/protobuf/utf8_range-LICENSE
-        # static only (D3): no DLL, no import library, no MSVC-named
-        # library; no versioned executable name (build.sh), nothing in
-        # Library/bin (r-zig puts <sub>/bin on R CMD's PATH)
+        # static only (D3): no DLL, shared object or dylib, no import
+        # library, no MSVC-named library; no versioned executable name
+        # (build.sh), nothing in Library/bin or bin (r-zig puts <sub>/bin
+        # on R CMD's PATH)
         not_exists:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
-          - ${{ sub }}/bin/*.exe-*
+          - "**/*.so*"
+          - "**/*.dylib"
+          - ${{ sub }}/bin/*-${{ version }}*
           - Library/bin/**
-  # tests/pkgtest.zig (its header says what it checks): protobuf.pc pulls
+          - bin/**
+  # tests/pkgtest2.zig (its header says what it checks): protobuf.pc pulls
   # the absl_*.pc modules and utf8_range.pc through Requires (--require for
-  # -lprotobuf, -lutf8_validity, -lutf8_range, -labsl_base and abseil's
-  # Windows system libraries); no MSVC flag and no PROTOBUF_USE_DLLS in
+  # -lprotobuf, -lutf8_validity, -lutf8_range, -labsl_base and, on Windows,
+  # abseil's system libraries, `winreq`); no MSVC flag and no PROTOBUF_USE_DLLS in
   # the flags (--forbid); the relocated .pc files resolve to existing
   # paths, no absolute prefix in any, no build path in any archive; the
   # archives use libc++ (--libcxx), define no C symbol twice and carry no
-  # dllexport directives; tests/smoke/protobuf.cpp (with protoc 29.5's
-  # code for tests/smoke/protobuf_smoke.proto) links, and runs on Windows
-  # of the same arch: a round trip, the lite interface, descriptor,
-  # reflection, TextFormat, and the package's protoc.exe printing
-  # "libprotoc 29.5" and regenerating the code byte for byte. The second
+  # dllexport directives; tests/smoke/protobuf-v2.cpp (with protoc 29.5's
+  # code for tests/smoke/protobuf_smoke.proto) links, and runs where the
+  # host has the target's OS and arch (on linux it also links into a shared
+  # object): a round trip, the lite interface, descriptor, reflection,
+  # TextFormat, and the package's protoc printing "libprotoc 29.5" and
+  # regenerating the code byte for byte. protobuf-v2.cpp is protobuf.cpp
+  # with the protoc checks also on linux and macOS. The second
   # line checks protobuf-lite.pc's closure the same way, without a smoke
   # source. One plain command for bash (linux) and cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --libcxx --unique-c-symbols --no-dllexport --require -lprotobuf --require -lutf8_validity --require -lutf8_range --require -labsl_base --require -ladvapi32 --require -ldbghelp --require -lbcrypt --forbid -DPROTOBUF_USE_DLLS --forbid /W3 --forbid /bigobj ${{ zt }} protobuf zig-libs-tests/smoke/protobuf.cpp
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --libcxx --unique-c-symbols --no-dllexport --require -lprotobuf-lite --require -lutf8_range --forbid -DPROTOBUF_USE_DLLS ${{ zt }} protobuf-lite
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -lprotobuf --require -lutf8_validity --require -lutf8_range --require -labsl_base ${{ winreq }}--forbid -DPROTOBUF_USE_DLLS --forbid /W3 --forbid /bigobj ${{ zt }} protobuf zig-libs-tests/smoke/protobuf-v2.cpp
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -lprotobuf-lite --require -lutf8_range --forbid -DPROTOBUF_USE_DLLS ${{ zt }} protobuf-lite
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
-        - zig-libs-tests/smoke/protobuf.cpp
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/protobuf-v2.cpp
         - zig-libs-tests/smoke/protobuf_smoke.proto
         - zig-libs-tests/smoke/protobuf_smoke.pb.h
         - zig-libs-tests/smoke/protobuf_smoke.pb.cc
@@ -142,5 +164,5 @@ about:
   license_file:
     - LICENSE
     - third_party/utf8_range/LICENSE
-  summary: Protocol Buffers (C++ libraries and protoc), static libraries for Windows built with zig (private zig-libs sub-prefix)
+  summary: Protocol Buffers (C++ libraries and protoc), static libraries built with zig (private zig-libs sub-prefix)
   repository: https://github.com/protocolbuffers/protobuf

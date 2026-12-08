@@ -37,10 +37,29 @@ echo "zig-libzmq: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:
 # finds afunix.h in zig's MinGW headers and turns it on, but 4.3.5's
 # src/ipc_address.hpp includes afunix.h only for _MSC_VER and
 # <sys/socket.h> otherwise, which MinGW does not have.
+# Linux and macOS (slice7): upstream's detection; the poller is epoll on
+# linux and kqueue on macOS, and ipc:// (unix domain sockets) is on, as
+# every unix build of libzmq has it (Windows lacks it only for the MinGW
+# header problem above). WITH_LIBBSD off: libzmq would look for libbsd's
+# strlcpy through pkg-config (only the sub-prefix is searched, so it is
+# not found either way; off says so). No compiled-in path.
+case "${target_platform}" in
+  win-*)
+    os_args=(-DZMQ_WIN32_WINNT=0x0a00 -DZMQ_HAVE_IPC=OFF)
+    want="ZMQ_IOTHREAD_POLLER_USE_SELECT ZMQ_POLL_BASED_ON_SELECT ZMQ_HAVE_WINDOWS"
+    ;;
+  linux-*)
+    os_args=(-DWITH_LIBBSD=OFF)
+    want="ZMQ_IOTHREAD_POLLER_USE_EPOLL ZMQ_POLL_BASED_ON_POLL ZMQ_HAVE_EVENTFD ZMQ_HAVE_IPC"
+    ;;
+  osx-*)
+    os_args=(-DWITH_LIBBSD=OFF)
+    want="ZMQ_IOTHREAD_POLLER_USE_KQUEUE ZMQ_POLL_BASED_ON_POLL ZMQ_HAVE_IPC"
+    ;;
+esac
 cmake -S . -B _build ${CMAKE_ARGS} \
   -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
-  -DZMQ_WIN32_WINNT=0x0a00 \
-  -DZMQ_HAVE_IPC=OFF \
+  "${os_args[@]}" \
   -DPKG_CONFIG_EXECUTABLE="${BUILD_PREFIX}/bin/pkgconf" \
   -DBUILD_SHARED=OFF \
   -DBUILD_STATIC=ON \
@@ -58,31 +77,39 @@ cmake -S . -B _build ${CMAKE_ARGS} \
   -DWITH_VMCI=OFF
 # libzmq's CMake only prints a message (not an error) when libsodium is
 # missing and then builds without CURVE: check what platform.hpp says.
-for d in ZMQ_USE_LIBSODIUM ZMQ_HAVE_CURVE ZMQ_IOTHREAD_POLLER_USE_SELECT ZMQ_POLL_BASED_ON_SELECT ZMQ_HAVE_WINDOWS; do
+for d in ZMQ_USE_LIBSODIUM ZMQ_HAVE_CURVE ${want}; do
   grep -Eq "^#define $d( 1)?\$" _build/platform.hpp \
     || { echo "zig-libzmq: $d not set in platform.hpp" >&2; grep -E '^#define' _build/platform.hpp >&2; exit 1; }
 done
-! grep -Eq '^#define ZMQ_HAVE_IPC' _build/platform.hpp \
-  || { echo "zig-libzmq: ZMQ_HAVE_IPC is set" >&2; exit 1; }
+case "${target_platform}" in
+  win-*)
+    ! grep -Eq '^#define ZMQ_HAVE_IPC' _build/platform.hpp \
+      || { echo "zig-libzmq: ZMQ_HAVE_IPC is set" >&2; exit 1; }
+    ;;
+esac
 echo "zig-libzmq: platform.hpp:"; grep -E '^#define (ZMQ_|HAVE_)' _build/platform.hpp
 cmake --build _build
 cmake --install _build
 
 z="${ZIG_LIBS_PREFIX}"
-rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib
-# On WIN32 libzmq installs its CMake config in <prefix>/CMake (the
-# targets file names the build's absolute path of libsodium.a) and
-# AUTHORS/LICENSE/NEWS as share/zmq/*.txt. Consumers read libzmq.pc.
-rm -rf "$z/bin" "$z/share" "$z/CMake"
+rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib "$z"/lib/*.so* "$z"/lib/*.dylib
+# On WIN32 libzmq installs its CMake config in <prefix>/CMake (elsewhere
+# lib/cmake/ZeroMQ; the targets file names the build's absolute path of
+# libsodium.a) and AUTHORS/LICENSE/NEWS as share/zmq/*.txt. Consumers
+# read libzmq.pc.
+rm -rf "$z/bin" "$z/share" "$z/CMake" "$z/lib/cmake"
 
 # libzmq.pc, closed as Rtools45's (Libs: -lzmq -lws2_32 -lrpcrt4
 # -liphlpapi, Requires: libsodium, -DZMQ_STATIC):
 #  -lstdc++     upstream's Libs.private; close-pc spells it -lc++;
 #  Requires.private: libsodium  written by Findsodium (checked);
-#  -DZMQ_STATIC zmq.h dllimports every function on _WIN32 without it;
+#  -DZMQ_STATIC zmq.h dllimports every function on _WIN32 without it (a
+#               no-op elsewhere; one .pc shape on every OS);
 #  ws2_32, rpcrt4 (UuidCreate), iphlpapi (GetAdaptersAddresses): the
 #               libraries upstream's CMake links PUBLIC on WIN32; its .pc
-#               has none of them.
+#               has none of them. Linux and macOS: none (upstream's .pc
+#               adds -lrt only for a librt in the sub-prefix; zig links
+#               glibc's libpthread and librt itself; slice7 D199).
 pcf="$z/lib/pkgconfig/libzmq.pc"
 grep -E '^Libs: -L\$\{libdir\} -lzmq *$' "$pcf" >/dev/null \
   && grep -E '^Libs\.private: -lstdc\+\+ *$' "$pcf" >/dev/null \
@@ -90,5 +117,8 @@ grep -E '^Libs: -L\$\{libdir\} -lzmq *$' "$pcf" >/dev/null \
   && grep -E '^Cflags: -I\$\{includedir\} *$' "$pcf" >/dev/null \
   || { echo "zig-libzmq: unexpected libzmq.pc:" >&2; cat "$pcf" >&2; exit 1; }
 printf 'Cflags.private: -DZMQ_STATIC\n' >> "$pcf"
-zig-toolchain close-pc --libs "-lws2_32 -lrpcrt4 -liphlpapi" "$pcf"
+case "${target_platform}" in
+  win-*) zig-toolchain close-pc --libs "-lws2_32 -lrpcrt4 -liphlpapi" "$pcf" ;;
+  *) zig-toolchain close-pc "$pcf" ;;
+esac
 install -Dm644 LICENSE "$z/licenses/libzmq/LICENSE"

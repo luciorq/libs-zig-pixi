@@ -24,29 +24,46 @@ meson setup _build . \
   -Dtests=disabled -Dutils=false -Djpeg=disabled -Dtiff=disabled \
   -Dfastfloat=false -Dthreaded=false -Dversionedlibs=false
 ninja -C _build -j"${CPU_COUNT:-2}"
-DESTDIR="${PREFIX}/Library" meson install -C _build --no-rebuild
+DESTDIR="${ZIG_LIBS_DESTDIR}" meson install -C _build --no-rebuild
 
 p="${ZIG_LIBS_PREFIX}"
 # lcms2 locks with Win32 critical sections on Windows (lcms2_internal.h:
-# CMS_IS_WINDOWS_), but only while CMS_NO_PTHREADS is unset: -DHasTHREADS=0
-# (meson's pthread_mutex_lock probe failing) defines it (lcms2.h) and
-# drops every lock. The probe passes against zig's mingw winpthreads.
+# CMS_IS_WINDOWS_) and pthread mutexes elsewhere, but only while
+# CMS_NO_PTHREADS is unset: -DHasTHREADS=0 (meson's pthread_mutex_lock
+# probe failing) defines it (lcms2.h) and drops every lock. The probe
+# passes against zig's mingw winpthreads, glibc and libSystem.
 grep -q -- '-DHasTHREADS=1' _build/compile_commands.json \
   || { echo "zig-lcms2: meson set HasTHREADS=0, the library would not lock" >&2; exit 1; }
 
 # meson's lcms2.pc (static library: the dependencies go into the public
-# fields): Libs -llcms2 -lm -pthread, Cflags -I${includedir} -pthread.
-# liblcms2.a needs neither on Windows: llvm-nm -u lists no pthread_*
-# symbol (the locks are kernel32's critical sections and CreateMutexA),
-# and the math functions come from zig's mingw CRT, which every link
-# gets. So -llcms2 and -I${includedir} alone (Rtools45's Libs.private
-# -ljpeg -lm -lpthread and Requires libtiff-4 are for its utilities).
+# fields): Libs -llcms2 -lm -pthread, Cflags -I${includedir} -pthread
+# (macOS: no -pthread in Cflags, meson's choice there).
+case "${target_platform}" in
+  osx-*) cflags_pthread='' ;;
+  *) cflags_pthread=' -pthread' ;;
+esac
 pcf="$p/lib/pkgconfig/lcms2.pc"
 grep -E '^Libs: -L\$\{libdir\} -llcms2 -lm -pthread *$' "$pcf" >/dev/null \
-  && grep -E '^Cflags: -I\$\{includedir\} -pthread *$' "$pcf" >/dev/null \
+  && grep -E "^Cflags: -I\\\$\\{includedir\\}${cflags_pthread} *\$" "$pcf" >/dev/null \
   && ! grep -E '^(Libs|Cflags|Requires)\.private:' "$pcf" >/dev/null \
   || { echo "zig-lcms2: unexpected lcms2.pc:" >&2; cat "$pcf" >&2; exit 1; }
-sed -i -E -e 's/^(Libs: -L\$\{libdir\} -llcms2) -lm -pthread *$/\1/' \
-  -e 's/^(Cflags: -I\$\{includedir\}) -pthread *$/\1/' "$pcf"
+case "${target_platform}" in
+  win-*)
+    # liblcms2.a needs neither on Windows: llvm-nm -u lists no pthread_*
+    # symbol (the locks are kernel32's critical sections and CreateMutexA),
+    # and the math functions come from zig's mingw CRT, which every link
+    # gets. So -llcms2 and -I${includedir} alone (Rtools45's Libs.private
+    # -ljpeg -lm -lpthread and Requires libtiff-4 are for its utilities).
+    sed -i -E -e 's/^(Libs: -L\$\{libdir\} -llcms2) -lm -pthread *$/\1/' \
+      -e 's/^(Cflags: -I\$\{includedir\}) -pthread *$/\1/' "$pcf"
+    ;;
+  *)
+    # linux and macOS: kept as meson wrote them (pthread_mutex_* and libm
+    # calls; glibc 2.17 has pthreads in libpthread)
+    ;;
+esac
 zig-toolchain close-pc "$pcf"
+echo "zig-lcms2: lcms2.pc closed:"; cat "$pcf"
+# static only (D3): meson builds no shared library here; kept as a guard
+rm -f "$p"/lib/*.so* "$p"/lib/*.dylib
 install -Dm644 LICENSE "$p/licenses/lcms2/LICENSE"

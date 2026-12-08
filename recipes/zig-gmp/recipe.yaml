@@ -1,16 +1,21 @@
 # zig-gmp: GNU MP (libgmp and the C++ bindings libgmpxx), static only, for
-# Windows (win-64, win-arm64), cross-built on linux with zig-toolchain
-# through GMP's own autotools configure (D1), run by `zig-toolchain
-# configure` (slice2 D104). Generic C, no assembly (--disable-assembly).
-# Installed under the private sub-prefix Library/zig-libs/<zig triple>/
-# (D2): lib/{libgmp,libgmpxx}.a, include/{gmp,gmpxx}.h,
+# Windows (win-64, win-arm64), linux (linux-64, linux-aarch64) and macOS
+# (osx-64, osx-arm64), cross-built on linux with zig-toolchain through
+# GMP's own autotools configure (D1), run by `zig-toolchain configure`
+# (slice2 D104). Generic C, no assembly (--disable-assembly), on every OS.
+# libgmpxx is C++ on zig's libc++ (slice7 D170 on linux). Installed under
+# the private sub-prefix zig-libs/<dir>/ (D2; Library/zig-libs/ on
+# Windows, slice7 D168): lib/{libgmp,libgmpxx}.a, include/{gmp,gmpxx}.h,
 # lib/pkgconfig/{gmp,gmpxx}.pc (closed, relocatable; gmpxx names -lc++),
 # licenses/gmp/.
 context:
   # Rtools45 build 6768 (slice2 S2-F1), variants.yaml
   version: ${{ gmp_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
 
 package:
   name: zig-gmp
@@ -21,13 +26,13 @@ source:
       - https://ftp.gnu.org/gnu/gmp/gmp-${{ version }}.tar.xz
       - https://ftpmirror.gnu.org/gnu/gmp/gmp-${{ version }}.tar.xz
     sha256: a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898
-  # the package test (tests/pkgtest.zig, tests/smoke/gmp.{c,cpp}), for
+  # the package test (tests/pkgtest2.zig, tests/smoke/gmp.{c,cpp}), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -69,25 +74,29 @@ tests:
           - ${{ sub }}/licenses/gmp/COPYINGv2
           - ${{ sub }}/licenses/gmp/COPYINGv3
         # static only (D3): no DLL, no import library, no MSVC-named
-        # library; no libtool archives, no info pages
+        # library, no shared object or dylib; no libtool archives, no info
+        # pages
         not_exists:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.la"
           - ${{ sub }}/share/info/**
-  # tests/pkgtest.zig (its header says what it checks): gmpxx.pc pulls
+  # tests/pkgtest2.zig (its header says what it checks): gmpxx.pc pulls
   # gmp.pc through Requires and names -lc++; the relocated .pc files
   # resolve to existing paths, no absolute prefix in them, no build path in
   # the archives, libc++ only, no dllexport directive (a static GMP leaves
-  # __GMP_DECLSPEC empty), and tests/smoke/gmp.c and gmp.cpp link (and run,
-  # on Windows of the same arch). One plain command for bash (linux) and
-  # cmd.exe (Windows).
+  # __GMP_DECLSPEC empty), and tests/smoke/gmp.c and gmp.cpp link (and run
+  # where the host has the target's OS and arch; on linux they also link
+  # into a shared object). One plain command for bash (linux) and cmd.exe
+  # (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --libcxx --unique-c-symbols --no-dllexport --require -lc++ --forbid -lstdc++ ${{ zt }} gmpxx zig-libs-tests/smoke/gmp.c zig-libs-tests/smoke/gmp.cpp
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -lc++ --forbid -lstdc++ ${{ zt }} gmpxx zig-libs-tests/smoke/gmp.c zig-libs-tests/smoke/gmp.cpp
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/pkgtest2.zig
         - zig-libs-tests/smoke/gmp.c
         - zig-libs-tests/smoke/gmp.cpp
     requirements:
@@ -103,5 +112,5 @@ about:
     - COPYING.LESSERv3
     - COPYINGv2
     - COPYINGv3
-  summary: GNU MP (libgmp, libgmpxx), static libraries for Windows built with zig (private zig-libs sub-prefix)
+  summary: GNU MP (libgmp, libgmpxx), static libraries built with zig (private zig-libs sub-prefix)
   repository: https://gmplib.org/repo/gmp/

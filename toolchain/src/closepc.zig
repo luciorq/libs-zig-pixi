@@ -19,8 +19,15 @@
 //!   libc++       one spelling of the C++ runtime in Libs: -lstdc++ (as
 //!                GEOS's .pc writes it; zig links its libc++ for it too)
 //!                becomes -lc++, and only the first -lc++ is kept.
+//!                An absolute path to a static C++ runtime archive
+//!                (`-l/<zig cache>/libc++.a`, `/.../libc++abi.a`,
+//!                `libunwind.a`; CMake writes its implicit C++ link libraries
+//!                so into PROJ's unix .pc) is that runtime too: -lc++
+//!                (slice7 S7-F36).
 //!   comments     `#` lines (licence headers with URLs) are kept as they
 //!                are: no prefix replacement, no absolute-path check.
+//!   variables    `name=value` and `name = value` (ICU writes the spaced
+//!                form, which pkgconf reads too; slice7 S7-F11).
 const std = @import("std");
 const mem = std.mem;
 const Io = std.Io;
@@ -40,11 +47,23 @@ fn field(line: []const u8, key: []const u8) ?[]const u8 {
     return null;
 }
 
-/// `name=value` (a variable) or null.
+/// `name=value` or `name = value` (a variable) or null.
 fn variable(line: []const u8, name: []const u8) ?[]const u8 {
-    if (line.len > name.len and mem.startsWith(u8, line, name) and line[name.len] == '=')
-        return mem.trim(u8, line[name.len + 1 ..], " \t");
-    return null;
+    if (line.len <= name.len or !mem.startsWith(u8, line, name)) return null;
+    const rest = mem.trimStart(u8, line[name.len..], " \t");
+    if (rest.len == 0 or rest[0] != '=') return null;
+    return mem.trim(u8, rest[1..], " \t");
+}
+
+/// A word that names a static C++ runtime archive by absolute path:
+/// `-l/<dir>/libc++.a`, `/<dir>/libc++abi.a`, `.../libunwind.a`.
+fn isCxxRuntimeArchive(word: []const u8) bool {
+    const w = if (mem.startsWith(u8, word, "-l")) word[2..] else word;
+    if (w.len == 0 or (w[0] != '/' and w[0] != '\\')) return false;
+    const base = std.fs.path.basename(w);
+    if (!mem.endsWith(u8, base, ".a")) return false;
+    for ([_][]const u8{ "libc++.a", "libc++abi.a", "libunwind.a" }) |n| if (mem.eql(u8, base, n)) return true;
+    return false;
 }
 
 fn isAbsolute(word: []const u8) bool {
@@ -78,7 +97,7 @@ fn oneCxxRuntime(a: mem.Allocator, libs: []const u8) ![]const u8 {
     var seen = false;
     var words = mem.tokenizeAny(u8, libs, " \t");
     while (words.next()) |w0| {
-        const w = if (mem.eql(u8, w0, "-lstdc++")) "-lc++" else w0;
+        const w = if (mem.eql(u8, w0, "-lstdc++") or isCxxRuntimeArchive(w0)) "-lc++" else w0;
         if (mem.eql(u8, w, "-lc++")) {
             if (seen) continue;
             seen = true;
@@ -406,6 +425,16 @@ test "prefix replaced only as a whole path" {
     // the old substring replacement turned /x/p/lib into /x${prefix}/lib;
     // now it is left as it is, and refused as an absolute path
     try testing.expectError(error.BadPc, close(a, "prefix=/p\nLibs: -L/x/p/lib -lz\n", ""));
+    // ICU's spaced variables (S7-F11)
+    try testing.expectEqualStrings(
+        "prefix=${pcfiledir}/../..\nlibdir = ${prefix}/lib\nLibs: -L${libdir} -licuuc\n",
+        try close(a, "prefix = /p\nlibdir = /p/lib\nLibs: -L${libdir} -licuuc\n", ""),
+    );
+    // CMake's implicit C++ runtime archives by absolute path (S7-F36)
+    try testing.expectEqualStrings(
+        "prefix=${pcfiledir}/../..\nLibs: -lproj -lm -lc++\n",
+        try close(a, "prefix=/p\nLibs: -lproj\nLibs.private: -lm -l/z/cache/o/1/libc++abi.a -l/z/cache/o/2/libc++.a /z/libunwind.a\n", ""),
+    );
     try testing.expectEqualStrings("a ${prefix}/b ${prefix}", try replacePrefix(a, "a /p/b /p", "/p"));
     try testing.expectEqualStrings("/proj /pp:/p", try replacePrefix(a, "/proj /pp:/p", "/pp/x"));
     try testing.expectEqualStrings("x=${prefix}\\lib", try replacePrefix(a, "x=C:\\p\\lib", "C:\\p"));

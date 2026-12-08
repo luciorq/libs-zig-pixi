@@ -29,7 +29,38 @@ z="${ZIG_LIBS_PREFIX}"
 # OpenSSL DLL with another C runtime, not a static OpenSSL. pkg-config off
 # (slice4 S4-F7: CMake would find the host's). The library to lib/, the
 # headers to include/mariadb (upstream's layout, as Rtools45's).
+# Linux and macOS (slice7): the same, without auth_gssapi_client (it
+# needs GSSAPI/krb5 there, which the zig-* set does not have), pvio_npipe
+# and pvio_shmem (Windows only); the crypto plugins use OpenSSL
+# (openssl_crypt.c). The configure-time install prefix is compiled in as
+# MARIADB_PLUGINDIR (the directory dlopen looks in for a plugin that is
+# not built in), so it is the neutral /zig-libs/<dir> (never this build's
+# path, slice7 BRIEF 9) and the install goes there under DESTDIR. The
+# unix socket stays upstream's MARIADB_UNIX_ADDR (/tmp/mysql.sock), the
+# option files upstream's list (/etc/my.cnf, /etc/mysql/my.cnf,
+# $MARIADB_HOME, ~/.my.cnf). On Windows MARIADB_PLUGINDIR is unused (see
+# the header edit below), and the build stays as published.
+case "${target_platform}" in
+  win-*)
+    os_args=(
+      -DCLIENT_PLUGIN_AUTH_GSSAPI_CLIENT=STATIC
+      -DCLIENT_PLUGIN_PVIO_NPIPE=STATIC
+      -DCLIENT_PLUGIN_PVIO_SHMEM=STATIC
+    )
+    plugins="auth_gssapi_client pvio_npipe pvio_shmem"
+    destdir=
+    ;;
+  *)
+    os_args=(
+      -DCMAKE_INSTALL_PREFIX="/zig-libs/${ZIG_TOOLCHAIN_TARGET}"
+      -DCLIENT_PLUGIN_AUTH_GSSAPI_CLIENT=OFF
+    )
+    plugins=
+    destdir="${ZIG_LIBS_DESTDIR}"
+    ;;
+esac
 cmake -S . -B _build ${CMAKE_ARGS} \
+  "${os_args[@]}" \
   -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
   -DPKG_CONFIG_EXECUTABLE=false \
   -DWITH_SSL=OPENSSL \
@@ -50,10 +81,7 @@ cmake -S . -B _build ${CMAKE_ARGS} \
   -DCLIENT_PLUGIN_CLIENT_ED25519=STATIC \
   -DCLIENT_PLUGIN_DIALOG=STATIC \
   -DCLIENT_PLUGIN_MYSQL_CLEAR_PASSWORD=STATIC \
-  -DCLIENT_PLUGIN_AUTH_GSSAPI_CLIENT=STATIC \
   -DCLIENT_PLUGIN_PVIO_SOCKET=STATIC \
-  -DCLIENT_PLUGIN_PVIO_NPIPE=STATIC \
-  -DCLIENT_PLUGIN_PVIO_SHMEM=STATIC \
   -DCLIENT_PLUGIN_REMOTE_IO=OFF
 # what configure chose: OpenSSL (not schannel), external zlib, the
 # plugins in the library's static plugin table and no plugin DLL target
@@ -64,20 +92,32 @@ grep -q -- '-DHAVE_OPENSSL' _build/build.ninja \
 ! grep -q 'HAVE_OPENSSL_APPLINK_C 1' _build/include/ma_config.h \
   || { echo "zig-mariadb-connector-c: applink is on" >&2; exit 1; }
 pl=_build/libmariadb/ma_client_plugin.c
-for p in mysql_native_password mysql_old_password caching_sha2_password sha256_password client_ed25519 dialog mysql_clear_password auth_gssapi_client pvio_socket pvio_npipe pvio_shmem; do
+for p in mysql_native_password mysql_old_password caching_sha2_password sha256_password client_ed25519 dialog mysql_clear_password pvio_socket ${plugins}; do
   grep -q "&${p}_client_plugin" "$pl" \
     || { echo "zig-mariadb-connector-c: plugin $p not built in:" >&2; grep -n "_client_plugin" "$pl" >&2; exit 1; }
 done
-# no plugin DLL target: the one DLL left is libmariadb.dll, not built
-! grep -oE '^build [^ :]+\.dll' _build/build.ninja | grep -vE '[ /]libmariadb\.dll$' \
+# no plugin DLL (or .so, .dylib) target: the one left is libmariadb's
+# (libmariadb.3.dylib on macOS), not built
+! grep -oE '^build [^ :]+\.(dll|so|dylib)' _build/build.ninja | grep -vE '[ /]libmariadb(\.[0-9]+)?\.(dll|so|dylib)$' \
   || { echo "zig-mariadb-connector-c: a plugin DLL target is left" >&2; exit 1; }
 # Only the static library: libmariadb (the DLL) is always a target
 # upstream, so build mariadbclient alone and install the Development
 # component (the archive and the headers), not SharedLibraries.
+# On linux and macOS upstream's Development component also holds the
+# shared library's namelink, a lib/libmariadb.a symlink and
+# mariadb_config with its libmariadb.pc, none of them built: there the
+# headers come from include/'s own install rules and the archive is
+# copied.
 cmake --build _build --target mariadbclient
-cmake --install _build --component Development
+case "${target_platform}" in
+  win-*) DESTDIR="${destdir}" cmake --install _build --component Development ;;
+  *)
+    DESTDIR="${destdir}" cmake --install _build/include --component Development
+    install -Dm644 _build/libmariadb/libmariadbclient.a "$z/lib/libmariadbclient.a"
+    ;;
+esac
 
-rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib
+rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib "$z"/lib/*.so* "$z"/lib/*.dylib
 rm -rf "$z/bin" "$z/share" "$z/lib/mariadb"
 [ -f "$z/lib/libmariadbclient.a" ] || { echo "zig-mariadb-connector-c: no lib/libmariadbclient.a" >&2; ls -R "$z/lib" >&2; exit 1; }
 
@@ -87,15 +127,29 @@ rm -rf "$z/bin" "$z/share" "$z/lib/mariadb"
 # MYSQL_PLUGIN_DIR or MARIADB_PLUGIN_DIR, else by bare name), and every
 # plugin is built in: the header says so instead of naming a directory
 # that does not exist.
+# On linux and macOS the library uses it (above): the header keeps the
+# neutral value the library was compiled with.
 h="$z/include/mariadb/mariadb_version.h"
 grep -qE '^#define MARIADB_PLUGINDIR ".*"$' "$h" \
   || { echo "zig-mariadb-connector-c: no MARIADB_PLUGINDIR in $h" >&2; exit 1; }
-sed -i -E 's|^#define MARIADB_PLUGINDIR ".*"$|/* zig-mariadb-connector-c: every client plugin is built in, no plugin dir */\n#define MARIADB_PLUGINDIR ""|' "$h"
+case "${target_platform}" in
+  win-*)
+    sed -i -E 's|^#define MARIADB_PLUGINDIR ".*"$|/* zig-mariadb-connector-c: every client plugin is built in, no plugin dir */\n#define MARIADB_PLUGINDIR ""|' "$h"
+    ;;
+  *)
+    grep -qE "^#define MARIADB_PLUGINDIR \"/zig-libs/${ZIG_TOOLCHAIN_TARGET}/lib/mariadb/plugin\"\$" "$h" \
+      || { echo "zig-mariadb-connector-c: MARIADB_PLUGINDIR is not neutral:" >&2; grep -n PLUGINDIR "$h" >&2; exit 1; }
+    ;;
+esac
 ! grep -rqF "$z" "$z/include" \
   || { echo "zig-mariadb-connector-c: a header names the install prefix:" >&2; grep -rnF "$z" "$z/include" >&2; exit 1; }
 
 # The .pc files: on WIN32 upstream writes none (mariadb_config/ and its
-# libmariadb.pc are not built). libmariadbclient.pc is the name RMariaDB's
+# libmariadb.pc are not built); on linux and macOS its libmariadb.pc
+# (for the shared library) gives the system libraries in Libs.private,
+# kept below as the build found them (slice7 D199); its OpenSSL and zlib
+# entries (-l/<abs path>/libssl.a ...: SYSTEM_LIBS holds full paths) are
+# replaced by Requires as on Windows. libmariadbclient.pc is the name RMariaDB's
 # and RMySQL's Makevars.win ask pkg-config for (as Rtools45's MXE file,
 # Version 3.2.7, Cflags -I${includedir}/mariadb so <mysql.h> resolves);
 # libmariadb.pc is upstream's name (Linux, conda-forge), with the same
@@ -121,6 +175,20 @@ Cflags: -I\${includedir}/mariadb
 Libs: -L\${libdir} -lmariadbclient
 EOF
 done
-zig-toolchain close-pc --libs "-lws2_32 -lshlwapi -lcrypt32 -lbcrypt -lsecur32 -ladvapi32" \
-  "$z/lib/pkgconfig/libmariadbclient.pc" "$z/lib/pkgconfig/libmariadb.pc"
+case "${target_platform}" in
+  win-*) syslibs="-lws2_32 -lshlwapi -lcrypt32 -lbcrypt -lsecur32 -ladvapi32" ;;
+  *)
+    up=_build/mariadb_config/libmariadb.pc
+    echo "zig-mariadb-connector-c: upstream's libmariadb.pc:"; cat "$up"
+    syslibs=$(sed -n -E 's/^Libs\.private: *//p' "$up" | tr ' ' '\n' \
+      | grep -E '^-l[^/]+$' | grep -vxE -- '-l(ssl|crypto|z)' | tr '\n' ' ' || true)
+    ;;
+esac
+echo "zig-mariadb-connector-c: system libraries: '${syslibs}'"
+if [ -n "${syslibs// /}" ]; then
+  zig-toolchain close-pc --libs "${syslibs% }" \
+    "$z/lib/pkgconfig/libmariadbclient.pc" "$z/lib/pkgconfig/libmariadb.pc"
+else
+  zig-toolchain close-pc "$z/lib/pkgconfig/libmariadbclient.pc" "$z/lib/pkgconfig/libmariadb.pc"
+fi
 install -Dm644 COPYING.LIB "$z/licenses/mariadb-connector-c/COPYING.LIB"

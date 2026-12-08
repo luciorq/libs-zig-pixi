@@ -30,6 +30,11 @@ set(CMAKE_OBJCOPY      "${_ZT_BIN}/x86_64-apple-darwin-objcopy" CACHE FILEPATH "
 set(CMAKE_READELF      "${_ZT_BIN}/x86_64-apple-darwin-readelf" CACHE FILEPATH "")
 set(CMAKE_ADDR2LINE    "${_ZT_BIN}/x86_64-apple-darwin-addr2line" CACHE FILEPATH "")
 set(CMAKE_LINKER       "${_ZT_BIN}/x86_64-apple-darwin-ld" CACHE FILEPATH "")
+# CMake requires install_name_tool on Apple as soon as a project enables
+# C++ (hdf4: "Could not find install_name_tool"), though only shared
+# libraries and executables use it at install. Static builds never do:
+# the no-op strip wrapper stands in (slice7 S7-F37).
+set(CMAKE_INSTALL_NAME_TOOL "${_ZT_BIN}/x86_64-apple-darwin-strip" CACHE FILEPATH "")
 # R packages are shared objects: every object of a static archive is PIC
 # (the cc/c++ wrappers add -fPIC for linux anyway; slice7 D176).
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)

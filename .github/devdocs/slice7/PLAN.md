@@ -61,6 +61,19 @@ libraries (S7-F1).
 | D202 | ICU for R on Windows and macOS: our zig-icu, or the operating system's (Windows icu.dll, macOS libicucore; R itself calls nine collation functions; just-works fork review) | a ★ the same zig-icu on every platform (text sorts the same everywhere); b the system ICU on Windows and macOS, zig-icu on linux only | a, user 2026-12-06 (in r-zig's just-works fork: "Ship the same ICU everywhere"); also from that review: zlib, libdeflate, bzip2, xz, zstd stay static C libraries (Zig's std cannot compress xz/zstd/bzip2; its deflate is 2-3x slower than libdeflate) | packages that link ICU (stringi, Cairo, ...) need more than collation, so zig-icu keeps the full data (libicudata.a 33 MB); a collation-only data set for R alone is a possible later size cut | user |
 | D203 | Tcl/Tk for R's tcltk add-on (D183 revisited for wave 17). Facts given: about 11 recipes (Tcl, Tk, ~9 X11 client libraries for linux: xorgproto, libXau, libXdmcp, libxcb, libX11, libXext, libXrender, libXft, libXss), linux-only X11 recipes need a third alignment group; Tcl alone enables almost nothing for R (tcltk links both); conda-forge's Tk on linux brings a second (shared) fontconfig/freetype into R's process (no ABI clash: C only; r-zig keeps zig-libs symbols local) and keeps a conda-forge library under R; macOS Aqua Tk needs Apple's SDK | a zig Tcl+Tk, X11 linux-only, macOS conda-forge Aqua tk; b keep conda-forge Tk for now, revisit after the CRAN-demand libraries; c also macOS Tk via X11 (XQuartz) | b, user 2026-12-06 | the CRAN-demand libraries first | user |
 | D204 | zig-fftw 3.3.10 on unix | the Windows configure options on every OS (threads combined, our malloc, SSE2/AVX/AVX2 or NEON for double and float); `-lm` kept in the .pc (upstream Libs.private), no -lpthread; fftw_import_system_wisdom() keeps upstream's /etc/fftw/wisdom* on unix (alternatives: a neutral path or $CONDA_PREFIX by patch) | as listed, my default 2026-12-06 (fftw porter's picks) | what every distro's FFTW does; only read when a program calls that function | my default |
+| D205 | The geo stack on unix (zig-sqlite, zig-geos, zig-onetbb, zig-proj, zig-gdal, build 2) | sqlite's test file compile-options.h lists MUTEX_W32 under _WIN32, else MUTEX_PTHREADS; sqlite3.pc gets upstream's -lm -ldl -lpthread on linux; onetbb's archive is libtbb.a on unix (tbb12 only on Windows); tbb.pc keeps upstream's output (no -lpthread/-ldl, D199); proj: on unix CMake wrote zig-cache libc++ archive paths into proj.pc's Libs.private (a build path), build.sh drops `-l/...` words and adds -lc++; gdal: options and driver set exactly Windows' (118 features on, 57 off, the same on all six), so no network drivers and no libcurl on any OS (GDAL_USE_EXTERNAL_LIBS=OFF; enabling curl would change Windows), plugin path as upstream; no geos-config or gdal-config scripts on any OS (the .pc is the interface; r-zig asked how sf/terra configure finds them on unix) | as listed, my default 2026-12-06 (geo porter's picks) | Windows .pc byte-identical to universe; archives differ only by the compiler ident | my default |
+| D206 | The data group on unix (zig-libsodium, zig-oniguruma, zig-jq, zig-libxslt, zig-libaec, zig-hdf4, zig-hdf5, zig-netcdf, build 1) | hdf5's H5Tinit.c for unix: real H5detect output generated once per target and committed (pregen/<dir>/H5Tinit.c by pregen/gen-unix.sh; x86_64 linux native, aarch64 linux under qemu, macOS from the same-arch linux run with the macOS type sizes: int_fast16/32 2/4 bytes, arm64 long double = double), 217 static assertions compile per target, the hdf5-v2 smoke checks types against <float.h> (a later native macOS run on omicron confirms); HDF5's plugin dir the neutral /zig-libs/<dir>/lib/hdf5/plugin (HDF5_PLUGIN_PATH only); TRY_RUN answers from the test sources; libsodium with pthreads on unix (upstream default), -DSODIUM_STATIC/-DONIG_STATIC in every .pc; jq: ac_cv_lib_m_pow10=no (zig's glibc stub has pow10, its headers no longer declare it); hdf4 bundled XDR; hdf4 patches 0002 (aarch64 machine section, LE conversion, LP64 nclong, unix headers; comment-line edits only, so Windows objects keep their __LINE__) and 0003 (C-only CMake projects: macOS has no install_name_tool); libaec patch 0001 (Ninja target-name clash on unix) | as listed, my default 2026-12-06 (data porter's picks) | Windows .pc identical to universe; hdf4 x86_64 <-> aarch64 file round trip OK under qemu | my default |
+| D207 | The math group on unix (zig-gmp, zig-mpfr, zig-glpk, zig-nlopt, zig-gsl, zig-udunits2, build 1) | gmp generic C (--disable-assembly) on every OS as Windows (asm/fat are 2.5-3x faster but did not link into a linux shared object: R_X86_64_PC32 against __gmp_binvert_limb_table; a later option with --with-pic and a macOS run); gmp.h's __GMP_CFLAGS lost its -ffile-prefix-map=<build path> on every OS (the published Windows gmp.h carries a build path: pkgtest checks archives, not headers); udunits2 finds its database relative to its module (dladdr on unix, GetModuleFileName on Windows) with a neutral fallback; glpk's POSIX code on unix, __WOE__/-luser32 Windows only; .pc files we write carry configure's LIBS (glpk -lm, udunits2 -ldl) | as listed, my default 2026-12-06 (math porter's picks) | Windows .pc files identical except gmp.h's one cleaned line | my default |
+| D208 | How zig-poppler finds poppler-data on linux and macOS (pdftools calls set_poppler_data on Windows/macOS but relies on the compiled-in dir on linux) | a $CONDA_PREFIX fallback (patch 0003, as first built); b ★ embed poppler-data in libpoppler (works standalone and in wheels, no path); c no default, r-zig makes pdftools set it on linux too | b, user 2026-12-06; a trial in a separate tree measures size and effort first (all six or unix only) | the same "independent of conda, standalone and wheel" rule as D200 | user |
+| D209 | zig-toolchain 0.2.0 build 3: the porters' build-time workarounds that belong in the toolchain | close-pc reads `name = value` variables (ICU) and turns absolute paths to libc++.a/libc++abi.a/libunwind.a in Libs (CMake's implicit C++ libraries, PROJ) into -lc++; the unix activation exports ASMFLAGS like CFLAGS (Windows unchanged); the Apple CMake files name the no-op strip wrapper as CMAKE_INSTALL_NAME_TOOL (C++ CMake projects need one at configure); not yet: the macOS C++20 <cfloat> fix (-D__need_float_float=, needs testing across recipes) and -Werror=unguarded-availability-new (may break recipes) | as listed, my default 2026-12-06; unit tests 36/36 and the recipe test pass on omega | recipes keep their own workarounds for now (harmless); unpublished build 2 not rebuilt under its name | my default |
+| D210 | ICU data for R itself (fork measurement: R calls nine collation functions; a collation-only data build is 3.4 MB vs 33 MB, sort keys identical over 1,650 locales x 8 settings) | a ★ a second, collation-only data library inside zig-icu that only R links (ICU_DATA_FILTER_FILE v1.json from r-zig's just-works/icusize; all locales, unihan root order), full data unchanged for packages through icu-uc/icu-i18n; b the full data for R too | a, user 2026-12-06 (in r-zig's just-works fork); zig-icu build 1; names and .pc for R go into CONTRACT.md | R's own size; packages unaffected | user |
+| D211 | The net2 group on unix (zig-libpq _2, zig-libssh, zig-libgit2, zig-hiredis, zig-libzmq, zig-mariadb-connector-c, zig-libarchive, _1) | TLS through zig-openssl on unix, no CA path compiled in (D187); libpq: LDAP Windows-only (no OpenLDAP recipe), socket dir upstream /tmp, service file under the neutral /zig-libs/<dir>/etc/postgresql; mariadb: plugin dir neutral /zig-libs/<dir>/lib/mariadb/plugin (MARIADB_PLUGIN_DIR overrides), socket /tmp/mysql.sock, no gssapi/npipe/shmem plugins on unix; libssh and libgit2 keep upstream's system config paths (/etc/ssh, /etc gitconfig); libgit2 on unix: -iquote/-I so neither glibc's obsolete <regexp.h> nor zig's darwin zlib.h shadows (another -isystem case of D188), iconv off on macOS (as linux/Windows); libzmq: epoll/kqueue, ipc:// on for unix; libarchive: OpenSSL on linux, CommonCrypto on macOS (upstream's choice; no RIPEMD-160 there), unix builds wait for zig-lz4 (trial without lz4 passes) | as listed, my default 2026-12-06 (net2 porter's picks) | Windows packages byte-identical to universe (archives included) | my default |
+| D212 | Where poppler-data is embedded (D208) | a ★ all six, the Windows temp-file path checked by a real Windows run before shipping (the PR CI's Windows test jobs run the smoke natively; it fails loudly if the path does not work); b linux and macOS only; c all six without waiting | a, user 2026-12-06; design A of the trial: poppler-data's 263 files zlib-compressed in a table generated at build time by embed-data.zig, served through one open helper, set_data_dir wins; +4.8 MB per libpoppler.a; patch 0003 replaces the CONDA_PREFIX patch; zig-poppler build 2 | the same behaviour on every OS, standalone and wheel | user |
+| D213 | Names of zig-icu's collation-only data (D210) | a ★ lib/libicudata-coll.a (Windows libicudt-coll.a) and one icu-coll.pc with no Requires (never pulls the full data); b icu-uc-coll.pc + icu-i18n-coll.pc; c a second lib dir with the same library name (fragile -L order) | a, my default 2026-12-06 (icu porter's pick); data sources icu4c-78.3-data.zip (sha512 matches the release's SHASUM512.txt), filter icu-coll-filter.json = r-zig's v1.json; python now a build requirement of zig-icu (ICU's data build tool) | R's build links icu-coll on every OS | my default |
+| D214 | The arrow group on unix (zig-abseil _2, zig-lz4, snappy, re2, utf8proc, thrift, simdjson, uriparser, mimalloc, protobuf _1, zig-arrow _2) | abseil patch 0002 (cctz's CoreFoundation zone lookup only when its header exists; TZ then /etc/localtime on macOS) and 0003 (randen per-processor flags without -Xarch_arm64, which zig passes to clang unparsed); mimalloc MI_LOCAL_DYNAMIC_TLS plus MI_TLS_MODEL_LOCAL on macOS (Arrow's own choice); protobuf ships native protoc and plugins in bin/ (no rpath, stripped with -s: unstripped, the linux protoc held 141 build-env paths; binary_relocation false: rattler-build's Mach-O relink needs install_name_tool); Windows-only system libs in win-* branches; zig-arrow: GIT_CEILING_DIRECTORIES=$(dirname $SRC_DIR), so Arrow's CMake no longer embeds the commit of whatever git repository surrounds the build dir (the published Windows builds carry libs-zig-pixi's merge commit 6742f5c as ARROW_GIT_ID; now empty, as in CRAN's tarball build; Windows config.cc.obj and ArrowOptions.cmake change) | as listed, my default 2026-12-06 (arrow porter's picks) | Windows archives otherwise identical to universe (mimalloc's options.c embeds __DATE__/__TIME__) | my default |
+| D215 | #24's CI needs ~5.5 h on the Windows cross leg (all 75 recipes are new to universe; 51 built in the 240-min job limit, run 47698827527), and the publish run after its merge would build the same set (S7-F48) | a ★ publish in two stages: merge #22 and #23, publish (that run builds the 33 recipes #23's run built in 92 min), then #24's run builds only its own recipes, merge, publish; sharding stays a follow-up for the next full rebuild; b shard the cross and test legs by dependency layer (shard 2 takes shard 1's channel artifact) before any publish; c raise the job limit to 360 min (GitHub's hosted maximum; the estimate already passes it with the tests) | a (two-stage publish), user 2026-12-07 | a needs no workflow change and uses runs that already fit; b is the lasting fix, needed when a toolchain bump rebuilds everything | user |
+| D216 | r-consumer's r-zig pin after r-zig build 15 (universe 2026-12-07, run 47829411011: SEC-1 fix; r-zig deletes build 14 after our confirmation) | ★ a pin r-zig-slim/toolchain *_15 on #23 (the next merge, so main and the first D215 publish test against it); b keep *_14 until #24 | b in effect: the pin is on #24 only (user, 2026-12-07: #23 merged green with *_14 rather than rerun its CI); r-zig keeps build 14 until #24 merges | the job must test what users get, and *_14 is about to disappear (r-consumer would fail to solve) | my default (agreed with r-zig-pixi-ed, S7-F39) |
+| D217 | #24's rerun after the first publish builds 43 recipes: about 250-280 min on the win-64 cross leg (limit 240) and about 177 min of win-64 tests (step limit 180) (S7-F48) | a raise the limits (cross 330, test job 330, test step 300 min); b let the rerun try; c shard the legs: plan splits each leg's list by estimated minutes (MINUTES table in plan-recipes.py) into a build-order prefix for a new cross-a job and the rest for cross, which takes cross-a's channel artifact (channel-a-<subdir>-<env>) and uploads the usual channel-<subdir>-<env>; test runs two jobs per leg, each testing every other package | c, user 2026-12-08 (I recommended a) | lasting: a full rebuild (76 recipes, ~386 estimated win-64 minutes) splits into 195 + 191, under 240; downstream jobs unchanged | user |
 
 ## Findings
 
@@ -384,7 +397,7 @@ zig's own Mach-O linker exports ___dso_handle and __mh_dylib_header from
 every dylib (conda-forge's zig avoids it with a patch); static archives
 are not affected, so our packages are not, but any dylib or executable
 we link on macOS after the switch needs an `nm -gU` check (flang links
-libomp through ld64.lld). We do not read flang's zig-toolchain.txt.
+libomp through ld64.lld). We do not read flang's zig-toolchain.txt. Also (flang-pixi, 2026-12-06): upstream zig rejects `--exclude-libs` (conda-forge's zig drops it), so flang's shims drop it; zig-toolchain's flags.zig drops other options zig rejects but not this one: add it before the D194 switch.
 
 **S7-F29 V (r-zig's Windows stress, 2026-12-06).** r-zig's stress env had
 listed only 42 of our 69 published win-64 packages (hand-kept subset), so
@@ -445,3 +458,183 @@ retries; every build before it in the leg passed. zig-libiconv,
 zig-libunistring and zig-libidn2 had one URL; they now list
 ftpmirror.gnu.org and mirrors.kernel.org too (zig-gmp, mpfr, glpk, gsl,
 readline already list a mirror).
+
+**S7-F36 V. The geo stack on six subdirs (geo porter, ~/libs/b7-geo/logs/).**
+30/30 builds pass pkgtest2; linux-64 smokes run (sqlite with compile
+options, geos C and C++, onetbb, PROJ EPSG:4326 -> 3857, GDAL 166
+drivers with GPKG/GTiff/GeoJSON/OSR, GDAL_DATA and PROJ_DATA unset);
+--libcxx: 0 __cxx11, 41-45k std::__1 in GDAL's closure. Follow-up for the
+toolchain: close-pc could drop `-l/<abs>/libc++*.a` words itself (any
+CMake project that writes CMAKE_CXX_IMPLICIT_LINK_LIBRARIES into a .pc).
+GDAL prints "Cannot find gdalvrt.xsd / tms_NZTM2000.json" without
+GDAL_DATA (not embedded; share/gdal is shipped).
+
+**S7-F37 V. The pdf, data and math groups on six subdirs (porters'
+logs in ~/libs/b7-{pdf,data,math}/logs/).** lcms2, openjpeg, poppler
+(--libcxx: 2515 std::__1, 0 __cxx11), poppler-data; libsodium,
+oniguruma, jq, libxslt, libaec, hdf4, hdf5, netcdf; gmp (+gmpxx), mpfr,
+glpk, nlopt, gsl, udunits2: pkgtest2 passes on all six; linux-64 smokes
+run (poppler renders "Hello Poppler" with Splash; poppler-data gives CJK
+text with the CONDA_PREFIX fallback). Windows archives byte-identical to
+universe for lcms2, openjpeg, poppler, libsodium, oniguruma, jq, libxslt;
+others differ only by the compiler ident (netcdf's derror.c also embeds
+__DATE__/__TIME__, as published). Toolchain bug found: on macOS with
+-std=c++20+, `<cmath>` then `<cfloat>` leaves DBL_MAX etc. undefined
+(clang reports __has_feature(modules); zig's darwin math.h includes
+<float.h> with __need_infinity_nan and libc++'s guard blocks the rest);
+-D__need_float_float= works around it (zig-poppler, osx-* only; sent to
+r-zig). Toolchain follow-ups collected for zig-toolchain build 3: export
+ASMFLAGS (S7-F15); close-pc accepts `name = value` (S7-F11) and drops
+`-l/<abs>/libc++*.a` (S7-F36); CMAKE_INSTALL_NAME_TOOL for the Apple
+CMake files (hdf4); the macOS C++20 float.h fix; macOS
+-Werror=unguarded-availability-new and the glibc stub-probe pitfall
+(pipe2, pow10). Porter rule: on cleanup kill the zig processes
+themselves, not only the build script (a killed parent left zig holding
+cache locks, S7-F18 again with a private cache).
+
+**S7-F38 V (r-zig's decision B16-D69, 2026-12-06).** On unix rzig ships
+generic `*-config` shims (gdal-config, geos-config, later others) on R
+CMD's PATH, answering --cflags/--libs/--version/--prefix/--datadir from
+pkg-config over zig-libs; we ship no *-config scripts (D205). gdal.pc
+carries prefix, libdir, includedir, datadir=${prefix}/share/gdal and the
+version; geos.pc names the C API libraries (-lgeos_c -lgeos). share/gdal
+matters: gdalvrt.xsd and tms_*.json are not embedded (S7-F36).
+
+**S7-F39 V. Audit for r-zig's SEC-1 (an empty element in a search path
+when a variable is unset; r-zig's etc/ldpaths made LD_LIBRARY_PATH end
+in ":", so the loader searched the current directory).** Our packages
+cannot do this: the only activation script, zig-toolchain's (build env
+only), sets PKG_CONFIG_LIBDIR to one directory and builds no
+LD_LIBRARY_PATH, DYLD_*, PATH or rpath value; the library packages ship
+static archives, .pc files and data only (no activation scripts, no
+shared objects, no rpath; close-pc rejects an absolute -Wl,-rpath, and
+zig-ncurses builds with --disable-rpath). Checked 2026-12-06 with grep
+over toolchain/share, toolchain/src and every recipe's build.sh.
+
+**S7-F40 V. zig-icu 78.3 build 1 (icu porter, ~/libs/b7-icu/logs/).**
+libicudata-coll.a 3.40 MB vs libicudata.a 33.1 MB on linux-64; a static
+program with R's calls shrinks from 36.5 to 6.6 MB; the fork's
+sortkeys.c over 1,650 locales x 8 settings on a 100k-line sample: 0
+differing rows between the two data archives; the new icu-coll.c smoke
+(R's nine calls, de, de phonebook, sv, ja, zh, root) runs on linux-64.
+
+**S7-F41 V. zig-libpq, libssh, libgit2, hiredis, libzmq,
+mariadb-connector-c on six subdirs (net2 porter, ~/libs/b7-net2/logs/).**
+linux-64 smokes run (hiredis: SSL context from OpenSSL's default verify
+paths; libgit2: https openssl, ssh libssh2; mariadb: OpenSSL 3.6.0, 8
+built-in plugins); libzmq --libcxx: 0 __cxx11. Windows archives
+byte-identical to universe (compiler ident included).
+
+**S7-F42 I (r-zig just-works, 2026-12-06).** Rgraphviz on Windows needs
+only libltdl's headers (libltdl/lt_system.h) on the default include path,
+not the library (it builds its bundled libltdl with --disable-ltdl);
+with that header added it installs and loads. Open demands: JAGS (rjags),
+gpgme (rhdf5), libltdl headers (Rgraphviz).
+
+**S7-F43 V. The arrow group on six subdirs (arrow porter,
+~/libs/b7-arrow/logs/).** 66/66 builds pass pkgtest2 with zig-toolchain
+_3; linux-64 smokes run; --libcxx: 0 __cxx11 everywhere (arrow's closure
+61,660 std::__1 symbols on linux-64). protobuf-v2 runs the package's own
+protoc (libprotoc 29.5) and regenerates the .pb files byte for byte;
+arrow-pool.cpp (C++20, linked by hand: arrow's recipe test has no smoke,
+slice4 D143) reports the mimalloc pool and runs on linux-64, links on the
+other five. macOS executables load only libSystem, minos 13.0, no rpath.
+Toolchain follow-ups: -Xarch_<arch> flags reach clang unparsed; shipped
+executables need -s (pkgtest checks archives only, not executables).
+
+**S7-F44 V. zig-poppler and zig-poppler-data build 2 with embedded data
+on six subdirs (pdf porter, ~/libs/b7-pdf/logs/).** linux-64 smoke: CJK
+text with no data dir and no CONDA_PREFIX, no opener error;
+set_data_dir to a missing dir gives no text ("Missing language pack"),
+to the real data gives it back. Windows: data files served through
+delete-on-close zpd*.tmp files in %TEMP% (no tmpfile()); the smoke fails
+on missing text, any zig-poppler error, or a leftover zpd*.tmp; its first
+real run is the PR CI's windows-latest and windows-11-arm jobs (the gate
+of D212). Windows variant hashes change (poppler-data's version enters
+the hash). Pushed to r-zig's local channel.
+
+**S7-F45 V. First native macOS and Windows test rows of the stack (PR #22
+run 47651399667, #23 run 47655700633, 2026-12-06).** (1) macOS: the C++
+smokes of zig-icu and zig-libtiff (libtiffxx) linked, then aborted with
+`dyld: Library not loaded: @rpath/libc++.1.dylib`. Cause: conda-forge's
+macOS zig carries the opt-in patch Lld.zig-prefer-shared-libcxx; its
+activation sets ZIG_LIBCXX=shared whenever CONDA_BUILD is set, as in
+rattler-build's test env, so `-lc++` linked the env's shared libc++
+(no rpath). Not a package defect: a consumer's link (no CONDA_BUILD)
+gets zig's static libc++, as omega's cross links and the omicron run
+(S7-F23) did. Fix: pkgtest2 removes ZIG_LIBCXX from the smoke links'
+environment. (2) Windows: zig-ncurses' smoke failed on `tigetnum(cols)
+= 120`: with --enable-term-driver the console driver reports the real
+console width, so cols cannot tell the TERMINFO entry from the compiled-in
+one; the smoke now checks a capability no driver adjusts. (3) #22's
+linux-aarch64 leg failed again on the ftp.gnu.org download (its branch
+predates the mirrors of S7-F35; the mirror commit goes into #22 too).
+
+**S7-F46 V. Second native macOS run on omicron (2026-12-06), the recipes
+ported after S7-F23.** Same method (rendered recipe test commands linked
+on omega against osx envs from r-zig's local channel; programs run on
+omicron, x86_64 under Rosetta, temp HOME, no CONDA_PREFIX): 106/106 OK
+for 49 packages x 2 subdirs, incl. gdal, proj, geos, onetbb, hdf5 (the
+pregenerated macOS H5Tinit.c type info, D206), netcdf, icu and icu-coll,
+poppler and poppler-data (CJK with set_data_dir; harness needed PREFIX
+and the sqlite smoke's ../../recipes include), protoc --version
+(libprotoc 29.5), arrow's closure members, mimalloc, libpq, libgit2,
+mariadb, libzmq, ncurses, readline, fftw. With S7-F23: every library R
+links and every ported recipe ran natively on macOS arm64 and x86_64.
+
+**S7-F47 V. zig-ncurses _1 corrupts the heap on Windows when a
+compiled-in entry is released (PR #23 run 47698828743, 2026-12-06).**
+With the S7-F45 smoke fix the Windows legs reached step 2 of the ncurses
+smoke for the first time and died without output: win-64 exit 116
+(0x74, low byte of 0xC0000374 heap corruption), win-arm64 exit 9 (low
+byte of 0xC0000409 fast-fail). Repro on delta's win2025 VM with a copy
+of the smoke that prints a checkpoint to stderr before each step (built
+on omega against the _1 package, -O2 and -O0 -g): both stop inside the
+second `del_curterm(cur_term)`, after `setupterm("xterm-256color")`
+loaded the compiled-in entry. Cause, upstream ncurses 6.6: the term
+driver (`--enable-term-driver`, our Windows build only) takes a fallback
+entry by struct assignment (`tinfo/tinfo_driver.c:186`,
+`TerminalType(termp) = *fallback;`), so the terminal shares the
+library's static tables, and `del_curterm()` frees them with
+`_nc_free_termtype2()`. The path without the driver (`lib_setup.c:982`,
+Linux and macOS) makes a deep copy with `_nc_copy_termtype2()`. A real
+defect for consumers: on Windows the compiled-in entries are the normal
+source (no terminfo database), so any program that releases its
+terminal (del_curterm, endwin paths) would crash. Fix: patch
+0001-term-driver-copy-fallback-entry.patch makes the same deep copy;
+zig-ncurses build 2 on all six subdirs (D174: one build number per
+package; the unix builds are unchanged in behaviour). To report upstream
+(bug-ncurses) after the publish.
+
+**S7-F48 V. #24's CI does not fit the job limits (run 47698827527,
+2026-12-06).** The planner selects every recipe not on universe; with
+#24 every Windows-only recipe is ported, so all 75 are new (#23's run:
+33). Windows cross legs build them one after another at about 4-5 min
+each (arrow 17 min, gdal 20 min): cross win-64 was cancelled at the
+240-min job limit after 51 recipes, so the win-64 test, r-consumer and
+alignment rows failed for lack of its artifact; the win-arm64 test step
+hit its 180-min limit. Not a package defect. The publish run after the
+merge would select the same set. Decision D215.
+
+**S7-F49 V. The first D215 publish did not upload (main run 47850568667,
+2026-12-07).** Every job of #23's merge run passed, and the publish job
+was skipped: CONDA_PUBLISH was set at 15:11:46Z, after the run was created
+(15:09:32Z), and a run reads `vars` as they were when it was created. The
+dispatch queued after the variable was set (47851072447) would have
+published; I advised cancelling it, wrongly assuming the push run's publish
+job would see the variable. Rule (as the workflow comment says): set
+CONDA_PUBLISH, then dispatch; never count on a run created before the
+variable. Republish: a new dispatch on main (it rebuilds the same 33
+recipes, ~3 h).
+
+**S7-F50 V. First D215 publish done (dispatch run 47908187922 on main
+65e8017, 2026-12-08).** Every job passed; the publish job uploaded and
+verified 199 of 199 files (34 linux-64, 33 on each other subdir:
+#22 and #23's recipes). Checked independently: each file downloads; the
+shard index of each subdir names every package at once, and `pixi
+search` on universe resolves the new builds (zig-ncurses zig_77b86c6_2
+linux-64 and zig_9ab543b_2 win-arm64, zig-zlib zig_5129797_2 osx-64,
+zig-glib zig_dc453ba_0 linux-aarch64). The full repodata.json lagged:
+regenerated at 00:23:55Z, 24 min after the upload, then served with
+max-age=1800; at 00:35Z it listed all 199. A check right after a publish
+reads the shards (what pixi and rattler-build use), not repodata.json.

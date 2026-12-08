@@ -1,22 +1,37 @@
 # zig-poppler: Poppler (the xpdf-based PDF library) with its C++ wrapper,
-# static only, for Windows (win-64, win-arm64), cross-built on linux with
+# static only, for Windows (win-64, win-arm64), linux (linux-64,
+# linux-aarch64) and macOS (osx-64, osx-arm64), cross-built on linux with
 # zig-toolchain through Poppler's own CMake build (slice5 D145, D146:
-# Rtools45's 26.01.0). libpoppler (Splash rasteriser, the Win32 font
-# lookup as Rtools45/MXE, JPEG through zig-libjpeg, JPEG 2000 through
+# Rtools45's 26.01.0). libpoppler (Splash rasteriser; fonts through the
+# Win32 font lookup on Windows as Rtools45/MXE, through zig-fontconfig on
+# linux and macOS (its compiled-in fallback config, slice7 D185/D197);
+# JPEG through zig-libjpeg, JPEG 2000 through
 # zig-openjpeg, colour management through zig-lcms2, PNG/TIFF writers)
 # and libpoppler-cpp (the API R's pdftools uses, with zig-libiconv). No
 # glib/Qt wrappers, utils, tests, cairo backend, NSS3/GPGME signature
-# backends or libcurl. Installed under the private sub-prefix
-# Library/zig-libs/<zig triple>/ (D2): lib/libpoppler.a,
+# backends or libcurl. C++ with zig's libc++ on every OS (slice7 D170).
+# Installed under the private sub-prefix zig-libs/<dir>/ (D2;
+# Library/zig-libs/ on Windows, slice7 D168): lib/libpoppler.a,
 # lib/libpoppler-cpp.a, include/poppler/ (with the "unstable" xpdf headers,
 # as Rtools45, for GDAL's PDF driver), include/poppler/cpp/,
 # lib/pkgconfig/poppler.pc and poppler-cpp.pc (closed, relocatable),
-# licenses/poppler/. No data directory is compiled in: the CMap and
-# encoding files (poppler-data) come from poppler::set_data_dir().
+# licenses/poppler/. No data directory path is compiled in; poppler-data
+# itself is (patch 0003, embed-data.zig: its 263 files zlib-compressed,
+# about 4.7 MB): with no data directory set poppler reads its CMaps and
+# encodings from libpoppler.a, so CJK text works in any env, standalone
+# tree or wheel; poppler::set_data_dir() still wins (pdftools sets it on
+# Windows and macOS, to zig-poppler-data's copy).
 context:
   version: ${{ poppler_version }}
-  zt: ${{ "aarch64-windows-gnu" if target_platform == "win-arm64" else "x86_64-windows-gnu" }}
-  sub: Library/zig-libs/${{ zt }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # poppler-data compiled into libpoppler (patch 0003)
+  embed_data: ${{ true }}
+  # the font lookup's library: GDI on Windows, zig-fontconfig elsewhere
+  testopts: ${{ "--require -lgdi32 --forbid -lfontconfig" if target_platform in ["win-64", "win-arm64"] else "--require -lfontconfig --require -lexpat --forbid -lgdi32" }}
 
 package:
   name: zig-poppler
@@ -30,6 +45,9 @@ source:
       - patches/0001-no-data-dir-lookup-when-datadir-is-empty.patch
       # _MAX_PATH on aarch64-windows-gnu (the patch says why)
       - patches/0002-gfile-include-cstdlib-for-max-path.patch
+      # poppler-data compiled in, used when no data directory is set (the
+      # patch says how; nothing changes without ZIG_POPPLER_DATA_SOURCE)
+      - patches/0003-embedded-poppler-data.patch
   # Boost headers for the build only (slice4 D139, as zig-thrift):
   # Splash's SplashXPathScanner uses boost::container::small_vector
   # (ENABLE_BOOST, poppler's default; SplashXPathScanner.h is not
@@ -37,13 +55,20 @@ source:
   - url: https://github.com/boostorg/boost/releases/download/boost-${{ boost_version }}/boost-${{ boost_version }}-cmake.tar.gz
     sha256: f51707c27359a0df0cac1beada86de31bb5eed5e8285592dadec384df99c2984
     target_directory: boost-src
-  # the package test (tests/pkgtest.zig, tests/smoke/poppler.cpp), for
+  # poppler-data (the release zig-poppler-data packages), compiled in by
+  # embed-data.zig and patch 0003
+  - if: embed_data
+    then:
+      - url: https://poppler.freedesktop.org/poppler-data-${{ poppler_data_version }}.tar.gz
+        sha256: c835b640a40ce357e1b83666aabd95edffa24ddddd49b8daff63adb851cdab74
+        target_directory: poppler-data-src
+  # the package test (tests/pkgtest2.zig, tests/smoke/poppler.cpp), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 2
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -58,6 +83,8 @@ build:
       ZIG_VERSION: ${{ zig }}
       # the boost_version key in the hash (it is in the source url too)
       BOOST_VERSION: ${{ boost_version }}
+      # "1": compile poppler-data in (patch 0003, embed-data.zig)
+      ZIG_POPPLER_EMBED_DATA: ${{ "1" if embed_data else "" }}
 
 requirements:
   build:
@@ -80,6 +107,9 @@ requirements:
     - zig-openjpeg
     - zig-lcms2
     - zig-libiconv
+    # linux and macOS: FONT_CONFIGURATION fontconfig (Windows: win32, GDI)
+    - if: unix
+      then: zig-fontconfig
   run_exports:
     weak:
       # poppler changes libpoppler's soname with nearly every release
@@ -107,11 +137,13 @@ tests:
           - ${{ sub }}/licenses/poppler/COPYING3
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no utils, no glib/Qt wrapper, no data directory, no
-        # Boost headers
+        # Boost headers, no shared object or dylib
         not_exists:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
           - "**/*.exe"
           - ${{ sub }}/bin/**
           - ${{ sub }}/share/**
@@ -119,23 +151,25 @@ tests:
           - ${{ sub }}/lib/libpoppler-glib.a
           - ${{ sub }}/lib/pkgconfig/poppler-glib.pc
           - ${{ sub }}/include/boost/**
-  # tests/pkgtest.zig (its header says what it checks): poppler-cpp.pc
+  # tests/pkgtest2.zig (its header says what it checks): poppler-cpp.pc
   # pulls poppler.pc and iconv.pc, and through poppler.pc freetype2, zlib,
   # libjpeg, libpng, libtiff-4, libopenjp2 and lcms2 (--require for each
-  # archive), with gdi32 and libc++ (not libstdc++); the relocated .pc
+  # archive), with libc++ (not libstdc++), gdi32 on Windows and fontconfig
+  # (with expat) on linux and macOS (testopts); the relocated .pc
   # resolves to existing paths, no absolute prefix in it, no build path in
   # the archives, libc++ symbols only (--libcxx), no C symbol defined in two
   # archives of the closure, no dllexport directive, and
-  # tests/smoke/poppler.cpp links (and runs, on Windows of the same arch:
-  # a one-page PDF built in memory is loaded, its page size and text are
+  # tests/smoke/poppler.cpp links (and runs where the host has the
+  # target's OS and arch; on linux it also links into a shared object: a
+  # one-page PDF built in memory is loaded, its page size and text are
   # read back, and the page is rendered by Splash at 72 dpi; no network,
   # no poppler-data). One plain command for bash (linux) and cmd.exe
   # (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest.zig -- --libcxx --unique-c-symbols --no-dllexport --require -lpoppler-cpp --require -lpoppler --require -liconv --require -lfreetype --require -lz --require -ljpeg --require -lpng16 --require -ltiff --require -lopenjp2 --require -llcms2 --require -lgdi32 --require -lc++ --forbid -lstdc++ ${{ zt }} poppler-cpp zig-libs-tests/smoke/poppler.cpp
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -lpoppler-cpp --require -lpoppler --require -liconv --require -lfreetype --require -lz --require -ljpeg --require -lpng16 --require -ltiff --require -lopenjp2 --require -llcms2 --require -lc++ --forbid -lstdc++ ${{ testopts }} ${{ zt }} poppler-cpp zig-libs-tests/smoke/poppler.cpp
     files:
       source:
-        - zig-libs-tests/pkgtest.zig
+        - zig-libs-tests/pkgtest2.zig
         - zig-libs-tests/smoke/poppler.cpp
     requirements:
       build:
@@ -149,5 +183,5 @@ about:
   license_file:
     - COPYING
     - COPYING3
-  summary: Poppler PDF library and its C++ wrapper (Splash rendering), static libraries for Windows built with zig (private zig-libs sub-prefix)
+  summary: Poppler PDF library and its C++ wrapper (Splash rendering), static libraries built with zig (private zig-libs sub-prefix)
   repository: https://gitlab.freedesktop.org/poppler/poppler

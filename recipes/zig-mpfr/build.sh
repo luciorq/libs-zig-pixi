@@ -4,6 +4,7 @@
 # zig-gmp from the host env.
 set -euo pipefail
 : "${ZIG_LIBS_PREFIX:?zig-toolchain activation did not run}"
+: "${ZIG_LIBS_DESTDIR:?zig-toolchain activation did not run}"
 # both zigs (D11): $ZIG_BIN when the upstream-zig leg sets it; either way
 # the zig the wrappers run must be the variant's version
 zig_bin="${ZIG_BIN:-}"; v=$("${zig_bin:-zig}" version)
@@ -21,11 +22,12 @@ CFLAGS="-O2 ${CFLAGS}" zig-toolchain configure ../configure \
   --with-gmp="${ZIG_LIBS_PREFIX}" --enable-thread-safe
 grep -q 'MPFR_USE_THREAD_SAFE=1' Makefile
 make -j"${CPU_COUNT:-2}"
-make install DESTDIR="${PREFIX}/Library"
+make install DESTDIR="${ZIG_LIBS_DESTDIR}"
 cd ..
 
-# lib<n>.a only: no libtool archive, no docs or info pages
-rm -f "${ZIG_LIBS_PREFIX}"/lib/*.la
+# lib<n>.a only: no libtool archive, no shared library (--disable-shared
+# builds none; removed in case), no docs or info pages
+rm -f "${ZIG_LIBS_PREFIX}"/lib/*.la "${ZIG_LIBS_PREFIX}"/lib/*.so* "${ZIG_LIBS_PREFIX}"/lib/*.dylib
 rm -rf "${ZIG_LIBS_PREFIX}/share/doc/mpfr" "${ZIG_LIBS_PREFIX}/share/info"
 rmdir "${ZIG_LIBS_PREFIX}/share/doc" "${ZIG_LIBS_PREFIX}/share" 2>/dev/null || true
 

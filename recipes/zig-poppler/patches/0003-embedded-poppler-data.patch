@@ -1,0 +1,354 @@
+From: zig-poppler recipe
+Subject: [PATCH] poppler-data compiled in, used when no data directory is set
+
+zig-poppler compiles in no data directory (POPPLER_DATADIR "", patch
+0001; the install prefix would be a build path), so without
+poppler::set_data_dir() poppler had no CMaps or encodings: no CJK text.
+R's pdftools sets one on Windows and macOS (it copies poppler-data into
+the package), not on linux, and a standalone tree or a wheel has no
+conda environment to find one in.
+
+With this patch, when CMake gets ZIG_POPPLER_DATA_SOURCE (the table the
+recipe's embed-data.zig generates from the poppler-data release:
+every file of cMap/, cidToUnicode/, nameToUnicode/, unicodeMap/,
+zlib-compressed, sorted by path), libpoppler carries poppler-data, and
+GlobalParams::scanEncodingDirs() registers those files under the root
+"\x01zig-poppler-data" when no data directory is set. The five places
+that open data files (parseNameToUnicode, getUnicodeMapFile,
+findCMapFile, findToUnicodeFile, CharCodeToUnicode::parseCIDToUnicode)
+go through zigPopplerDataOpen(), which serves a path under that root as
+a read-only FILE over the inflated bytes (fmemopen; on Windows, with no
+fmemopen, a zpd*.tmp file in the user's temp directory opened
+FILE_FLAG_DELETE_ON_CLOSE, so Windows removes it on fclose or process
+exit; failures are reported through poppler's error callback)
+and passes every other path to openFile(). A set data directory
+(set_data_dir, setCustomDataDir) wins: the compiled-in copy is not
+registered then. Without ZIG_POPPLER_DATA_SOURCE nothing changes (the
+macros fall back to openFile and appendToPath).
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index f1f9dde..1f8e2b9 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -638,7 +638,15 @@ configure_file(
+ if(MSVC)
+ add_definitions(-D_CRT_SECURE_NO_WARNINGS)
+ endif()
++# zig-poppler: poppler-data compiled in when the recipe passes the table
++# its embed-data.zig generated (patch 0003)
++if(ZIG_POPPLER_DATA_SOURCE)
++  set(poppler_SRCS ${poppler_SRCS} poppler/ZigPopplerData.cc ${ZIG_POPPLER_DATA_SOURCE})
++endif()
+ add_library(poppler ${poppler_SRCS} ${LINKER_SCRIPT})
++if(ZIG_POPPLER_DATA_SOURCE)
++  target_compile_definitions(poppler PRIVATE ZIG_POPPLER_EMBEDDED_DATA)
++endif()
+ target_include_directories(poppler PUBLIC poppler ${CMAKE_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_BINARY_DIR}/poppler)
+ if (OpenJPEG_FOUND)
+   # check if we can remove this when we depend on newer openjpeg versions, 2.5 seems fixed
+diff --git a/poppler/CharCodeToUnicode.cc b/poppler/CharCodeToUnicode.cc
+index 2f89131..15bdd2b 100644
+--- a/poppler/CharCodeToUnicode.cc
++++ b/poppler/CharCodeToUnicode.cc
+@@ -41,6 +41,12 @@
+ #include <cstring>
+ #include <functional>
+ #include "goo/gfile.h"
++#ifdef ZIG_POPPLER_EMBEDDED_DATA
++#    include "ZigPopplerData.h"
++#    define openDataFile zigPopplerDataOpen
++#else
++#    define openDataFile openFile
++#endif
+ #include "goo/GooLikely.h"
+ #include "Error.h"
+ #include "GlobalParams.h"
+@@ -128,7 +134,7 @@ std::unique_ptr<CharCodeToUnicode> CharCodeToUnicode::parseCIDToUnicode(const ch
+     char buf[64];
+     Unicode u;
+ 
+-    if (!(f = openFile(fileName, "r"))) {
++    if (!(f = openDataFile(fileName, "r"))) {
+         error(errIO, -1, "Couldn't open cidToUnicode file '{0:s}'", fileName);
+         return nullptr;
+     }
+diff --git a/poppler/GlobalParams.cc b/poppler/GlobalParams.cc
+index 3522bf5..899da78 100644
+--- a/poppler/GlobalParams.cc
++++ b/poppler/GlobalParams.cc
+@@ -74,6 +74,14 @@
+ #include "goo/glibc.h"
+ #include "goo/GooString.h"
+ #include "goo/gfile.h"
++#ifdef ZIG_POPPLER_EMBEDDED_DATA
++#    include "ZigPopplerData.h"
++#    define openDataFile zigPopplerDataOpen
++#    define appendToDataPath zigPopplerDataAppendToPath
++#else
++#    define openDataFile openFile
++#    define appendToDataPath appendToPath
++#endif
+ #include "Error.h"
+ #include "NameToCharCode.h"
+ #include "CharCodeToUnicode.h"
+@@ -460,6 +468,42 @@ GlobalParams::GlobalParams(const std::string &customPopplerDataDir) : popplerDat
+ void GlobalParams::scanEncodingDirs()
+ {
+     std::string dataRoot = !popplerDataDir.empty() ? popplerDataDir : std::string { POPPLER_DATADIR };
++#ifdef ZIG_POPPLER_EMBEDDED_DATA
++    // zig-poppler: no data directory set (poppler::set_data_dir() and
++    // POPPLER_DATADIR win): the compiled-in poppler-data, registered as
++    // upstream registers a data directory's files
++    if (dataRoot.empty()) {
++        const std::string root = ZIG_POPPLER_DATA_ROOT;
++        std::string lastCMapDir;
++        for (unsigned i = 0; i < zig_poppler_data_count; ++i) {
++            const std::string rel = zig_poppler_data_files[i].path;
++            const std::string::size_type slash = rel.find('/');
++            if (slash == std::string::npos) {
++                continue;
++            }
++            const std::string top = rel.substr(0, slash);
++            std::string name = rel.substr(slash + 1);
++            if (top == "nameToUnicode") {
++                parseNameToUnicode(root + "/" + rel);
++            } else if (top == "cidToUnicode") {
++                addCIDToUnicode(std::move(name), root + "/" + rel);
++            } else if (top == "unicodeMap") {
++                addUnicodeMap(std::move(name), root + "/" + rel);
++            } else if (top == "cMap") {
++                const std::string::size_type slash2 = name.find('/');
++                if (slash2 != std::string::npos) {
++                    const std::string dir = root + "/cMap/" + name.substr(0, slash2);
++                    if (dir != lastCMapDir) {
++                        addCMapDir(name.substr(0, slash2), std::string(dir));
++                        toUnicodeDirs.push_back(dir);
++                        lastCMapDir = dir;
++                    }
++                }
++            }
++        }
++        return;
++    }
++#endif
+     // no compiled-in data directory (zig-poppler builds with
+     // POPPLER_DATADIR ""): without poppler::set_data_dir() there is nothing
+     // to scan, rather than "/cMap" etc. at the root of the current drive
+@@ -497,7 +541,7 @@ void GlobalParams::parseNameToUnicode(const std::filesystem::path &name)
+     Unicode u;
+     char *tokptr;
+ 
+-    if (!(f = openFile(name.string().c_str(), "r"))) {
++    if (!(f = openDataFile(name.string().c_str(), "r"))) {
+         error(errIO, -1, "Couldn't open 'nameToUnicode' file '{0:s}'", name.string().c_str());
+         return;
+     }
+@@ -601,7 +645,7 @@ FILE *GlobalParams::getUnicodeMapFile(const std::string &encodingName)
+     globalParamsLocker();
+     const auto unicodeMap = unicodeMaps.find(encodingName);
+     if (unicodeMap != unicodeMaps.end()) {
+-        file = openFile(unicodeMap->second.c_str(), "r");
++        file = openDataFile(unicodeMap->second.c_str(), "r");
+     }
+ 
+     return file;
+@@ -615,8 +659,8 @@ FILE *GlobalParams::findCMapFile(const std::string &collection, const std::strin
+     const auto collectionCMapDirs = cMapDirs.equal_range(collection);
+     for (auto cMapDir = collectionCMapDirs.first; cMapDir != collectionCMapDirs.second; ++cMapDir) {
+         auto *const path = new GooString(cMapDir->second);
+-        appendToPath(path, cMapName.c_str());
+-        file = openFile(path->c_str(), "r");
++        appendToDataPath(path, cMapName.c_str());
++        file = openDataFile(path->c_str(), "r");
+         delete path;
+         if (file) {
+             break;
+@@ -633,8 +677,8 @@ FILE *GlobalParams::findToUnicodeFile(const std::string &name)
+ 
+     globalParamsLocker();
+     for (const std::string &dir : toUnicodeDirs) {
+-        fileName = appendToPath(new GooString(dir), name.c_str());
+-        f = openFile(fileName->c_str(), "r");
++        fileName = appendToDataPath(new GooString(dir), name.c_str());
++        f = openDataFile(fileName->c_str(), "r");
+         delete fileName;
+         if (f) {
+             return f;
+diff --git a/poppler/ZigPopplerData.h b/poppler/ZigPopplerData.h
+new file mode 100644
+index 0000000..cf0d485
+--- /dev/null
++++ b/poppler/ZigPopplerData.h
+@@ -0,0 +1,40 @@
++// zig-poppler: poppler-data compiled into libpoppler (recipe patch 0003).
++// The table itself is generated at build time by the recipe's
++// embed-data.zig (zig_poppler_data_files.cc); this header and
++// ZigPopplerData.cc are the code that serves it.
++
++#ifndef ZIG_POPPLER_DATA_H
++#define ZIG_POPPLER_DATA_H
++
++#include <cstdio>
++
++extern "C" {
++// one poppler-data file: its path relative to the data root ("cMap/
++// Adobe-Japan1/UniJIS-UCS2-H", '/' on every OS) and its bytes, zlib-
++// compressed (zlen bytes, len when inflated); sorted by path
++struct ZigPopplerDataFile
++{
++    const char *path;
++    const unsigned char *data;
++    unsigned zlen;
++    unsigned len;
++};
++extern const ZigPopplerDataFile zig_poppler_data_files[];
++extern const unsigned zig_poppler_data_count;
++}
++
++// the data root the compiled-in files are registered under; no real path
++// starts with this control character
++#define ZIG_POPPLER_DATA_ROOT "\x01zig-poppler-data"
++
++// openFile() for poppler-data files: a path under ZIG_POPPLER_DATA_ROOT
++// "/" is served from the table (a read-only FILE over the inflated bytes),
++// any other path goes to openFile()
++FILE *zigPopplerDataOpen(const char *path, const char *mode);
++
++// <dir>/<name>: for a dir under ZIG_POPPLER_DATA_ROOT a plain '/' join
++// (appendToPath() would make a Windows path of it), else appendToPath()
++class GooString;
++GooString *zigPopplerDataAppendToPath(GooString *path, const char *name);
++
++#endif
+diff --git a/poppler/ZigPopplerData.cc b/poppler/ZigPopplerData.cc
+new file mode 100644
+index 0000000..b2453cc
+--- /dev/null
++++ b/poppler/ZigPopplerData.cc
+@@ -0,0 +1,126 @@
++// zig-poppler: serves the compiled-in poppler-data (recipe patch 0003;
++// ZigPopplerData.h).
++
++#include <config.h>
++
++#include "ZigPopplerData.h"
++
++#include <cstring>
++#include <mutex>
++#ifdef _WIN32
++#    include <fcntl.h>
++#    include <io.h>
++#    include <windows.h>
++#endif
++#include <unordered_map>
++#include <vector>
++#include <zlib.h>
++
++#include "goo/gfile.h"
++#include "goo/GooString.h"
++#include "Error.h"
++
++static const char dataRoot[] = ZIG_POPPLER_DATA_ROOT "/";
++
++static bool isEmbedded(const char *path)
++{
++    return std::strncmp(path, dataRoot, sizeof(dataRoot) - 1) == 0;
++}
++
++static const ZigPopplerDataFile *findFile(const char *rel)
++{
++    unsigned lo = 0, hi = zig_poppler_data_count;
++    while (lo < hi) {
++        const unsigned mid = lo + (hi - lo) / 2;
++        const int c = std::strcmp(zig_poppler_data_files[mid].path, rel);
++        if (c == 0) {
++            return &zig_poppler_data_files[mid];
++        }
++        if (c < 0) {
++            lo = mid + 1;
++        } else {
++            hi = mid;
++        }
++    }
++    return nullptr;
++}
++
++FILE *zigPopplerDataOpen(const char *path, const char *mode)
++{
++    if (!isEmbedded(path)) {
++        return openFile(path, mode);
++    }
++    const ZigPopplerDataFile *file = findFile(path + sizeof(dataRoot) - 1);
++    if (!file || file->len == 0) {
++        // not there: a normal miss, as fopen() of a missing file (poppler
++        // tries every collection's directory for a ToUnicode CMap)
++        return nullptr;
++    }
++    // inflated once per file and kept for the process (the FILE reads it
++    // in place; poppler caches what it parses, so few files are opened)
++    static std::mutex mutex;
++    static std::unordered_map<const ZigPopplerDataFile *, std::vector<unsigned char>> inflated;
++    const std::scoped_lock lock(mutex);
++    std::vector<unsigned char> &bytes = inflated[file];
++    if (bytes.size() != file->len) {
++        bytes.resize(file->len);
++        uLongf len = file->len;
++        if (uncompress(bytes.data(), &len, file->data, file->zlen) != Z_OK || len != file->len) {
++            inflated.erase(file);
++            error(errIO, -1, "zig-poppler: cannot inflate compiled-in poppler-data file '{0:s}'", file->path);
++            return nullptr;
++        }
++    }
++#ifdef _WIN32
++    // no fmemopen in the Windows C runtime: a file zpd*.tmp in the user's
++    // temp directory, opened delete-on-close (Windows removes it when the
++    // FILE is closed, or when the process ends without closing it)
++    wchar_t dir[MAX_PATH + 1], name[MAX_PATH + 1];
++    const DWORD n = GetTempPathW(MAX_PATH + 1, dir);
++    if (n == 0 || n > MAX_PATH || GetTempFileNameW(dir, L"zpd", 0, name) == 0) {
++        error(errIO, -1, "zig-poppler: no temporary file for compiled-in poppler-data file '{0:s}' (GetTempPath/GetTempFileName error {1:d})", file->path, (int)GetLastError());
++        return nullptr;
++    }
++    const HANDLE h = CreateFileW(name, GENERIC_READ | GENERIC_WRITE | DELETE, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
++    if (h == INVALID_HANDLE_VALUE) {
++        error(errIO, -1, "zig-poppler: cannot create a temporary file for compiled-in poppler-data file '{0:s}' (CreateFile error {1:d})", file->path, (int)GetLastError());
++        DeleteFileW(name);
++        return nullptr;
++    }
++    const int fd = _open_osfhandle(reinterpret_cast<intptr_t>(h), _O_RDWR | _O_BINARY);
++    if (fd < 0) {
++        CloseHandle(h);
++        error(errIO, -1, "zig-poppler: _open_osfhandle failed for compiled-in poppler-data file '{0:s}'", file->path);
++        return nullptr;
++    }
++    FILE *f = _fdopen(fd, "w+b");
++    if (!f) {
++        _close(fd);
++        error(errIO, -1, "zig-poppler: _fdopen failed for compiled-in poppler-data file '{0:s}'", file->path);
++        return nullptr;
++    }
++    if (std::fwrite(bytes.data(), 1, bytes.size(), f) != bytes.size() || std::fflush(f) != 0) {
++        std::fclose(f);
++        error(errIO, -1, "zig-poppler: cannot write a temporary file for compiled-in poppler-data file '{0:s}'", file->path);
++        return nullptr;
++    }
++    std::rewind(f);
++    return f;
++#else
++    FILE *f = fmemopen(bytes.data(), bytes.size(), "r");
++    if (!f) {
++        error(errIO, -1, "zig-poppler: fmemopen failed for compiled-in poppler-data file '{0:s}'", file->path);
++    }
++    return f;
++#endif
++}
++
++GooString *zigPopplerDataAppendToPath(GooString *path, const char *name)
++{
++    if (!isEmbedded(path->c_str())) {
++        return appendToPath(path, name);
++    }
++    path->append('/');
++    path->append(name);
++    return path;
++}

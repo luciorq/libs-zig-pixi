@@ -23,7 +23,8 @@ cmake -S . -B _build ${CMAKE_ARGS} \
   -DNLOPT_TESTS=OFF
 cmake --build _build
 cmake --install _build
-rm -f "${ZIG_LIBS_PREFIX}"/lib/*.dll.a "${ZIG_LIBS_PREFIX}"/lib/*.lib
+rm -f "${ZIG_LIBS_PREFIX}"/lib/*.dll.a "${ZIG_LIBS_PREFIX}"/lib/*.lib \
+  "${ZIG_LIBS_PREFIX}"/lib/*.so* "${ZIG_LIBS_PREFIX}"/lib/*.dylib
 
 # NLoptConfig.cmake sets NLOPT_INCLUDE_DIRS and NLOPT_LIBRARY_DIRS to the
 # absolute install prefix (the host env path, which conda rewrites at

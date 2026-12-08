@@ -199,6 +199,13 @@ slice 7's.
 - zig-icu (D192): full data built into `libicudata.a`, no `ICU_DATA`
   needed; `icu-uc` Cflags `-DU_STATIC_IMPLEMENTATION`, Libs `-lc++`;
   library names `-licuuc -licui18n -licudata` (Windows `-licuin -licudt`).
+  From build 1 also a collation-only data archive for R itself (D210,
+  D213): `lib/libicudata-coll.a` (Windows `lib/libicudt-coll.a`, 3.4 MB
+  against 33 MB) with `icu-coll.pc` (`-licui18n -licuuc -licudata-coll`,
+  Windows `-licuin -licuuc -licudt-coll`, plus `-lc++`, and `-ladvapi32`
+  on Windows; no Requires). Packages never see it through icu-uc or
+  icu-i18n. Both data archives define the same entry point, so a link
+  takes one or the other.
 - zig-glib (D196): intl is glibc's on linux and a stub (proxy-libintl,
   no translations) on macOS and Windows; macOS links `-liconv`; Cocoa
   and Carbon features off (no SDK; generic backends).
@@ -286,7 +293,10 @@ without the Rtools45 tree, need `*_14`. Build 13 (2026-11-26) adds
 `hb04b5bb_14`, r-zig-toolchain `h16768e2_14`; win-arm64 `he73fba8_14`,
 `hb041489_14`) adds zig-libs' `bin/` to R CMD's PATH, retires the Rtools45 tree,
 and drops Rtools' curl link list where zig-libs does not have it (below).
-This repo's r-consumer pins `*_14`.
+Build 15 (2026-12-07, r-zig-pixi run 47829411011; win-64 r-zig-slim
+`hb04b5bb_15`, r-zig-toolchain `h36bc318_15`; win-arm64 `he73fba8_15`,
+`h53de3ed_15`) carries r-zig's SEC-1 fix; build 14 leaves universe.
+This repo's r-consumer pins `*_15` (slice7 D216).
 
 - rzig (`zigbuild/tools/rzig/environment.zig`), environment order: R's
   own env's `zig-libs/<triple>` (when it exists), R's env, the

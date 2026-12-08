@@ -29,7 +29,10 @@ to $GITHUB_OUTPUT when set: `recipes=<space-separated, in build order>`
 (the selected ported ones: the linux and macOS legs build them),
 `any=true|false`, `unix=true|false`, and `subdirs=<JSON list>` (the cross
 and test legs: the Windows pair when any, plus the four linux/macOS
-subdirs when unix). Exit 1 on a DIFFERS row, an unknown --force name
+subdirs when unix). Also `recipes_a=`/`recipes_b=` and
+`recipes_unix_a=`/`recipes_unix_b=`: each list split in two by estimated
+build minutes (MINUTES; slice7 D217), for the cross-a job and the cross
+job after it, so a leg fits the job time limit. Exit 1 on a DIFFERS row, an unknown --force name
 or a universe error. Run it from the repo root; it calls
 `pixi run --locked rattler-build`.
 """
@@ -49,6 +52,19 @@ import urllib.request
 import zipfile
 
 WIN = ["win-64", "win-arm64"]
+# Minutes per recipe on a win-64 cross leg (build plus its tests on 4
+# cores; run 47698827527, slice7 S7-F48), for splitting a leg's recipes
+# into two jobs (D217). Unlisted recipes count DEFAULT_MINUTES; icu, glib,
+# libsodium and poppler are scaled from other runs or estimated.
+MINUTES = {
+    "zig-gdal": 21, "zig-libsodium": 19, "zig-arrow": 17, "zig-icu": 12,
+    "zig-protobuf": 10, "zig-poppler": 10, "zig-openssl": 8, "zig-geos": 8,
+    "zig-proj": 6, "zig-libwebp": 6, "zig-glib": 6, "zig-abseil": 5,
+    "zig-gmp": 5, "zig-libpq": 5, "zig-libtiff": 5, "zig-harfbuzz": 5,
+    "zig-hdf5": 5, "zig-libunistring": 5, "zig-thrift": 5, "zig-sqlite": 2,
+    "zig-bzip2": 1,
+}
+DEFAULT_MINUTES = 4
 UNIX = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64"]
 # the files rattler-build writes into info/recipe/ itself (build paths,
 # timestamps, the runner's virtual packages; the variant is in the hash)
@@ -148,6 +164,19 @@ def sha256(path):
         return hashlib.sha256(f.read()).hexdigest()
 
 
+def split(recipes):
+    """Two parts of a build-order list (D217): the shortest prefix with at
+    least half the estimated minutes, then the rest. A prefix, so no
+    recipe of the first part depends on one of the second."""
+    total = sum(MINUTES.get(r, DEFAULT_MINUTES) for r in recipes)
+    acc = 0
+    for i, r in enumerate(recipes):
+        acc += MINUTES.get(r, DEFAULT_MINUTES)
+        if 2 * acc >= total:
+            return recipes[:i + 1], recipes[i + 1:]
+    return recipes, []
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--universe", default="https://repo.prefix.dev/universe")
@@ -193,8 +222,14 @@ def main():
     lines = ["| recipe | subdir | file | universe |", "|---|---|---|---|"]
     lines += [f"| {r} | {sd} | `{fn}` | {s} |" for r, sd, fn, s in rows]
     why = "full" if a.full else ("forced: " + " ".join(sorted(force)) if force else "auto")
+    build_a, build_b = split(build)
+    unix_a, unix_b = split(build_unix)
     lines += ["", f"build ({why}): {' '.join(build) or 'nothing'}",
-              f"linux and macOS too: {' '.join(build_unix) or 'none'}"]
+              f"linux and macOS too: {' '.join(build_unix) or 'none'}",
+              f"cross-a (Windows): {' '.join(build_a) or 'none'}",
+              f"cross (Windows, after cross-a): {' '.join(build_b) or 'none'}",
+              f"cross-a (linux/macOS): {' '.join(unix_a) or 'none'}",
+              f"cross (linux/macOS, after cross-a): {' '.join(unix_b) or 'none'}"]
     subdirs = (WIN if build else []) + (UNIX if build_unix else [])
     print("\n".join(lines))
     if os.environ.get("GITHUB_STEP_SUMMARY"):
@@ -203,6 +238,8 @@ def main():
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:
             f.write(f"recipes={' '.join(build)}\nrecipes_unix={' '.join(build_unix)}\n"
+                    f"recipes_a={' '.join(build_a)}\nrecipes_b={' '.join(build_b)}\n"
+                    f"recipes_unix_a={' '.join(unix_a)}\nrecipes_unix_b={' '.join(unix_b)}\n"
                     f"any={'true' if build else 'false'}\nunix={'true' if build_unix else 'false'}\n"
                     f"subdirs={json.dumps(subdirs)}\n")
     for r, sd, fn, s in rows:

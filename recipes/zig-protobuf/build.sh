@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # protobuf's own CMake build (D1), static only (D3), into the sub-prefix
 # (D2), on zig-abseil from the host env (protobuf_ABSL_PROVIDER=package,
-# abseil's lib/cmake/absl in the sub-prefix). protoc.exe is built for the
-# target (an arm64 protoc on win-arm64) and installed in <sub>/bin, where
-# r-zig puts it on R CMD's PATH (slice3 D132).
+# abseil's lib/cmake/absl in the sub-prefix). protoc (protoc.exe on
+# Windows) is built for the target (an arm64 protoc on win-arm64, a Mach-O
+# one on macOS) and installed in <sub>/bin, where r-zig puts it on R CMD's
+# PATH (slice3 D132).
 # zig-toolchain's activation script set CMAKE_ARGS, ZIG_LIBS_PREFIX, CXX, ...
 set -euo pipefail
 : "${ZIG_LIBS_PREFIX:?zig-toolchain activation did not run}"
@@ -30,7 +31,20 @@ grep -q '^#define PROTOBUF_OSS_VERSION 5029005$' "$rv" \
 # streams off), so no zig-zlib dependency. No tests, conformance or
 # examples. protobuf_BUILD_SHARED_LIBS=OFF keeps PROTOBUF_USE_DLLS out of
 # protobuf.pc's Cflags (cmake/install.cmake sets it for shared builds).
-cmake -S . -B _build ${CMAKE_ARGS} \
+# On linux and macOS no run path in the executables: cmake/install.cmake
+# gives protoc and the plugins INSTALL_RPATH $ORIGIN/../lib
+# (@loader_path/../lib on Apple) for shared libraries that a static build
+# does not have; CMAKE_SKIP_RPATH leaves them out, so nothing is rewritten
+# at install time. Windows executables have no run path. They are also
+# linked with -s: without it the ELF and Mach-O executables carry the debug
+# information of the libc++abi zig builds in its cache (build-env paths in
+# the strings; the Windows protoc.exe has none, checked below for all).
+os_args=()
+case "${target_platform}" in
+  win-*) x=.exe ;;
+  *) x= ; os_args=(-DCMAKE_SKIP_RPATH=ON -DCMAKE_EXE_LINKER_FLAGS=-s) ;;
+esac
+cmake -S . -B _build ${CMAKE_ARGS} "${os_args[@]}" \
   -DCMAKE_CXX_STANDARD=17 \
   -Dprotobuf_BUILD_SHARED_LIBS=OFF \
   -Dprotobuf_ABSL_PROVIDER=package \
@@ -47,13 +61,15 @@ cmake --build _build
 cmake --install _build
 
 z="${ZIG_LIBS_PREFIX}"
-rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib
+rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib "$z"/lib/*.so* "$z"/lib/*.dylib
 # CMake on a linux host gives each executable with a VERSION property
 # (protoc, the three protoc-gen-upb* plugins) a versioned file and a
-# symlink to it (protoc.exe -> protoc.exe-29.5.0), even for a Windows
-# target. A Windows package gets no symlinks: the real file takes the plain
-# name, and protobuf's exported CMake targets name that file.
-for exe in "$z"/bin/*.exe; do
+# symlink to it (protoc.exe -> protoc.exe-29.5.0, protoc -> protoc-29.5.0),
+# for every target. The package gets no symlinks: the real file takes the
+# plain name, and protobuf's exported CMake targets name that file.
+exes="protoc protoc-gen-upb protoc-gen-upbdefs protoc-gen-upb_minitable"
+for n in $exes; do
+  exe="$z/bin/$n$x"
   [ -L "$exe" ] || { echo "zig-protobuf: $exe is not the expected symlink" >&2; exit 1; }
   real="$exe-${PKG_VERSION}.0"
   [ "$(readlink "$exe")" = "$(basename "$real")" ] && [ -f "$real" ] && [ ! -L "$real" ] \
@@ -61,11 +77,16 @@ for exe in "$z"/bin/*.exe; do
   rm -f "$exe"
   mv "$real" "$exe"
 done
-sed -i -E 's#(/bin/[A-Za-z_-]+\.exe)-'"${PKG_VERSION}"'\.0"#\1"#g' "$z/lib/cmake/protobuf/protobuf-targets-release.cmake"
+sed -i -E 's#(/bin/[A-Za-z_-]+(\.exe)?)-'"${PKG_VERSION}"'\.0"#\1"#g' "$z/lib/cmake/protobuf/protobuf-targets-release.cmake"
 ! grep -n -- "-${PKG_VERSION}" "$z/lib/cmake/protobuf/protobuf-targets-release.cmake" \
   || { echo "zig-protobuf: a versioned executable name is left in protobuf-targets-release.cmake" >&2; exit 1; }
-[ -z "$(find "$z/bin" -mindepth 1 ! -name '*.exe')" ] \
+[ "$(cd "$z/bin" && ls -A | sort | tr '\n' ' ')" = "$(for n in $exes; do echo "$n$x"; done | sort | tr '\n' ' ')" ] \
   || { echo "zig-protobuf: unexpected files in bin/:" >&2; ls -la "$z/bin" >&2; exit 1; }
+# no build path in the executables (pkgtest checks only archives)
+for n in $exes; do
+  ! grep -a -o -E 'rattler-build_[A-Za-z0-9_-]*|/bld/|zig-[a-z]*-cache' "$z/bin/$n$x" | sort -u | grep . \
+    || { echo "zig-protobuf: a build path in bin/$n$x" >&2; exit 1; }
+done
 
 # The .pc files: protobuf.pc and protobuf-lite.pc require the absl_*.pc
 # modules protobuf links (cmake/abseil-cpp.cmake, protobuf_ABSL_USED_TARGETS)

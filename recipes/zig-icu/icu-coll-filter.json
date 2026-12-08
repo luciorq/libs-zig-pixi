@@ -1,0 +1,33 @@
+{
+  "strategy": "additive",
+  "featureFilters": {
+    "coll_tree": "include",
+    "coll_ucadata": "include",
+    "misc": {
+      "includelist": [
+        "keyTypeData",
+        "timezoneTypes"
+      ]
+    }
+  },
+  "resourceFilters": [
+    {
+      "categories": [
+        "coll_tree"
+      ],
+      "rules": [
+        "+/",
+        "-/collations/big5han",
+        "-/collations/gb2312han"
+      ]
+    },
+    {
+      "categories": [
+        "misc"
+      ],
+      "rules": [
+        "+/"
+      ]
+    }
+  ]
+}

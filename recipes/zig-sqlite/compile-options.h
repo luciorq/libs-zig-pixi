@@ -6,7 +6,8 @@
  *                             for each, and nothing else
  *   SQLITE_OPTION_DEFAULT(o)  what sqlite3.c then reports by itself (its
  *                             defaults and limits, and the mutex
- *                             implementation of a Windows target)
+ *                             implementation: W32 on Windows, pthreads
+ *                             on linux and macOS)
  *
  * tests/smoke/sqlite.c includes this file and requires the PRAGMA output,
  * without the COMPILER=<zig's clang> line, to be exactly both lists. No
@@ -52,4 +53,8 @@ SQLITE_OPTION_DEFAULT("MAX_TRIGGER_DEPTH=1000")
 SQLITE_OPTION_DEFAULT("MAX_VARIABLE_NUMBER=32766")
 SQLITE_OPTION_DEFAULT("MAX_VDBE_OP=250000000")
 SQLITE_OPTION_DEFAULT("MAX_WORKER_THREADS=8")
+#if defined(_WIN32)
 SQLITE_OPTION_DEFAULT("MUTEX_W32")
+#else
+SQLITE_OPTION_DEFAULT("MUTEX_PTHREADS")
+#endif

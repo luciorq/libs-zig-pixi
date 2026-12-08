@@ -5,6 +5,7 @@
 # configure, GSL's own CBLAS; slice2 S2-F21).
 set -euo pipefail
 : "${ZIG_LIBS_PREFIX:?zig-toolchain activation did not run}"
+: "${ZIG_LIBS_DESTDIR:?zig-toolchain activation did not run}"
 # both zigs (D11): $ZIG_BIN when the upstream-zig leg sets it; either way
 # the zig the wrappers run must be the variant's version
 zig_bin="${ZIG_BIN:-}"; v=$("${zig_bin:-zig}" version)
@@ -14,17 +15,18 @@ echo "zig-gsl: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:-zi
 mkdir -p _build && cd _build
 CFLAGS="-O2 ${CFLAGS}" zig-toolchain configure ../configure
 make -j"${CPU_COUNT:-2}"
-make install DESTDIR="${PREFIX}/Library"
+make install DESTDIR="${ZIG_LIBS_DESTDIR}"
 cd ..
 
-# lib<n>.a only: no libtool archive; no programs (gsl-histogram,
+# lib<n>.a only: no libtool archive, no shared library (--disable-shared
+# builds none; removed in case); no programs (gsl-histogram,
 # gsl-randist) and no gsl-config (a script with the prefix compiled in;
 # gsl.pc carries the same flags); no man, info pages or aclocal macro.
-rm -f "${ZIG_LIBS_PREFIX}"/lib/*.la
+rm -f "${ZIG_LIBS_PREFIX}"/lib/*.la "${ZIG_LIBS_PREFIX}"/lib/*.so* "${ZIG_LIBS_PREFIX}"/lib/*.dylib
 rm -rf "${ZIG_LIBS_PREFIX}/bin" "${ZIG_LIBS_PREFIX}/share"
 
 # upstream's gsl.pc: -lgsl -lgslcblas and -lm (zig's MinGW libc carries
-# the math functions; -lm resolves to it). Closed and relocatable
-# (DESIGN 5.5).
+# the math functions; -lm resolves to it; on linux it is glibc's libm,
+# on macOS libSystem). Closed and relocatable (DESIGN 5.5).
 zig-toolchain close-pc "${ZIG_LIBS_PREFIX}/lib/pkgconfig/gsl.pc"
 install -Dm644 COPYING "${ZIG_LIBS_PREFIX}/licenses/gsl/COPYING"

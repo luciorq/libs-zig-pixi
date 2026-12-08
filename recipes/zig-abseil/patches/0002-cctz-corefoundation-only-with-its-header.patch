@@ -1,0 +1,63 @@
+cctz: Apple's CoreFoundation only where its header exists. On Apple
+platforms time_zone_lookup.cc asks CoreFoundation (CFTimeZoneCopyDefault)
+for the local time zone's name, and absl_time_zone links
+-framework CoreFoundation. zig's cross compiler for macOS has libSystem's
+headers and stubs but no Apple SDK frameworks (slice7 D172), so the
+include fails. With the header missing, the source takes cctz's generic
+path (TZ, else /etc/localtime, which on macOS is a link into
+/var/db/timezone/zoneinfo) and CMake links no framework; the CMake test
+is the same as the source's. The source lines keep their count, so other
+platforms compile the same code at the same __LINE__; on Windows and
+linux the framework generator expression is unchanged.
+
+--- a/absl/time/internal/cctz/src/time_zone_lookup.cc
++++ b/absl/time/internal/cctz/src/time_zone_lookup.cc
+@@ -19,7 +19,7 @@
+ #include <sys/system_properties.h>
+ #endif
+ 
+-#if defined(__APPLE__)
++#if defined(__APPLE__) && __has_include(<CoreFoundation/CFTimeZone.h>)
+ #include <CoreFoundation/CFTimeZone.h>
+ 
+ #include <vector>
+@@ -199,7 +199,7 @@
+     zone = sysprop;
+   }
+ #endif
+-#if defined(__APPLE__)
++#if defined(__APPLE__) && __has_include(<CoreFoundation/CFTimeZone.h>)
+   std::vector<char> buffer;
+   CFTimeZoneRef tz_default = CFTimeZoneCopyDefault();
+   if (CFStringRef tz_name = CFTimeZoneGetName(tz_default)) {
+--- a/absl/time/CMakeLists.txt
++++ b/absl/time/CMakeLists.txt
+@@ -54,6 +54,19 @@
+     ${ABSL_DEFAULT_COPTS}
+ )
+ 
++# CoreFoundation only where its header is found, the same test as
++# time_zone_lookup.cc's: a macOS build without Apple's SDK (zig's cross
++# compiler) has neither, and cctz then takes TZ or /etc/localtime.
++set(ABSL_INTERNAL_CCTZ_COREFOUNDATION "")
++if(APPLE)
++  include(CheckIncludeFileCXX)
++  check_include_file_cxx("CoreFoundation/CFTimeZone.h" ABSL_INTERNAL_HAVE_CFTIMEZONE_H)
++endif()
++if(NOT APPLE OR ABSL_INTERNAL_HAVE_CFTIMEZONE_H)
++  set(ABSL_INTERNAL_CCTZ_COREFOUNDATION
++    "$<$<PLATFORM_ID:Darwin,iOS,tvOS,visionOS,watchOS>:-Wl,-framework,CoreFoundation>")
++endif()
++
+ absl_cc_library(
+   NAME
+     time_zone
+@@ -83,7 +96,7 @@
+     Threads::Threads
+     # TODO(#1495): Use $<LINK_LIBRARY:FRAMEWORK,CoreFoundation> once our
+     # minimum CMake version >= 3.24
+-    $<$<PLATFORM_ID:Darwin,iOS,tvOS,visionOS,watchOS>:-Wl,-framework,CoreFoundation>
++    ${ABSL_INTERNAL_CCTZ_COREFOUNDATION}
+ )
+ 
+ # Internal-only target, do not depend on directly.
