@@ -72,7 +72,8 @@ libraries (S7-F1).
 | D213 | Names of zig-icu's collation-only data (D210) | a ★ lib/libicudata-coll.a (Windows libicudt-coll.a) and one icu-coll.pc with no Requires (never pulls the full data); b icu-uc-coll.pc + icu-i18n-coll.pc; c a second lib dir with the same library name (fragile -L order) | a, my default 2026-12-06 (icu porter's pick); data sources icu4c-78.3-data.zip (sha512 matches the release's SHASUM512.txt), filter icu-coll-filter.json = r-zig's v1.json; python now a build requirement of zig-icu (ICU's data build tool) | R's build links icu-coll on every OS | my default |
 | D214 | The arrow group on unix (zig-abseil _2, zig-lz4, snappy, re2, utf8proc, thrift, simdjson, uriparser, mimalloc, protobuf _1, zig-arrow _2) | abseil patch 0002 (cctz's CoreFoundation zone lookup only when its header exists; TZ then /etc/localtime on macOS) and 0003 (randen per-processor flags without -Xarch_arm64, which zig passes to clang unparsed); mimalloc MI_LOCAL_DYNAMIC_TLS plus MI_TLS_MODEL_LOCAL on macOS (Arrow's own choice); protobuf ships native protoc and plugins in bin/ (no rpath, stripped with -s: unstripped, the linux protoc held 141 build-env paths; binary_relocation false: rattler-build's Mach-O relink needs install_name_tool); Windows-only system libs in win-* branches; zig-arrow: GIT_CEILING_DIRECTORIES=$(dirname $SRC_DIR), so Arrow's CMake no longer embeds the commit of whatever git repository surrounds the build dir (the published Windows builds carry libs-zig-pixi's merge commit 6742f5c as ARROW_GIT_ID; now empty, as in CRAN's tarball build; Windows config.cc.obj and ArrowOptions.cmake change) | as listed, my default 2026-12-06 (arrow porter's picks) | Windows archives otherwise identical to universe (mimalloc's options.c embeds __DATE__/__TIME__) | my default |
 | D215 | #24's CI needs ~5.5 h on the Windows cross leg (all 75 recipes are new to universe; 51 built in the 240-min job limit, run 47698827527), and the publish run after its merge would build the same set (S7-F48) | a ★ publish in two stages: merge #22 and #23, publish (that run builds the 33 recipes #23's run built in 92 min), then #24's run builds only its own recipes, merge, publish; sharding stays a follow-up for the next full rebuild; b shard the cross and test legs by dependency layer (shard 2 takes shard 1's channel artifact) before any publish; c raise the job limit to 360 min (GitHub's hosted maximum; the estimate already passes it with the tests) | a (two-stage publish), user 2026-12-07 | a needs no workflow change and uses runs that already fit; b is the lasting fix, needed when a toolchain bump rebuilds everything | user |
-| D216 | r-consumer's r-zig pin after r-zig build 15 (universe 2026-12-07, run 47829411011: SEC-1 fix; r-zig deletes build 14 after our confirmation) | ★ a pin r-zig-slim/toolchain *_15 on #23 (the next merge, so main and the first D215 publish test against it); b keep *_14 until #24 | a | the job must test what users get, and *_14 is about to disappear (r-consumer would fail to solve) | my default (agreed with r-zig-pixi-ed, S7-F39) |
+| D216 | r-consumer's r-zig pin after r-zig build 15 (universe 2026-12-07, run 47829411011: SEC-1 fix; r-zig deletes build 14 after our confirmation) | ★ a pin r-zig-slim/toolchain *_15 on #23 (the next merge, so main and the first D215 publish test against it); b keep *_14 until #24 | b in effect: the pin is on #24 only (user, 2026-12-07: #23 merged green with *_14 rather than rerun its CI); r-zig keeps build 14 until #24 merges | the job must test what users get, and *_14 is about to disappear (r-consumer would fail to solve) | my default (agreed with r-zig-pixi-ed, S7-F39) |
+| D217 | #24's rerun after the first publish builds 43 recipes: about 250-280 min on the win-64 cross leg (limit 240) and about 177 min of win-64 tests (step limit 180) (S7-F48) | a raise the limits (cross 330, test job 330, test step 300 min); b let the rerun try; c shard the legs: plan splits each leg's list by estimated minutes (MINUTES table in plan-recipes.py) into a build-order prefix for a new cross-a job and the rest for cross, which takes cross-a's channel artifact (channel-a-<subdir>-<env>) and uploads the usual channel-<subdir>-<env>; test runs two jobs per leg, each testing every other package | c, user 2026-12-08 (I recommended a) | lasting: a full rebuild (76 recipes, ~386 estimated win-64 minutes) splits into 195 + 191, under 240; downstream jobs unchanged | user |
 
 ## Findings
 
@@ -614,3 +615,26 @@ each (arrow 17 min, gdal 20 min): cross win-64 was cancelled at the
 alignment rows failed for lack of its artifact; the win-arm64 test step
 hit its 180-min limit. Not a package defect. The publish run after the
 merge would select the same set. Decision D215.
+
+**S7-F49 V. The first D215 publish did not upload (main run 47850568667,
+2026-12-07).** Every job of #23's merge run passed, and the publish job
+was skipped: CONDA_PUBLISH was set at 15:11:46Z, after the run was created
+(15:09:32Z), and a run reads `vars` as they were when it was created. The
+dispatch queued after the variable was set (47851072447) would have
+published; I advised cancelling it, wrongly assuming the push run's publish
+job would see the variable. Rule (as the workflow comment says): set
+CONDA_PUBLISH, then dispatch; never count on a run created before the
+variable. Republish: a new dispatch on main (it rebuilds the same 33
+recipes, ~3 h).
+
+**S7-F50 V. First D215 publish done (dispatch run 47908187922 on main
+65e8017, 2026-12-08).** Every job passed; the publish job uploaded and
+verified 199 of 199 files (34 linux-64, 33 on each other subdir:
+#22 and #23's recipes). Checked independently: each file downloads; the
+shard index of each subdir names every package at once, and `pixi
+search` on universe resolves the new builds (zig-ncurses zig_77b86c6_2
+linux-64 and zig_9ab543b_2 win-arm64, zig-zlib zig_5129797_2 osx-64,
+zig-glib zig_dc453ba_0 linux-aarch64). The full repodata.json lagged:
+regenerated at 00:23:55Z, 24 min after the upload, then served with
+max-age=1800; at 00:35Z it listed all 199. A check right after a publish
+reads the shards (what pixi and rattler-build use), not repodata.json.
