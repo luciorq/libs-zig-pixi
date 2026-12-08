@@ -17,12 +17,15 @@ name: build
 #               linux and macOS (slice7 D179) also for linux-64,
 #               linux-aarch64, osx-64 and osx-arm64, all on linux (pixi run
 #               build; its recipe tests run there too); dependencies not
-#               built in the run come from universe
+#               built in the run come from universe. Two jobs per leg
+#               (slice7 D217): cross-a builds the first part of the list,
+#               cross the rest on top of cross-a's channel
 #   test        each built package's tests on a runner of its subdir:
 #               windows-latest, windows-11-arm, ubuntu-latest,
 #               ubuntu-24.04-arm, macos-15-intel, macos-15 (rattler-build
 #               test --package-file, which links and runs the smoke
-#               executable natively with that subdir's conda-forge zig)
+#               executable natively with that subdir's conda-forge zig);
+#               two jobs per leg, each testing half the packages (D217)
 #   alignment   one build number per package across subdirs
 #   publish     the default leg's packages to prefix.dev universe (M5,
 #               PLAN.md D30), only on main with CONDA_PUBLISH set
@@ -108,6 +111,10 @@ jobs:
       envs: ${{ steps.legs.outputs.envs }}
       recipes: ${{ steps.recipes.outputs.recipes }}
       recipes_unix: ${{ steps.recipes.outputs.recipes_unix }}
+      recipes_a: ${{ steps.recipes.outputs.recipes_a }}
+      recipes_b: ${{ steps.recipes.outputs.recipes_b }}
+      recipes_unix_a: ${{ steps.recipes.outputs.recipes_unix_a }}
+      recipes_unix_b: ${{ steps.recipes.outputs.recipes_unix_b }}
       any: ${{ steps.recipes.outputs.any }}
       unix: ${{ steps.recipes.outputs.unix }}
       subdirs: ${{ steps.recipes.outputs.subdirs }}
@@ -200,8 +207,14 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  cross:
-    name: cross ${{ matrix.subdir }} (${{ matrix.env }})
+  # Two jobs per leg (slice7 D217): cross-a builds the first part of the
+  # selected recipes in build-libs order (plan's recipes_a /
+  # recipes_unix_a, split by estimated minutes), cross takes its channel
+  # and builds the rest, so a full rebuild (76 recipes, about 6 h on a
+  # win-64 leg; S7-F48) fits the 240-minute job limit. The first part is
+  # a prefix of the order, so it needs nothing from the second.
+  cross-a:
+    name: cross-a ${{ matrix.subdir }} (${{ matrix.env }})
     needs: [plan, toolchain]
     # a matrix job's result is the worst of its legs, so gate on plan, not
     # toolchain: a failed toolchain leg fails only its own env's legs (at
@@ -225,7 +238,101 @@ jobs:
       PIXI_ENV: ${{ matrix.env }}
       # a Windows leg builds every selected recipe, a linux/macOS leg the
       # ported ones
-      RECIPES: ${{ startsWith(matrix.subdir, 'win-') && needs.plan.outputs.recipes || needs.plan.outputs.recipes_unix }}
+      RECIPES: ${{ startsWith(matrix.subdir, 'win-') && needs.plan.outputs.recipes_a || needs.plan.outputs.recipes_unix_a }}
+      # one zig global cache for every recipe of the job (the target's C
+      # runtime and libc++, built once; slice2 D115), passed to the build
+      # scripts by each recipe's LIBS_ZIG_CACHE env.get
+      LIBS_ZIG_CACHE: ${{ github.workspace }}/zig-cache
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          pixi-version: v0.84.2
+          environments: ${{ matrix.env }}
+          cache: true
+          cache-write: ${{ github.event_name == 'push' && github.ref_name == 'main' }}
+      # kept between runs as setup-pixi's cache: written on main only, read
+      # everywhere; zig's cache is content addressed, so an older one is
+      # only a smaller head start
+      - uses: actions/cache/restore@v6.1.0
+        with:
+          path: zig-cache
+          key: zig-cross-${{ matrix.subdir }}-${{ matrix.env }}-${{ hashFiles('variants.yaml') }}-a-${{ github.sha }}
+          restore-keys: |
+            zig-cross-${{ matrix.subdir }}-${{ matrix.env }}-${{ hashFiles('variants.yaml') }}-
+            zig-cross-${{ matrix.subdir }}-${{ matrix.env }}-
+      # the toolchain job's channel (linux-64 zig-toolchain built by the
+      # same env's zig), as the start of this job's channel. The linux-64
+      # leg's own artifact then carries zig-toolchain too (the same file);
+      # publish takes it from channel-toolchain-<env>
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: channel-toolchain-${{ matrix.env }}
+          path: out/${{ matrix.env }}
+      # the recipes plan selected, in build-libs order (D129); the build
+      # task takes the other zig-* dependencies from universe. rattler-build
+      # runs each recipe's tests after its build
+      - name: Build the libraries (first part)
+        run: |
+          # the subdir dir exists even when this part is empty (a linux or
+          # macOS leg with fewer ported recipes), so the upload has a file
+          # (not a dot file: upload-artifact leaves those out); cross
+          # deletes it
+          mkdir -p "out/$PIXI_ENV/$SUBDIR" && touch "out/$PIXI_ENV/$SUBDIR/cross-a.txt"
+          for r in $RECIPES; do
+            echo "::group::$r"
+            pixi run --locked -e "$PIXI_ENV" build "$r" "$SUBDIR"
+            echo "::endgroup::"
+          done 2>&1 | tee build.log
+      - uses: ./.github/actions/which-zig
+        with:
+          log: build.log
+          env: ${{ matrix.env }}
+      - uses: actions/cache/save@v6.1.0
+        if: github.event_name == 'push' && github.ref_name == 'main'
+        with:
+          path: zig-cache
+          key: zig-cross-${{ matrix.subdir }}-${{ matrix.env }}-${{ hashFiles('variants.yaml') }}-a-${{ github.sha }}
+      - name: Drop work trees before upload
+        if: always()
+        run: rm -rf "out/$PIXI_ENV/bld" "out/$PIXI_ENV/src_cache" "out/$PIXI_ENV/test"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: channel-a-${{ matrix.subdir }}-${{ matrix.env }}
+          path: |
+            out/${{ matrix.env }}/${{ matrix.subdir }}
+            out/${{ matrix.env }}/noarch
+          if-no-files-found: error
+          retention-days: 3
+
+  cross:
+    name: cross ${{ matrix.subdir }} (${{ matrix.env }})
+    needs: [plan, toolchain, cross-a]
+    # a matrix job's result is the worst of its legs, so gate on plan, not
+    # toolchain: a failed toolchain leg fails only its own env's legs (at
+    # the artifact download)
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.any == 'true' }}
+    runs-on: ubuntu-latest
+    # all nine recipes for one subdir took 1150 s on a 16-core host (19 min;
+    # GDAL alone 365 s); ubuntu-latest has 4 cores, so about 4x that, with
+    # headroom; with slice 2 (36 recipes) win-64 took 87 minutes before the
+    # data stack (run 45501637501)
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        # the Windows pair, plus the four linux/macOS subdirs when plan
+        # selected a recipe ported to them (slice7 D179)
+        subdir: ${{ fromJSON(needs.plan.outputs.subdirs) }}
+        env: ${{ fromJSON(needs.plan.outputs.envs) }}
+    env:
+      SUBDIR: ${{ matrix.subdir }}
+      PIXI_ENV: ${{ matrix.env }}
+      # a Windows leg builds every selected recipe, a linux/macOS leg the
+      # ported ones
+      RECIPES: ${{ startsWith(matrix.subdir, 'win-') && needs.plan.outputs.recipes_b || needs.plan.outputs.recipes_unix_b }}
       # one zig global cache for every recipe of the job (the target's C
       # runtime and libc++, built once; slice2 D115), passed to the build
       # scripts by each recipe's LIBS_ZIG_CACHE env.get
@@ -258,11 +365,19 @@ jobs:
         with:
           name: channel-toolchain-${{ matrix.env }}
           path: out/${{ matrix.env }}
+      # cross-a's packages for this leg: the second part's recipes take
+      # them from this channel (zig-* dependencies), and this job's
+      # artifact carries both parts
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: channel-a-${{ matrix.subdir }}-${{ matrix.env }}
+          path: out/${{ matrix.env }}
       # the recipes plan selected, in build-libs order (D129); the build
       # task takes the other zig-* dependencies from universe. rattler-build
       # runs each recipe's tests after its build
-      - name: Build the libraries
+      - name: Build the libraries (second part)
         run: |
+          rm -f "out/$PIXI_ENV/$SUBDIR/cross-a.txt"
           for r in $RECIPES; do
             echo "::group::$r"
             pixi run --locked -e "$PIXI_ENV" build "$r" "$SUBDIR"
@@ -289,8 +404,11 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # Two jobs per leg (slice7 D217): part 1 tests the 1st, 3rd, ...
+  # package of the channel, part 2 the 2nd, 4th, ... (43 packages took
+  # about 3 h on windows-latest; S7-F48).
   test:
-    name: test ${{ matrix.subdir }} (${{ matrix.env }})
+    name: test ${{ matrix.subdir }} (${{ matrix.env }}) ${{ matrix.part }}/2
     needs: [plan, cross]
     # !cancelled() and plan only: one failed toolchain or cross leg fails
     # only its own test leg (at the artifact download), not all of them
@@ -304,8 +422,10 @@ jobs:
       matrix:
         subdir: ${{ fromJSON(needs.plan.outputs.subdirs) }}
         env: ${{ fromJSON(needs.plan.outputs.envs) }}
+        part: [1, 2]
     env:
       SUBDIR: ${{ matrix.subdir }}
+      PART: ${{ matrix.part }}
     steps:
       - name: Defender exclusions
         if: runner.os == 'Windows'
@@ -335,7 +455,7 @@ jobs:
       - uses: actions/cache/restore@v6.1.0
         with:
           path: ${{ runner.os == 'Windows' && '~/AppData/Local/zig' || '~/.cache/zig' }}
-          key: zig-test-${{ matrix.subdir }}-${{ matrix.env }}-${{ hashFiles('variants.yaml', 'tests/pkgtest.zig', 'tests/pkgtest2.zig') }}-${{ github.sha }}
+          key: zig-test-${{ matrix.subdir }}-${{ matrix.env }}-${{ hashFiles('variants.yaml', 'tests/pkgtest.zig', 'tests/pkgtest2.zig') }}-${{ matrix.part }}-${{ github.sha }}
           restore-keys: |
             zig-test-${{ matrix.subdir }}-${{ matrix.env }}-${{ hashFiles('variants.yaml', 'tests/pkgtest.zig', 'tests/pkgtest2.zig') }}-
             zig-test-${{ matrix.subdir }}-${{ matrix.env }}-
@@ -360,8 +480,11 @@ jobs:
           else
             chan="file://$PWD/channel"
           fi
-          failed=() n=0
+          failed=() n=0 i=0
           for f in channel/"$SUBDIR"/*.conda; do
+            i=$((i + 1))
+            # this job's half (PART 1: odd positions, 2: even)
+            [ $(( (i - 1) % 2 + 1 )) -eq "$PART" ] || continue
             n=$((n + 1))
             echo "::group::rattler-build test $f"
             if pixi exec --spec "rattler-build==$RATTLER_BUILD_VERSION" -- \
@@ -373,13 +496,14 @@ jobs:
             echo "::endgroup::"
             echo "- \`$(basename "$f")\`: $r" >> "$GITHUB_STEP_SUMMARY"
           done
-          echo "$n package(s) tested, ${#failed[@]} failed: ${failed[*]}"
-          [ "$n" -gt 0 ] && [ "${#failed[@]}" -eq 0 ]
+          echo "$n of $i package(s) tested (part $PART/2), ${#failed[@]} failed: ${failed[*]}"
+          # part 2 of a one-package channel has nothing to test
+          [ "$i" -gt 0 ] && [ "${#failed[@]}" -eq 0 ]
       - uses: actions/cache/save@v6.1.0
         if: always() && github.event_name == 'push' && github.ref_name == 'main'
         with:
           path: ${{ runner.os == 'Windows' && '~/AppData/Local/zig' || '~/.cache/zig' }}
-          key: zig-test-${{ matrix.subdir }}-${{ matrix.env }}-${{ hashFiles('variants.yaml', 'tests/pkgtest.zig', 'tests/pkgtest2.zig') }}-${{ github.sha }}
+          key: zig-test-${{ matrix.subdir }}-${{ matrix.env }}-${{ hashFiles('variants.yaml', 'tests/pkgtest.zig', 'tests/pkgtest2.zig') }}-${{ matrix.part }}-${{ github.sha }}
 
   # R packages built from source against this run's packages (DESIGN 9.1
   # item 4; slice2 PLAN.md D102, D113): r-zig-slim and r-zig-toolchain
