@@ -509,12 +509,21 @@ jobs:
             [ $(( (i - 1) % 2 + 1 )) -eq "$PART" ] || continue
             n=$((n + 1))
             echo "::group::rattler-build test $f"
-            if pixi exec --spec "rattler-build==$RATTLER_BUILD_VERSION" -- \
-              rattler-build test --package-file "$f" -c "$chan" -c https://prefix.dev/universe -c conda-forge; then
-              r=ok
-            else
-              r=FAIL failed+=("$f")
-            fi
+            # one retry after a pause when the test env could not be set up
+            # (prefix.dev answers 429 Too Many Requests to many parallel
+            # jobs, slice8 S8-F4); a failing test itself is never retried
+            r=FAIL
+            for attempt in 1 2; do
+              if pixi exec --spec "rattler-build==$RATTLER_BUILD_VERSION" -- \
+                rattler-build test --package-file "$f" -c "$chan" -c https://prefix.dev/universe -c conda-forge 2>&1 | tee test.log; then
+                r=ok
+                break
+              fi
+              grep -q 'failed to setup test environment' test.log && [ "$attempt" = 1 ] || break
+              echo "::warning::$(basename "$f"): test environment setup failed, retrying in 90 s"
+              sleep 90
+            done
+            [ "$r" = ok ] || failed+=("$f")
             echo "::endgroup::"
             echo "- \`$(basename "$f")\`: $r" >> "$GITHUB_STEP_SUMMARY"
           done

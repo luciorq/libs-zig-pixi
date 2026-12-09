@@ -32,6 +32,8 @@
 #                       libc++, built once per cache instead of per recipe
 #   ZIG_LOCAL_CACHE_DIR   under $SRC_DIR when set, so the recipe's own
 #                       objects never come from or go to a shared cache
+#   SOURCE_DATE_EPOCH   1700000000, or $ZIG_LIBS_SOURCE_DATE_EPOCH (slice8 D232;
+#                       replaces rattler-build's own build-time value)
 case "${target_platform:-}" in
   win-64) _zt_gnu=x86_64-w64-mingw32; _zt_zig=x86_64-windows-gnu ;;
   win-arm64) _zt_gnu=aarch64-w64-mingw32; _zt_zig=aarch64-windows-gnu ;;
@@ -45,6 +47,20 @@ if [ -n "${_zt_gnu}" ]; then
   _zt_root="${BUILD_PREFIX:-${CONDA_PREFIX}}"
   _zt_host="${PREFIX:-${CONDA_PREFIX}}"
   export ZIG_TOOLCHAIN_TARGET="${_zt_zig}"
+  # One fixed build time for every recipe and OS (slice8 D232): clang (zig
+  # cc) takes __DATE__/__TIME__ from it (zig-netcdf's derror.c), and
+  # OpenSSL's util/mkbuildinf.pl:19 its "built on" line; without it both
+  # changed on every build. rattler-build 0.80.2 sets SOURCE_DATE_EPOCH
+  # in the build env itself, to the build's start time (a probe recipe
+  # printed 1796822005 inside the script; the caller's value never
+  # arrives), so `${SOURCE_DATE_EPOCH:-...}` would keep that and change
+  # nothing: the activation overrides it. ZIG_LIBS_SOURCE_DATE_EPOCH, when
+  # set (a recipe's build.script.env), picks another constant. 1700000000
+  # (2023-11-14 22:13:20 UTC) is the value the repro audit tested (two
+  # build paths, identical payloads); not 315532800 (1980-01-01, the zip
+  # epoch), which a local time west of UTC renders as 1979, a date zip
+  # and Python's zipfile refuse.
+  export SOURCE_DATE_EPOCH="${ZIG_LIBS_SOURCE_DATE_EPOCH:-1700000000}"
   case "${_zt_zig}" in
     *-windows-gnu) export ZIG_LIBS_DESTDIR="${_zt_host}/Library" ;;
     *) export ZIG_LIBS_DESTDIR="${_zt_host}" ;;
