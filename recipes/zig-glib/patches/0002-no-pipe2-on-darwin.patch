@@ -1,0 +1,36 @@
+glib's meson.build tests pipe2 with cc.has_function, a link test. Against
+zig's macOS libSystem stub, which lists pipe2, it passes for any
+deployment target, although macOS declares pipe2 only from macOS 27
+(sys/unistd.h availability). zig-glib's osx archives then held a weak
+import of _pipe2 (glib-unix.c, gbacktrace.c, gtestdbus.c), which is NULL
+on macOS 13-26, the range our 13.0 floor promises (slice8 S8-F15, D240).
+Not testing pipe2 on darwin leaves HAVE_PIPE2 unset there, and
+glib-unixprivate.h's g_unix_open_pipe_internal uses pipe() and fcntl()
+(FD_CLOEXEC, O_NONBLOCK), its path for systems without pipe2. Linux and
+Windows are unchanged.
+
+--- a/meson.build
++++ b/meson.build
+@@ -751,7 +751,6 @@
+   'memmem',
+   'mmap',
+   'newlocale',
+-  'pipe2',
+   'poll',
+   'prlimit',
+   'readlink',
+@@ -780,6 +779,14 @@
+   'sysctlbyname',
+ ]
+ 
++# pipe2: macOS declares it only from macOS 27 (sys/unistd.h availability),
++# and a link test (has_function) passes against an SDK's libSystem stub
++# that lists it, so a binary for an older deployment target would call a
++# missing weak import; there glib uses pipe() + fcntl() instead
++if host_system != 'darwin'
++  functions += ['pipe2']
++endif
++
+ # _NSGetEnviron is available on iOS too, but its usage gets apps rejected from
+ # the app store since it's considered 'private API'
+ if host_system == 'darwin'

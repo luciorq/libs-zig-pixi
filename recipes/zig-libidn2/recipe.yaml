@@ -31,13 +31,19 @@ source:
       - https://ftpmirror.gnu.org/gnu/libidn/libidn2-${{ version }}.tar.gz
       - https://mirrors.kernel.org/gnu/libidn/libidn2-${{ version }}.tar.gz
     sha256: f557911bf6171621e1f72ff35f5b1825bb35b52ed45325dcdee931e5d3c0787a
+    patches:
+      # lookup.c: strchr + strlen instead of strchrnul, which macOS has only
+      # from 15.4 and clang then imports weakly (slice8 D240; the patch
+      # says why)
+      - patches/0001-lookup-no-strchrnul.patch
   # the package test (tests/pkgtest2.zig, tests/smoke/libidn2.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 1
+  # 2: no strchrnul call (macOS has it only from 15.4; 0001 patch, slice8 D240)
+  number: 2
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
