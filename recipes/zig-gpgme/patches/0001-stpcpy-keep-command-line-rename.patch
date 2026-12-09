@@ -1,0 +1,23 @@
+Keep a command-line rename of stpcpy in the replacement stpcpy.c.
+
+On targets without stpcpy (Windows: zig's MinGW C library has none)
+configure compiles this replacement, which defines a global function
+named stpcpy. In a static archive that plain C library name clashes with
+the same replacement in the other GnuPG libraries of one link (pkgtest2
+--unique-c-symbols: "stpcpy defined in libgpgme.a and libassuan.a") and
+with a consumer's own copy. zig-gpgme's build.sh renames it with
+-Dstpcpy=_gpgme_stpcpy where configure replaces it, but this file's
+"#undef stpcpy" removed that macro, so the definition kept the plain name
+while every caller used the new one. Without the #undef, __stpcpy expands
+to stpcpy and then to _gpgme_stpcpy. Other targets do not compile this file.
+
+--- a/src/stpcpy.c
++++ b/src/stpcpy.c
+@@ -23,7 +23,6 @@
+ #include <string.h>
+ 
+ #undef __stpcpy
+-#undef stpcpy
+ 
+ #ifndef weak_alias
+ # define __stpcpy stpcpy

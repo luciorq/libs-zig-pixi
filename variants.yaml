@@ -281,3 +281,17 @@ ncurses_version:
   - "6.6"
 readline_version:
   - "8.3"
+# slice 8 (D218): libltdl (libtool's), the gpgme stack
+libltdl_version:
+  - "2.6.2"
+libgpg_error_version:
+  - "1.62"
+libassuan_version:
+  - "3.0.2"
+libgcrypt_version:
+  - "1.12.5"
+gpgme_version:
+  - "2.3.1"
+# slice 8 (D239): libuv for CRAN's fs
+libuv_version:
+  - "1.53.0"

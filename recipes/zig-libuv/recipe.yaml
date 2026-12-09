@@ -1,0 +1,122 @@
+# zig-libuv: libuv (asynchronous I/O, event loop, timers, threads), static
+# only, for Windows (win-64, win-arm64), linux (linux-64, linux-aarch64)
+# and macOS (osx-64, osx-arm64), cross-built on linux with zig-toolchain
+# through libuv's own CMake build (slice8 D239; r-zig-pixi asked for it:
+# CRAN's fs finds libuv with `pkg-config libuv` and otherwise builds its
+# bundled copy or, on macOS, downloads one). Installed under the private
+# sub-prefix zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7
+# D168): lib/libuv.a, include/uv.h and include/uv/,
+# lib/pkgconfig/libuv.pc and libuv-static.pc (closed, relocatable, -luv
+# with the system libraries libuv names), lib/cmake/libuv/,
+# licenses/libuv/. Windows: libuv targets Windows 10 (_WIN32_WINNT 0x0A00).
+context:
+  version: ${{ libuv_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # the system libraries libuv's .pc must carry (CMakeLists.txt uv_libraries)
+  testopts: ${{ "--require -lws2_32 --require -liphlpapi --require -luserenv --require -lpsapi --require -ldbghelp --require -lole32 --require -lshell32 --require -luser32 --require -ladvapi32" if target_platform in ["win-64", "win-arm64"] else ("--require -lpthread --require -ldl --require -lrt" if target_platform in ["linux-64", "linux-aarch64"] else "--require -lpthread") }}
+
+package:
+  name: zig-libuv
+  version: ${{ version }}
+
+source:
+  # libuv's own release tarball (dist.libuv.org, with a .sign whose key is
+  # not on keys.openpgp.org; sha256 as computed on download, 2026-12-09).
+  # GitHub's tag archive is a different file (sha256 279f3f67...), so it
+  # is not a second URL.
+  - url: https://dist.libuv.org/dist/v${{ version }}/libuv-v${{ version }}.tar.gz
+    sha256: cb0d6dd2128d5a95bd242c6cc982a24fe608fa93da57b6b4ec763b0018c53e64
+  # the package test (tests/pkgtest2.zig, tests/smoke/libuv.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11): the upstream-zig leg sets ZIG_BIN to PyPI
+      # ziglang's zig; empty means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # exact: puts cmake and ninja in the hash (variants.yaml)
+    - cmake ==${{ cmake }}
+    - ninja ==${{ ninja }}
+  run_exports:
+    weak:
+      # libuv keeps its ABI within 1.x (soname libuv.so.1)
+      - ${{ pin_subpackage("zig-libuv", upper_bound="x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libuv.a
+          - ${{ sub }}/include/uv.h
+          - ${{ sub }}/include/uv/version.h
+          - ${{ sub }}/lib/pkgconfig/libuv.pc
+          - ${{ sub }}/lib/pkgconfig/libuv-static.pc
+          - ${{ sub }}/licenses/libuv/LICENSE
+          - ${{ sub }}/licenses/libuv/LICENSE-extra
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library, no shared object or dylib, no programs, no docs
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+  # tests/pkgtest2.zig (its header says what it checks): the relocated .pc
+  # files resolve to existing paths and name -luv and the system
+  # libraries, no absolute prefix in them, no build path in libuv.a, no C
+  # symbol defined twice, no dllexport directive, and tests/smoke/libuv.c
+  # links (and runs where the host has the target's OS and arch: an event
+  # loop with a timer, an idle handle, an async handle woken from a
+  # thread, a work request on the thread pool, a file written and read
+  # back through uv_fs_*, the header against the library version; on
+  # linux it also links into a shared object). Both modules, one pkgconf
+  # call each. One plain command per line for bash (linux) and cmd.exe
+  # (Windows).
+  - script:
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -luv ${{ testopts }} ${{ zt }} libuv zig-libs-tests/smoke/libuv.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -luv ${{ testopts }} ${{ zt }} libuv-static
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/libuv.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://libuv.org/
+  # LICENSE: MIT for libuv; LICENSE-extra: MIT for the parts from
+  # joyent/libuv, BSD-2-Clause for tree.h (FreeBSD) and ISC for the
+  # inet_pton/inet_ntop code (Internet Systems Consortium)
+  license: MIT AND BSD-2-Clause AND ISC
+  license_file:
+    - LICENSE
+    - LICENSE-extra
+  summary: libuv (cross-platform asynchronous I/O), static library built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/libuv/libuv

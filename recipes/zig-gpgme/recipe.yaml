@@ -1,0 +1,144 @@
+# zig-gpgme: GnuPG Made Easy (GPGME), the C library only (no C++, Qt,
+# Python or Lisp bindings: since GPGME 2.0 the C++ and Qt bindings are
+# separate releases), static only, for Windows (win-64, win-arm64), linux
+# (linux-64, linux-aarch64) and macOS (osx-64, osx-arm64), cross-built on
+# linux with zig-toolchain through GPGME's own autotools configure (D1),
+# run by `zig-toolchain configure` (slice2 D104), on zig-libgpg-error and
+# zig-libassuan. For rhdf5, whose Windows makefile hard-codes Rtools'
+# static libcurl list with -lgpgme (slice7 S7-F34). GPGME runs GnuPG's
+# executables (gpg, gpgsm, gpgconf) at run time; this package does not
+# ship GnuPG. No gpgme-tool, gpgme-json or gpgme-w32spawn programs, no
+# GLib variant, no docs. Installed under the private sub-prefix
+# zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7 D168):
+# lib/libgpgme.a, include/gpgme.h, lib/pkgconfig/gpgme.pc (closed,
+# relocatable, Requires gpg-error and libassuan), licenses/gpgme/.
+context:
+  version: ${{ gpgme_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # Windows system libraries the .pc closure names (pkgtest2 --require)
+  winreq: ${{ "--require -lws2_32 --require -ladvapi32 --require -lshell32 " if target_platform in ["win-64", "win-arm64"] else "" }}
+
+package:
+  name: zig-gpgme
+  version: ${{ version }}
+
+source:
+  # sha256 as computed on download and as listed on
+  # https://gnupg.org/download/integrity_check.html (SHA-1
+  # 1134a407b50204ee6fb9efaa6e1451c2460e543e too); the tarball's signature
+  # (gpgme-2.3.1.tar.bz2.sig) verifies with GnuPG's release keys
+  # 6DAA6E64A76D2840571B4902528897B826403ADA (Werner Koch) and
+  # AC8E115BF73E2D8D47FA9908E98E9B2D19C6C8BD (NIIBE Yutaka)
+  # (https://gnupg.org/signature_key.asc). gnupg.org under both names
+  # and a mirror (S7-F35)
+  - url:
+      - https://gnupg.org/ftp/gcrypt/gpgme/gpgme-${{ version }}.tar.bz2
+      - https://www.gnupg.org/ftp/gcrypt/gpgme/gpgme-${{ version }}.tar.bz2
+      - https://www.mirrorservice.org/sites/ftp.gnupg.org/gcrypt/gpgme/gpgme-${{ version }}.tar.bz2
+    sha256: 2bf94e0e677e5a8fc31f79dd323f91c5416b36fb851058bc1e8bce39f2642434
+    patches:
+      # Windows: the replacement stpcpy.c #undefs the -Dstpcpy rename
+      # build.sh passes, so its definition kept the C library name (the
+      # patch says why)
+      - patches/0001-stpcpy-keep-command-line-rename.patch
+  # the package test (tests/pkgtest2.zig, tests/smoke/gpgme.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11): the upstream-zig leg sets ZIG_BIN to PyPI
+      # ziglang's zig; empty means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # configure and make; exact: puts make and llvm_tools in the hash
+    # (variants.yaml). llvm-nm is configure's NM (zig-toolchain configure).
+    - make ==${{ make }}
+    - llvm-tools ==${{ llvm_tools }}
+    # answers configure's gpgrt-config calls for libgpg-error and
+    # libassuan (build.sh)
+    - pkgconf ==${{ pkgconf }}
+  host:
+    - zig-libgpg-error
+    - zig-libassuan
+  run_exports:
+    weak:
+      # libgpgme.so.45 since 2.0
+      - ${{ pin_subpackage("zig-gpgme", upper_bound="x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libgpgme.a
+          - ${{ sub }}/include/gpgme.h
+          - ${{ sub }}/lib/pkgconfig/gpgme.pc
+          - ${{ sub }}/licenses/gpgme/COPYING.LESSER
+          - ${{ sub }}/licenses/gpgme/LICENSES
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library, no shared object or dylib; no libtool archive, no
+        # programs, no GLib variant, no docs
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
+          - "**/*.la"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/libexec/**
+          - ${{ sub }}/share/**
+          - ${{ sub }}/lib/pkgconfig/gpgme-glib.pc
+  # tests/pkgtest2.zig (its header says what it checks): gpgme.pc pulls
+  # gpg-error.pc and libassuan.pc through Requires (--require -l<n> for
+  # each; and the Windows system libraries, `winreq`); the relocated .pc resolves to
+  # existing paths, no absolute prefix in it, no build path in the
+  # archives, no C symbol in two archives of the closure, no dllexport
+  # directive, and tests/smoke/gpgme.c links (and runs where the host has
+  # the target's OS and arch: version check, gpgme_new/gpgme_release,
+  # context settings, a memory data object, the engine list; no gpg
+  # needed; on linux it also links into a shared object). One plain
+  # command for bash (linux) and cmd.exe (Windows).
+  - script:
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lgpgme --require -lassuan --require -lgpg-error ${{ winreq }}${{ zt }} gpgme zig-libs-tests/smoke/gpgme.c
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/gpgme.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://www.gnupg.org/software/gpgme/
+  # the library is LGPL-2.1-or-later (COPYING.LESSER); LICENSES lists the
+  # notices of the MIT-licensed parts; COPYING (GPL-3.0) covers the programs
+  # and docs, not in this package
+  license: LGPL-2.1-or-later AND MIT
+  license_file:
+    - COPYING.LESSER
+    - LICENSES
+  summary: GnuPG Made Easy (GPGME) C library, static library built with zig (private zig-libs sub-prefix)
+  repository: https://dev.gnupg.org/source/gpgme/
