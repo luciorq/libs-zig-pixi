@@ -52,7 +52,11 @@ int main(void) {
     CHECK(idle_runs > 0, "idle ran %d times", idle_runs);
     CHECK(async_seen == 1, "async seen %d times", async_seen);
     CHECK(work_done == 1 && after_work == 1 && result == 42, "work %d/%d result %d", work_done, after_work, result);
-    CHECK(t1 > t0 && t1 - t0 >= 9000000u, "uv_hrtime advanced %llu ns", (unsigned long long)(t1 - t0));
+    /* only that the clock moved: libuv runs a timer from its cached loop
+     * time (uv_now, taken when the loop last updated it, before t0), so a
+     * 10 ms timer may fire a little under 10 ms after t0 (8.97 ms seen in
+     * CI, slice8 S8-F18); timer_fired == 1 is the timer check */
+    CHECK(t1 > t0, "uv_hrtime did not advance (%llu, %llu)", (unsigned long long)t0, (unsigned long long)t1);
     printf("loop: timer %d, idle %d, async %d, work %d, %.1f ms\n", timer_fired, idle_runs, async_seen, work_done, (t1 - t0) / 1e6);
 
     /* synchronous filesystem calls (NULL callback) */
