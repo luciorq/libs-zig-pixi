@@ -35,7 +35,8 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 2
+  # 3: rebuilt with zig-toolchain build 4's fixed SOURCE_DATE_EPOCH: no build date in libcrypto's cversion.o (slice8 S8-F6, D232, D237)
+  number: 3
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

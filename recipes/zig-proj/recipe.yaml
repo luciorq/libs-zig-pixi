@@ -25,7 +25,11 @@ package:
 source:
   # md5 54fab91b4a9ec04910f843f8fb195fc2 as proj-9.7.1.tar.gz.md5 on
   # download.osgeo.org states
-  - url: https://download.osgeo.org/proj/proj-${{ version }}.tar.gz
+  # download.osgeo.org answered 502 in the publish run (slice8 S8-F10);
+  # the GitHub release asset is the same file (sha256 checked, D237)
+  - url:
+      - https://download.osgeo.org/proj/proj-${{ version }}.tar.gz
+      - https://github.com/OSGeo/PROJ/releases/download/${{ version }}/proj-${{ version }}.tar.gz
     sha256: 6c097dc803c561929cdfcc46e4bf9945ea977611fb31493ad14e88edaeae260f
   # the package test (tests/pkgtest2.zig, tests/smoke/proj.c), for
   # tests.files below; the build does not use it
@@ -33,7 +37,8 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 2
+  # 3: a second source URL (slice8 S8-F10, D237)
+  number: 3
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

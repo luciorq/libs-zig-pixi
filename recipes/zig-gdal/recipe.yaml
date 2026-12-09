@@ -29,7 +29,11 @@ source:
   # sha256 as MXE's gdal.mk (Rtools45 6768); md5
   # b8a7225d1c3115b6041530dddd4f1541 as gdal-3.12.1.tar.xz.md5 on
   # download.osgeo.org states
-  - url: https://download.osgeo.org/gdal/${{ version }}/gdal-${{ version }}.tar.xz
+  # a second source (slice8 S8-F10, D237): the GitHub release asset is
+  # the same file (sha256 checked)
+  - url:
+      - https://download.osgeo.org/gdal/${{ version }}/gdal-${{ version }}.tar.xz
+      - https://github.com/OSGeo/gdal/releases/download/v${{ version }}/gdal-${{ version }}.tar.xz
     sha256: 2a4fd3170ff81def93db60f7f61f2842a2ae7ad0335e4ed4ba305252f05835de
     patches:
       # no install prefix compiled into libgdal.a (INST_DATA, SYSCONFDIR,
@@ -44,7 +48,8 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 2
+  # 3: a second source URL (slice8 S8-F10, D237)
+  number: 3
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
