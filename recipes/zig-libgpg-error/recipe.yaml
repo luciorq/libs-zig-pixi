@@ -1,0 +1,131 @@
+# zig-libgpg-error: GnuPG's libgpg-error (error codes and the gpgrt
+# runtime), static only, for Windows (win-64, win-arm64), linux (linux-64,
+# linux-aarch64) and macOS (osx-64, osx-arm64), cross-built on linux with
+# zig-toolchain through libgpg-error's own autotools configure (D1), run
+# by `zig-toolchain configure` (slice2 D104). The base of zig-libassuan,
+# zig-libgcrypt and zig-gpgme (rhdf5's Windows link line names -lgpg-error,
+# slice7 S7-F34). The library only: no gpg-error program, no gpgrt-config
+# or gpg-error-config scripts, no translations, docs or Lisp bindings.
+# Installed under the private sub-prefix zig-libs/<dir>/ (D2;
+# Library/zig-libs/ on Windows, slice7 D168): lib/libgpg-error.a,
+# include/{gpg-error,gpgrt}.h, lib/pkgconfig/gpg-error.pc (closed,
+# relocatable), licenses/libgpg-error/.
+context:
+  version: ${{ libgpg_error_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # Windows system libraries gpg-error.pc names (pkgtest2 --require)
+  winreq: ${{ "--require -lws2_32 --require -ladvapi32 --require -luser32 " if target_platform in ["win-64", "win-arm64"] else "" }}
+
+package:
+  name: zig-libgpg-error
+  version: ${{ version }}
+
+source:
+  # sha256 as computed on download and as listed on
+  # https://gnupg.org/download/integrity_check.html (SHA-1
+  # fde1b3ac3dbbca3971069528d22e3627d67615c5 too); the tarball's signature
+  # (libgpg-error-1.62.tar.bz2.sig) verifies with GnuPG's release keys
+  # 6DAA6E64A76D2840571B4902528897B826403ADA (Werner Koch) and
+  # AC8E115BF73E2D8D47FA9908E98E9B2D19C6C8BD (NIIBE Yutaka)
+  # (https://gnupg.org/signature_key.asc). gnupg.org under both names
+  # and a mirror (S7-F35; mirrors lag new releases by weeks, so the mirror
+  # is only a fallback for older versions)
+  - url:
+      - https://gnupg.org/ftp/gcrypt/libgpg-error/libgpg-error-${{ version }}.tar.bz2
+      - https://www.gnupg.org/ftp/gcrypt/libgpg-error/libgpg-error-${{ version }}.tar.bz2
+      - https://www.mirrorservice.org/sites/ftp.gnupg.org/gcrypt/libgpg-error/libgpg-error-${{ version }}.tar.bz2
+    sha256: d83366a8b18ed79fcd8225bf5711bf7091edde40728b6a490b8ad0a7c012efd7
+  # the package test (tests/pkgtest2.zig, tests/smoke/libgpg-error.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11): the upstream-zig leg sets ZIG_BIN to PyPI
+      # ziglang's zig; empty means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # configure and make; exact: puts make and llvm_tools in the hash
+    # (variants.yaml). llvm-nm is configure's NM (zig-toolchain configure)
+    # and reads the lock object layout on linux (gen-lock-obj.sh).
+    - make ==${{ make }}
+    - llvm-tools ==${{ llvm_tools }}
+  run_exports:
+    weak:
+      # libgpg-error.so.0 since 1.0; additions only since
+      - ${{ pin_subpackage("zig-libgpg-error", upper_bound="x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libgpg-error.a
+          - ${{ sub }}/include/gpg-error.h
+          - ${{ sub }}/include/gpgrt.h
+          - ${{ sub }}/lib/pkgconfig/gpg-error.pc
+          - ${{ sub }}/licenses/libgpg-error/COPYING.LIB
+          - ${{ sub }}/licenses/libgpg-error/COPYING
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library, no shared object or dylib; no libtool archive, no
+        # gpg-error program or config scripts, no translations or docs
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
+          - "**/*.la"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+  # tests/pkgtest2.zig (its header says what it checks): gpg-error.pc
+  # gives -lgpg-error (and ws2_32, advapi32, user32 on Windows,
+  # `winreq`); the relocated
+  # .pc resolves to existing paths, no absolute prefix in it, no build
+  # path in the archive, no dllexport directive, and
+  # tests/smoke/libgpg-error.c links (and runs where the host has the
+  # target's OS and arch: gpg_strerror, error sources, errno mapping, a
+  # gpgrt lock, estream; on linux it also links into a shared object). One
+  # plain command for bash (linux) and cmd.exe (Windows).
+  - script:
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lgpg-error ${{ winreq }}${{ zt }} gpg-error zig-libs-tests/smoke/libgpg-error.c
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/libgpg-error.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://www.gnupg.org/software/libgpg-error/
+  # the library is LGPL-2.1-or-later (COPYING.LIB); COPYING (GPL-2.0)
+  # covers the gpg-error program and build tools, not in this package, and
+  # is shipped as the tarball's notice
+  license: LGPL-2.1-or-later
+  license_file:
+    - COPYING.LIB
+    - COPYING
+  summary: GnuPG's libgpg-error (error codes and gpgrt runtime), static library built with zig (private zig-libs sub-prefix)
+  repository: https://dev.gnupg.org/source/libgpg-error/

@@ -286,6 +286,17 @@ jobs:
             pixi run --locked -e "$PIXI_ENV" build "$r" "$SUBDIR"
             echo "::endgroup::"
           done 2>&1 | tee build.log
+      # macOS: no weak imports in the archives (slice8 D240): a function a
+      # configure link test found in zig's libSystem stub but that is newer
+      # than the 13.0 floor (pipe2, strchrnul) would be NULL on older macOS
+      - name: No weak imports in macOS archives
+        if: startsWith(matrix.subdir, 'osx-')
+        run: |
+          shopt -s nullglob
+          pkgs=(out/"$PIXI_ENV"/"$SUBDIR"/*.conda)
+          [ "${#pkgs[@]}" -eq 0 ] && exit 0
+          nm=$(pixi exec --spec 'llvm-tools>=20' -- sh -c 'command -v llvm-nm')
+          python3 -I .github/scripts/macos-weak.py "$nm" "${pkgs[@]}"
       - uses: ./.github/actions/which-zig
         with:
           log: build.log
@@ -383,6 +394,17 @@ jobs:
             pixi run --locked -e "$PIXI_ENV" build "$r" "$SUBDIR"
             echo "::endgroup::"
           done 2>&1 | tee build.log
+      # macOS: no weak imports in the archives (slice8 D240): a function a
+      # configure link test found in zig's libSystem stub but that is newer
+      # than the 13.0 floor (pipe2, strchrnul) would be NULL on older macOS
+      - name: No weak imports in macOS archives
+        if: startsWith(matrix.subdir, 'osx-')
+        run: |
+          shopt -s nullglob
+          pkgs=(out/"$PIXI_ENV"/"$SUBDIR"/*.conda)
+          [ "${#pkgs[@]}" -eq 0 ] && exit 0
+          nm=$(pixi exec --spec 'llvm-tools>=20' -- sh -c 'command -v llvm-nm')
+          python3 -I .github/scripts/macos-weak.py "$nm" "${pkgs[@]}"
       - uses: ./.github/actions/which-zig
         with:
           log: build.log

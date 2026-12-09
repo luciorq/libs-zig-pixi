@@ -212,7 +212,43 @@ slice 7's.
 - zig-ncurses (D200, D201): wide-char only; 36 common terminal
   descriptions compiled in, used after `TERMINFO`, `~/.terminfo`,
   `TERMINFO_DIRS` and the system dirs; no libtinfo split.
-  zig-readline links `-lncursesw` through `readline.pc`.
+  zig-readline links `-lncursesw` through `readline.pc`. On Windows
+  (term driver) build 2 fixes a heap corruption when a terminal loaded
+  from a compiled-in entry is released (del_curterm, endwin paths;
+  slice7 S7-F47: an upstream ncurses 6.6 bug, patched).
+- zig-libltdl (slice 8): libtool's libltdl, static, with `libltdl.pc`
+  (written by the recipe; `-lltdl`, plus `-ldl` on linux). Rgraphviz on
+  Windows needs only its headers (`ltdl.h`, `libltdl/lt_system.h`) on the
+  include path (r-zig S7-F42). In a static program `lt_dlopen(NULL)`
+  sees no symbols (the system loader runs first); preloaded modules work
+  by name. Compiled-in search path: libtool's defaults (`/lib:/usr/lib`,
+  macOS also `/usr/local/lib`), never the build machine's.
+- The gpgme stack (slice 8): zig-libgpg-error, zig-libassuan,
+  zig-libgcrypt, zig-gpgme (C library only), for rhdf5's Windows link
+  list (`-lgpgme -lassuan -lgcrypt -lgpg-error`). The `.pc` files close
+  through Requires; on Windows they also name the system libraries the
+  code uses (advapi32, user32, shell32, ws2_32). gpgme runs the `gpg`
+  executable for real operations; no GnuPG is shipped and nothing is
+  compiled in: it is looked up on PATH (unix also `/usr/local/bin`,
+  `/opt/homebrew/bin`, `/usr/local/MacGPG2/bin`; Windows next to the
+  program, the registry, Program Files). libgpg-error's config dir is
+  the neutral, non-existent `/zig-libs/<dir>/etc`; libgcrypt reads its
+  optional `/etc/gcrypt/*` files only where they exist. libgcrypt uses
+  its assembly where configure enables it (all six; osx-64 MPI only).
+- zig-libuv (slice 8, D239): libuv 1.53.0, static; `libuv.pc` (the module
+  CRAN's fs asks for) and `libuv-static.pc`, both `-luv` plus libuv's
+  system libraries (linux `-lpthread -ldl -lrt -lm`, macOS `-lpthread -lm`,
+  Windows ws2_32, iphlpapi, userenv, psapi, dbghelp, ole32, shell32,
+  user32, advapi32, synchronization; upstream's `-l:libuv.a` is GNU ld
+  only). Windows 10 or later.
+- Executables (slice 8): zig-xz from build 2 ships `bin/xz` (xz.exe) and
+  zig-protobuf `bin/protoc` and its plugins, in the sub-prefix's `bin/`
+  (on R CMD's PATH through r-zig, CONTRACT 6), static, stripped, no run
+  path; two builds give the same bytes, Windows included (D233, D236).
+- macOS floor (slice 8, D240): no archive imports a libc function newer
+  than macOS 13.0 (CI checks every osx archive for weak imports); zig-glib
+  from build 1 and zig-libidn2 from build 2 fix the two that did (pipe2,
+  strchrnul).
 - No `-lm`/`-ldl`/`-pthread` is added where an upstream build system
   leaves it out (D199): consumers that link with zig need none.
 

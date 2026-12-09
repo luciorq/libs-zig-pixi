@@ -1,0 +1,24 @@
+lookup.c finds a label's end with strchrnul, a GNU extension that macOS
+declares only from macOS 15.4 (string.h availability). With our 13.0
+floor clang makes the reference a weak import, and a configure link test
+finds the function in zig's libSystem stub, so the osx libidn2.a called a
+weak _strchrnul that is NULL on macOS 13 to 15.3 (slice8 S8-F15, D240).
+Telling configure ac_cv_func_strchrnul=no does not help: gnulib then
+compiles its own copy, but the program still binds the header's weak
+declaration to libSystem (checked with llvm-nm -m on a linked
+aarch64-macos program). strchr plus strlen gives the same pointer on every
+OS without the extension.
+
+--- a/lib/lookup.c
++++ b/lib/lookup.c
+@@ -558,7 +558,9 @@
+ 
+   do
+     {
+-      const uint8_t *end = (uint8_t *) strchrnul ((const char *) src, '.');
++      const uint8_t *end = (uint8_t *) strchr ((const char *) src, '.');
++      if (end == NULL)
++	end = src + strlen ((const char *) src);
+       /* XXX Do we care about non-U+002E dots such as U+3002, U+FF0E
+          and U+FF61 here?  Perhaps when IDN2_NFC_INPUT? */
+       size_t labellen = end - src;

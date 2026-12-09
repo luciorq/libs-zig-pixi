@@ -36,6 +36,9 @@ source:
       # package enumeration becomes a NOT_SUPPORTED stub (the patch says
       # why)
       - patches/0001-gio-win32-uwp-package-parser-stub-without-winrt-headers.patch
+      # macOS: no pipe2 (macOS 27 only), which a link test finds in
+      # zig's libSystem stub (slice8 D240; the patch says why)
+      - patches/0002-no-pipe2-on-darwin.patch
   # proxy-libintl 0.5, the version and file of GLib's
   # subprojects/proxy-libintl.wrap (meson would download it); used where
   # the C library has no gettext (build.sh)
@@ -48,7 +51,8 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  # 1: no pipe2 on macOS (0002 patch; slice8 D240)
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

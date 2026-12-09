@@ -35,14 +35,18 @@ grep -q '^#define PROTOBUF_OSS_VERSION 5029005$' "$rv" \
 # gives protoc and the plugins INSTALL_RPATH $ORIGIN/../lib
 # (@loader_path/../lib on Apple) for shared libraries that a static build
 # does not have; CMAKE_SKIP_RPATH leaves them out, so nothing is rewritten
-# at install time. Windows executables have no run path. They are also
-# linked with -s: without it the ELF and Mach-O executables carry the debug
+# at install time. Windows executables have no run path. All are linked
+# with -s: without it the ELF and Mach-O executables carry the debug
 # information of the libc++abi zig builds in its cache (build-env paths in
-# the strings; the Windows protoc.exe has none, checked below for all).
-os_args=()
+# the strings, checked below for all), and, from build 2, the Windows
+# executables too: zig writes a .pdb beside every Windows executable (not
+# packaged) and records it in the image (CodeView GUID, timestamp, REPRO
+# entry), so two links differ by 20 bytes; -s leaves the PDB and the
+# record out (slice8 S8-F6, D233).
+os_args=(-DCMAKE_EXE_LINKER_FLAGS=-s)
 case "${target_platform}" in
   win-*) x=.exe ;;
-  *) x= ; os_args=(-DCMAKE_SKIP_RPATH=ON -DCMAKE_EXE_LINKER_FLAGS=-s) ;;
+  *) x= ; os_args+=(-DCMAKE_SKIP_RPATH=ON) ;;
 esac
 cmake -S . -B _build ${CMAKE_ARGS} "${os_args[@]}" \
   -DCMAKE_CXX_STANDARD=17 \

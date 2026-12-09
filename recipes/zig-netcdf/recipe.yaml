@@ -35,7 +35,8 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 1
+  # 2: rebuilt with zig-toolchain build 4's fixed SOURCE_DATE_EPOCH: no __DATE__/__TIME__ in derror.c.o (slice8 S8-F6, D232, D237)
+  number: 2
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

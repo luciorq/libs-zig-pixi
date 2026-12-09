@@ -22,7 +22,11 @@ package:
   version: ${{ version }}
 
 source:
-  - url: https://download.osgeo.org/geos/geos-${{ version }}.tar.bz2
+  # a second source (slice8 S8-F10, D237): the GitHub release asset is
+  # the same file (sha256 checked)
+  - url:
+      - https://download.osgeo.org/geos/geos-${{ version }}.tar.bz2
+      - https://github.com/libgeos/geos/releases/download/${{ version }}/geos-${{ version }}.tar.bz2
     sha256: 3c20919cda9a505db07b5216baa980bacdaa0702da715b43f176fb07eff7e716
   # the package tests (tests/pkgtest2.zig, tests/smoke/geos.{c,cpp}), for
   # tests.files below; the build does not use them
@@ -30,7 +34,8 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 2
+  # 3: a second source URL (slice8 S8-F10, D237)
+  number: 3
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

@@ -159,6 +159,16 @@ depends-on = [
   { task = "build", args = ["zig-openjpeg", "{{ subdir }}"] },
   { task = "build", args = ["zig-poppler", "{{ subdir }}"] },
   { task = "build", args = ["zig-poppler-data", "{{ subdir }}"] },
+  # slice 8 (D218), for r-zig's open demands: libltdl (Rgraphviz), the
+  # gpgme stack (rhdf5): zig-libassuan and zig-libgcrypt need
+  # zig-libgpg-error; zig-gpgme needs zig-libgpg-error and zig-libassuan
+  { task = "build", args = ["zig-libltdl", "{{ subdir }}"] },
+  { task = "build", args = ["zig-libgpg-error", "{{ subdir }}"] },
+  { task = "build", args = ["zig-libassuan", "{{ subdir }}"] },
+  { task = "build", args = ["zig-libgcrypt", "{{ subdir }}"] },
+  { task = "build", args = ["zig-gpgme", "{{ subdir }}"] },
+  # libuv (CRAN fs, slice8 D239): no zig-* dependency
+  { task = "build", args = ["zig-libuv", "{{ subdir }}"] },
 ]
 
 # One build number per package across subdirs (D17, CONVENTIONS.md).
