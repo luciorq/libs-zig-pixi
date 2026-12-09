@@ -5,7 +5,11 @@
 //!   <triple>-cc, <triple>-c++   zig cc|c++ -target <zig triple> -mcpu=baseline
 //!                               -fno-sanitize=undefined -Wno-date-time <args>
 //!                               (-march/-mcpu values in zig's spelling; linker
-//!                               options zig rejects dropped, flags.zig)
+//!                               options zig rejects dropped; -Xarch_<arch>
+//!                               resolved for the target; macOS C++ gets
+//!                               -D__need_float_float=; an executable link,
+//!                               and on Windows a DLL link, without -g gets
+//!                               -s; flags.zig)
 //!   <triple>-ar, <triple>-ranlib  zig ar|ranlib <args>
 //!   <triple>-dlltool            zig dlltool, GNU's options translated (binutils.zig)
 //!   <triple>-windres            zig rc, GNU windres' options translated (binutils.zig);
