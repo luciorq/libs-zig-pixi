@@ -186,6 +186,13 @@ description = "zig-toolchain check-alignment over <dirs> (default $LIBS_ZIG_OUT)
 args = [{ arg = "dirs", default = "$LIBS_ZIG_OUT" }, { arg = "published", default = "https://prefix.dev/universe" }, { arg = "expect", default = "--expect=win-64,win-arm64" }]
 cmd = "zig build --build-file toolchain/build.zig --prefix toolchain/zig-out && toolchain/zig-out/bin/zig-toolchain check-alignment {{ expect }} --build-tool zig-toolchain --published={{ published }} {{ dirs }}"
 
+# The library manifest r-zig's archives and wheels fetch from (P17/P40;
+# slice8 D220): regenerate it from universe at least about an hour after a
+# publish (repodata.json lags, slice7 S7-F50) and commit it in a PR.
+[tasks.manifest]
+description = "Write manifest/universe.tsv: every zig-* library on universe (newest build per subdir) with sha256, pkg-config modules, archives and zig-* requirements"
+cmd = "python3 -I .github/scripts/manifest.py --out manifest/universe.tsv"
+
 [tasks.test]
 description = "Re-run a built package's tests (the parts that run on linux)"
 args = ["package_file"]

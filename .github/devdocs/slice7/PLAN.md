@@ -397,7 +397,7 @@ zig's own Mach-O linker exports ___dso_handle and __mh_dylib_header from
 every dylib (conda-forge's zig avoids it with a patch); static archives
 are not affected, so our packages are not, but any dylib or executable
 we link on macOS after the switch needs an `nm -gU` check (flang links
-libomp through ld64.lld). We do not read flang's zig-toolchain.txt. Also (flang-pixi, 2026-12-06): upstream zig rejects `--exclude-libs` (conda-forge's zig drops it), so flang's shims drop it; zig-toolchain's flags.zig drops other options zig rejects but not this one: add it before the D194 switch.
+libomp through ld64.lld). We do not read flang's zig-toolchain.txt. Also (flang-pixi, 2026-12-06): upstream zig rejects `--exclude-libs` (conda-forge's zig drops it), so flang's shims drop it; zig-toolchain's flags.zig drops other options zig rejects but not this one: add it before the D194 switch. Correction (slice8 S8-F15, 2026-12-09): both zig 0.17.1 builds, conda-forge's too, reject it on every target; zig-toolchain build 4 drops it.
 
 **S7-F29 V (r-zig's Windows stress, 2026-12-06).** r-zig's stress env had
 listed only 42 of our 69 published win-64 packages (hand-kept subset), so

@@ -80,7 +80,18 @@ they differ from this summary.
   `--libs-channel`).
 - After an upload, pixi's sharded index lists a file at once; the plain
   `<subdir>/repodata.json` can lag by some minutes (M5-F29; about 13 in
-  r-zig-pixi feat-zig-libs-universe F3).
+  r-zig-pixi feat-zig-libs-universe F3; 24 after slice 7's first publish,
+  then served from a 30-minute cache, slice7 S7-F50).
+- The library manifest `manifest/universe.tsv` (r-zig's P17/P40 format;
+  slice8 D220) lists, per subdir, the newest published build of every
+  zig-* library package: subdir, package, version, build, filename,
+  sha256 (universe's, checked against the downloaded file), modules (its
+  pkg-config modules), libs (its `lib<name>.a` archives, as `<name>`),
+  requires (its zig-* run dependencies). Packages with neither a `.pc`
+  nor an archive (zig-toolchain, noarch data) are not listed.
+  `pixi run manifest` regenerates it from universe; it is committed in a
+  PR after each publish, so a consumer pins it by commit. It describes
+  universe, not a branch: rows change only when a publish does.
 
 ## 2. What a package installs
 
