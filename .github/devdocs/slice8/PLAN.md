@@ -12,11 +12,41 @@ Tags: **V** verified, **I** inferred, **A** assumption.
 
 ## Branches and PRs
 
-- feat-manifest: this record, the manifest (D220).
-- feat-toolchain-b4: zig-toolchain build 4, CI test retry (D238 PR 1).
-- feat-s8-libs: libltdl, the gpgme stack, zig-xz _2, zig-protobuf _2,
-  openssl/netcdf/proj/geos/gdal rebuilds (D238 PR 2).
+- PR #25 feat-toolchain-b4 (merged 2026-12-09): zig-toolchain build 4,
+  the CI test retry (D238 PR 1).
+- PR #26 feat-s8-libs (merged 2026-12-09): zig-libltdl, the gpgme stack,
+  zig-libuv, zig-xz 2 (xz tool), zig-protobuf 2, zig-glib 1 and
+  zig-libidn2 2 (macOS floor), openssl/netcdf/proj/geos/gdal rebuilds,
+  the macOS weak-import check (D238 PR 2). Published by its merge run.
+- feat-manifest: this record and the manifest (D220).
 - feat-cairo-gdi: zig-cairo-gdi, on hold (D221, S8-F2).
+
+## Next steps (2026-12-09)
+
+1. Done: the slice-8 set is published (S8-F19, after S8-F18).
+2. This PR: the manifest regenerated after that publish (pixi run
+   manifest), this record.
+3. D194: development builds on upstream zig 0.17.1 (the --exclude-libs
+   blocker is gone with toolchain build 4); the conda-forge zig leg stays
+   the once-per-wave check (D11).
+4. Housekeeping with the user's OK: the merged worktrees (wt/slice5,
+   wt/fonts, wt/unix, wt/rlibs, wt/xz, wt/tc4, wt/s8libs; wt/cairogdi
+   stays) and omega's `~/libs/b7-*` and `~/libs/b8-*` trees.
+5. When the recipes change for another reason: drop zig-poppler's
+   -D__need_float_float=, zig-protobuf's own -s and zig-abseil's patch
+   0003 (all redundant with toolchain build 4; abseil changes two .pc
+   files); a CI check of shipped executables (no build path, no .pdb),
+   run like macos-weak.py rather than in tests/pkgtest2.zig (which every
+   published package carries).
+6. A native macOS 13 run of zig-glib 1 and zig-libidn2 2 if a host with
+   macOS older than 15.4 is available (CI's macOS runners are newer than
+   the floor, so they cannot show the D240 crash).
+7. Waiting on r-zig-pixi: zig-cairo-gdi (their Windows cairo choice);
+   a shared libc++ package and then JAGS (S8-F9, D231, their wave 17 or
+   18); zig-openblas (D241, their wave 18, LAPACK through flang-zig;
+   package name, shared layout and variant selection agreed in
+   CONTRACT.md first); .conda metadata
+   normalisation (D234, with their open menu).
 
 ## Decisions
 
@@ -28,22 +58,27 @@ Tags: **V** verified, **I** inferred, **A** assumption.
 | D221 | Form of the GDI-only cairo for R's Windows device | a ★ separate Windows-only package zig-cairo-gdi (libcairo-gdi.a, cairo-gdi.pc; win32 + image surfaces + png, no FreeType/fontconfig), side by side with zig-cairo; b a build-string variant of zig-cairo with the same names (mutually exclusive); c split zig-cairo's FT/fc backends out of cairo.pc (patching upstream) | a, user 2026-12-08 | R and packages needing full cairo share one env | user |
 | D222 | libltdl's compiled-in search path on linux | a ★ libtool's generic `/lib:/usr/lib` (macOS adds /usr/local/lib); b the build machine's ld.so.conf; c multiarch dirs per target; d empty | a | never a build-host property | my default (porter's pick) |
 | D223 | libltdl.pc (upstream ships none) | a ★ recipe-written: -lltdl, plus -ldl on linux (glibc 2.17 keeps dlopen in libdl); b none | a | pkg-config is the interface (CONTRACT 3) | my default |
-| D224 | libgpg-error's SYSCONFDIR | a ★ neutral non-existent /zig-libs/<dir>/etc (as OpenSSL, D186); b /etc | a | no host config read by accident; relocatable | my default |
+| D224 | libgpg-error's SYSCONFDIR | a ★ neutral non-existent /zig-libs/&lt;dir&gt;/etc (as OpenSSL, D186); b /etc | a | no host config read by accident; relocatable | my default |
 | D225 | libgcrypt's fixed /etc/gcrypt/{random.conf,hwf.deny} and fips_enabled | a ★ keep upstream (read only if present); b patch to a neutral path | a | system policy files, harmless when absent | my default |
 | D226 | gpgme's gpg lookup; GnuPG itself | a ★ PATH (upstream default), nothing compiled in, no GnuPG shipped, documented; b --enable-fixed-path; c $CONDA_PREFIX/bin first by patch; later maybe zig-gnupg | a | rhdf5 only links it; no build/env path compiled in (r-zig's repro item 2) | my default |
 | D227 | how dependent configures find libgpg-error (they run gpgrt-config) | a ★ a build-time gpgrt-config stand-in calling pkg-config (never installed), a zig-toolchain subcommand later; b ship gpgrt-config in bin/ | a | no script with paths in the package | my default |
 | D228 | -lpthread/-ldl missing from gpg-error.pc and libgcrypt.pc | a ★ keep the build system's output (D199 a); b add on linux | a | D199: zig links glibc's libpthread/libdl implicitly | my default |
 | D229 | libgcrypt assembly | a ★ configure's choice on all six; b --disable-asm on win-arm64 until a native run | a | x18 untouched (grep); CI's native win-arm64 test is the check; revisit on failure | my default |
-| D230 | JAGS for rjags/runjags (rjags dyn.loads <moddir>/<name>.so modules and calls libjags' C++ API; runjags builds its own module against -ljags; JAGS needs BLAS/LAPACK; conda-forge jags is linux/macOS only, libstdc++) | a ★ defer: rjags/runjags stay known failures; settle BLAS/LAPACK first, then prototype a shared zig-jags on linux-64; ask r-zig about patching rjags; b shared zig-jags as a documented exception; c static zig-jags plus an rjags patch (loses runjags' module); d leave to conda-forge | a, user 2026-12-08 | no option fits the static rule without BLAS/LAPACK and an r-zig decision | user |
+| D230 | JAGS for rjags/runjags (rjags dyn.loads &lt;moddir&gt;/&lt;name&gt;.so modules and calls libjags' C++ API; runjags builds its own module against -ljags; JAGS needs BLAS/LAPACK; conda-forge jags is linux/macOS only, libstdc++) | a ★ defer: rjags/runjags stay known failures; settle BLAS/LAPACK first, then prototype a shared zig-jags on linux-64; ask r-zig about patching rjags; b shared zig-jags as a documented exception; c static zig-jags plus an rjags patch (loses runjags' module); d leave to conda-forge | a, user 2026-12-08 | no option fits the static rule without BLAS/LAPACK and an r-zig decision | user |
 | D231 | Exception to CONTRACT §2 (static only) for a shared zig-jags (libjags, libjrmath, modules; R's Rblas/Rlapack), r-zig's user's preference (2026-12-08: no rjags patch) | a ★ accept, scoped to zig-jags; b decline; c accept after a linux-64 prototype | c, user 2026-12-08 | prove exceptions across DSOs and the Rblas/Rlapack link first | user |
-| D231 (final) | zig-jags after the prototype (S8-F8) | a ★ no-go now: linux/macOS use conda-forge's jags (works with r-zig _15; _16 needs R_ZIG_ENV_LIBS=1), Windows rjags/runjags stay known failures; ask r-zig about a shared-libc++ link mode or a zig-built shared libc++, then revisit all three OSes; b go with conda's shared libc++ and the exception list; c drop JAGS entirely | a, user 2026-12-08 | the only working form needs ~10 exceptions and still leaves Windows out | user |
-| D232 | Where a fixed SOURCE_DATE_EPOCH is set (S8-F6: openssl's build date, netcdf's __DATE__/__TIME__) | a ★ zig-toolchain activate.sh exports `${SOURCE_DATE_EPOCH:-<one fixed constant>}` (toolchain build 4); b per recipe (openssl, netcdf) | a, user 2026-12-08 | covers every recipe that embeds a date | user |
+| D231 (final) | zig-jags after the prototype (S8-F8) | a ★ no-go now: linux/macOS use conda-forge's jags (works with r-zig `_15`; `_16` needs R_ZIG_ENV_LIBS=1), Windows rjags/runjags stay known failures; ask r-zig about a shared-libc++ link mode or a zig-built shared libc++, then revisit all three OSes; b go with conda's shared libc++ and the exception list; c drop JAGS entirely | a, user 2026-12-08 | the only working form needs ~10 exceptions and still leaves Windows out | user |
+| D232 | Where a fixed SOURCE_DATE_EPOCH is set (S8-F6: openssl's build date, netcdf's `__DATE__`/`__TIME__`) | a ★ zig-toolchain activate.sh exports `${SOURCE_DATE_EPOCH:-<one fixed constant>}` (toolchain build 4); b per recipe (openssl, netcdf) | a, user 2026-12-08 | covers every recipe that embeds a date | user |
+| D232 (amended) | How build 4 sets SOURCE_DATE_EPOCH, given rattler-build sets its own (the build time) | a ★ always override: activate.sh exports ${ZIG_LIBS_SOURCE_DATE_EPOCH:-1700000000}; b per recipe | a, user 2026-12-09 | the :- form kept rattler-build's value (S8-F15) | user |
 | D233 | Windows executables' PDB hash (20 bytes per link, S8-F6; flang-pixi saw the same) | a ★ the wrapper adds -s to Windows link steps (executables and DLLs; build 4, with the "strip shipped executables" follow-up); b LDFLAGS=-s in zig-protobuf; c accept | a, user 2026-12-08 | identical bytes, and no unshipped PDB | user |
+| D233 (detail) | Windows -s when the caller asks for debug info (-g after -g0) | a ★ keep the exception (our builds pass -g0); b strip every link | a, user 2026-12-09 | | user |
 | D234 | rattler-build's .conda metadata (times, paths, random depends order) | a ★ accept for now: judge reproducibility by the payload (paths.json sha256s, archives); revisit with r-zig's open post-processing menu; b normalise each .conda after the build (flang's canonicalize-conda.py plus sorted depends) | a, user 2026-12-08 | do the same as r-zig once they decide | user |
 | D235 | the clang ident in objects changes with conda-forge zig rebuilds | a pin the conda-forge zig build in variants.yaml; b ★ accept and record the resolved zig build per publish (upstream zig after D194 is pinned per platform anyway) | b, user 2026-12-08 | only ident strings change (S7-F5) | user |
 | D236 | r-zig's request (2026-12-08): an `xz` executable (with zig-* replacing conda-forge in R's env, macOS has no xz for tar -J; the curl package's configure broke) | a ★ zig-xz build 2 ships xz (static, -s) in the sub-prefix bin/, like protoc (on R CMD's PATH via r-zig); all six subdirs; b the env's $PREFIX/bin (clashes with conda-forge's xz); c a separate zig-xz-tools package | a, user 2026-12-08 | consistent with protoc; no clash | user |
-| D237 | Extra rebuilds on toolchain build 4 (a toolchain bump rebuilds nothing by itself: recipes pin zig-toolchain by version) | a ★ openssl + netcdf (build-number bumps; SOURCE_DATE_EPOCH removes their dates, S8-F6); b second source URLs (GitHub releases) for proj, geos, gdal after S8-F10's 502 (a source change needs a bump); c nothing else | a and b, user 2026-12-08 | | user |
-| D238 | Order of the next stack | a ★ toolchain build 4 first (PR 1, with the CI test retry S8-F4), the slice-8 packages on top (PR 2: libltdl, gpgme stack, zig-xz _2, zig-protobuf _2, D237 bumps), the manifest after the publish (PR 3); b packages first | a, user 2026-12-08 | packages publish built with build 4 from the start | user |
+| D237 | Extra rebuilds on toolchain build 4 (a toolchain bump rebuilds nothing by itself: recipes pin zig-toolchain by version) | a ★ openssl + netcdf (build-number bumps; SOURCE_DATE_EPOCH removes their dates, S8-F6); b ★? second source URLs (GitHub releases) for proj, geos, gdal after S8-F10's 502 (a source change needs a bump); c nothing else | a and b, user 2026-12-08 | | user |
+| D238 | Order of the next stack | a ★ toolchain build 4 first (PR 1, with the CI test retry S8-F4), the slice-8 packages on top (PR 2: libltdl, gpgme stack, zig-xz `_2`, zig-protobuf `_2`, D237 bumps), the manifest after the publish (PR 3); b packages first | a, user 2026-12-08 | packages publish built with build 4 from the start | user |
+| D239 | r-zig's request (2026-12-09): a static zig-libuv (CRAN fs: `pkg-config libuv`, else its bundled copy or, on macOS, a download) | a ★ add to PR 2 (feat-s8-libs), all six; b build now, separate later PR; c not now | a, user 2026-12-09 | plain C, CMake | user |
+| D240 | macOS calls newer than the 13.0 floor in published zig-glib (pipe2) and zig-libidn2 (strchrnul) | a ★ fix the recipes in PR 2 (libidn2 ac_cv_func_strchrnul=no; glib without pipe2 on macOS; build-number bumps) plus a check that macOS archives have no weak imports; b also -Werror=unguarded-availability-new in the wrappers; c leave | a, user 2026-12-09; the check runs as a CI step over the built archives (in tests/pkgtest2.zig it would change every published package's test files, so all 76 would be DIFFERS) | catches link-only probes, which the flag does not | user |
+| D241 | zig-openblas for R's BLAS dispatcher (S8-F17) | a ★ accept for wave 18: a scoped "shared by design" exception to CONTRACT §2 for zig-openblas only, six subdirs, pthreads and OpenMP (libomp) build-string variants, LAPACK from OpenBLAS's C translation (C_LAPACK=1, no Fortran); b pthreads only first; c start a linux-64 prototype now; d decline | a, user 2026-12-09, with LAPACK corrected to flang-zig's Fortran LAPACK, never C_LAPACK: the user's earlier OpenBLAS decision (2026-12-04) holds (C_LAPACK is an f2c copy of LAPACK 3.9.0 whose .c files missed 2026 Reference-LAPACK fixes, e.g. dbdsqr, dlasd2, dgejsv in v0.3.34; r-zig's Windows R already links flang FLIBS) | after one R ships, as r-zig asked; the exception is named in CONTRACT when built | user |
 
 ## Findings and notes
 
@@ -58,10 +93,10 @@ zig-toolchain), 76 on each Windows subdir (the 33 plus the Windows-only
 builds of the 43 recipes in #24). 2 min, 317 MB cache. While checking it:
 universe has zig-toolchain 0.2.0 build 2 and zig-icu 78.3 build 0; build 3
 (D209) and icu build 1 with libicudata-coll.a (D210/D213) are in #24. I
-had told r-zig-pixi-ed build 3 and icu _1 were published: corrected to
+had told r-zig-pixi-ed build 3 and icu `_1` were published: corrected to
 them the same day.
 
-**S8-F2 V. zig-cairo-gdi 1.18.6 _0 (D221; wt/cairogdi, omega
+**S8-F2 V. zig-cairo-gdi 1.18.6 `_0` (D221; wt/cairogdi, omega
 ~/libs/b8-cairogdi/logs).** Both Windows subdirs build and pass pkgtest2
 (cairo-gdi.pc: -lcairo-gdi, pixman-1, png16, z, -lc++, gdi32, msimg32,
 dwrite, d2d1, windowscodecs, ole32, user32; no fontconfig, freetype or
@@ -97,7 +132,7 @@ reports): libassuan 3.0.2 assuan_get_flag() always returns 0
 a rerun started all 12 test jobs at once; 5 package tests on the 4
 Windows jobs failed in "failed to setup test environment: HTTP status
 client error (429 Too Many Requests) for url
-(https://prefix.dev/universe/<subdir|noarch>/repodata_shards.msgpack.zst)"
+(`https://prefix.dev/universe/<subdir|noarch>/repodata_shards.msgpack.zst`)"
 (win-64 udunits2, thrift; win-arm64 snappy, openjpeg, protobuf). All
 passed in attempt 1. Not a package defect. Now: rerun the failed jobs
 (4 jobs, lower request rate). Follow-up (slice 8, not #24): the test
@@ -118,13 +153,13 @@ a graph with r-zig's autoconf site file (r-zig's gap otherwise).
 notes s8/repro-NOTES.md).** 12 recipes x 6 subdirs x 3 runs (two at one
 path, one at another): every payload identical except (1) openssl's
 "built on" (util/mkbuildinf.pl:19: SOURCE_DATE_EPOCH or time()), (2)
-netcdf's __DATE__/__TIME__ in derror.c.o (the toolchain's -Wno-date-time
+netcdf's `__DATE__`/`__TIME__` in derror.c.o (the toolchain's -Wno-date-time
 only hides the warning), (3) Windows .exe: 20 bytes (COFF time,
 CodeView GUID, REPRO entry): zig writes a .pdb next to every Windows
 executable even with -g0 and hashes it in; -s removes it (0 bytes
 differ). Archive members: uid/gid/mtime 0, stable order. Mach-O/ELF
 executables (protoc) identical across paths incl. LC_UUID. No compiled-in
-build or env prefix in any sample payload; only neutral /zig-libs/<dir>
+build or env prefix in any sample payload; only neutral /zig-libs/&lt;dir&gt;
 and system paths (table in the notes). Against 54 universe packages of
 the same build: payloads identical except openssl's date. rattler-build
 0.80.2 metadata differs: build times (index.json, tar mtimes, zip dates,
@@ -147,7 +182,7 @@ explains their N15-4 Windows DLL timestamp gap.
 
 **S8-F8 V. Shared zig-jags prototype, linux-64 (jags porter; notes
 s8/jags-NOTES.md, omega ~/libs/b8-jags/logs).** JAGS 5.0.2 built shared
-with zig against r-zig-slim _15's libRblas.so/libRlapack.so (Fortran
+with zig against r-zig-slim `_15`'s libRblas.so/libRlapack.so (Fortran
 blas/lapack wrappers replaced by C; libtool and probe fixes). With zig's
 default static libc++ in every DSO, the first jags.model() segfaults:
 rjags creates the output streams libjags writes to, and two libc++
@@ -221,4 +256,93 @@ on universe resolves zig-icu `_1` (linux-64, osx-arm64, win-arm64),
 zig-gdal `_2` (osx-64), zig-protobuf `_1` (win-64), zig-toolchain `_3`.
 CONDA_PUBLISH was set before the merge, so the push run published (no
 dispatch: the S7-F49 lesson applied). r-zig-pixi told; build 14 of r-zig
-deletable since the merge (main pins *_15).
+deletable since the merge (main pins *`_15`).
+
+**S8-F13 V. zig-libuv 1.53.0 `_0` (wt/s8libs; omega ~/libs/b8-uv/logs).**
+Source: dist.libuv.org tarball, sha256 cb0d6dd2...; GitHub's tag archive
+is another file (279f3f67...), so no second URL; the .sign key is not on
+keys.openpgp.org (not verified). CMake LIBUV_BUILD_SHARED=OFF installs
+only libuv-static.pc, which names `-l:libuv.a` (GNU ld only): build.sh
+rewrites it to -luv and writes libuv.pc (fs's module) from it. Libs:
+linux -luv -lpthread -ldl -lrt -lm; macOS -luv -lpthread -lm; Windows
+-luv psapi user32 advapi32 iphlpapi userenv ws2_32 dbghelp ole32 shell32
+synchronization. Six subdirs pass pkgtest2; linux-64 smoke ran (timer,
+idle, async from a thread, thread-pool work, uv_fs round trip, 9.8 ms).
+Licence MIT AND BSD-2-Clause AND ISC (LICENSE-extra: tree.h, ISC
+inet code). On the local channel.
+
+**S8-F14 V (just-works lane, 2026-12-09).** The local channel served
+universe's bytes under stale sha256 entries for 456 same-name files
+(rattler-index keeps an indexed name's entry without rereading); r-zig
+hit "hash mismatch". Fixed in rz-chan.py (stale entries dropped before
+reindexing, error if any still differs); after a sync, 820 of 820 files
+match their entries (verify-chan.py on delta).
+
+**S8-F15 V. zig-toolchain build 4 (tc4 porter; notes s8/tc4-NOTES.md,
+omega ~/libs/b8-tc4/logs).** flags.zig: --exclude-libs dropped in every
+spelling (both zigs reject it, conda-forge's too: S7-F28's "drops it" was
+wrong); macOS C++ gets -D__need_float_float= (libc++ 22.1.8's float.h
+guard with C++20 modules on; llvm-project 501645cbebf7 removes it later);
+-Xarch_&lt;arch&gt; resolved per clang's semantics (kept bare when &lt;arch&gt;
+matches, dropped otherwise); executable links (and Windows DLL links) get
+-s unless the caller asks for -g after the last -g0. activate.sh: a fixed
+SOURCE_DATE_EPOCH. 40/40 unit tests with both zigs. Rebuilt zlib, libpng,
+poppler (osx without its workaround), abseil (upstream -Xarch path),
+protobuf (without the recipe's -s) on six subdirs: pkgtest2 passes,
+payloads identical to build 3 except protobuf win .exe (stripped; two
+win-64 builds identical, 410 files) and abseil osx's two randen .pc files
+on the -Xarch path. rattler-build 0.80.2 sets SOURCE_DATE_EPOCH itself
+(the build time): the `${SOURCE_DATE_EPOCH:-C}` form kept it; always
+overriding makes two openssl builds identical (linux-64, win-64, 150
+files). Found: published zig-glib 2.88.4 `_0` (osx) weak-imports pipe2
+(macOS 27) and zig-libidn2 2.3.8 `_1` (osx) strchrnul (macOS 15.4): link
+probes pass against zig's libSystem.tbd stubs; -Werror=unguarded-
+availability-new changes no probe (they are link-only). Process lesson:
+a package rebuilt under the same name needs its rattler-cache entry
+removed (the final run used the first build 4).
+
+**S8-F16 V. D240 fixes verified on omega (~/libs/b8-s8/logs).** zig-glib
+`_1` (patch 0002: no pipe2 test on darwin) and zig-libidn2 `_2` for osx-64
+and osx-arm64 pass pkgtest2; .github/scripts/macos-weak.py: 4 packages,
+0 weak imports (the published glib `_0` and libidn2 `_1`: `_pipe2` in
+libgio-2.0.a and libglib-2.0.a, `_strchrnul` in libidn2.a). libidn2's first
+fix, configure's ac_cv_func_strchrnul=no, did not work: gnulib compiled
+its own (private external) strchrnul, but lookup.o kept the header's weak
+reference and a linked aarch64-macos program still imported `_strchrnul`
+weakly from libSystem (llvm-nm -m). Patch 0001 (lookup.c: strchr +
+strlen, the only call) leaves no reference; a linked program has no
+`_strchrnul` at all. CI runs macos-weak.py after both build stages of the
+osx legs (llvm-nm via pixi exec llvm-tools>=20).
+
+**S8-F17 I (r-zig-pixi, their user's answer, 2026-12-09).** R's libRblas
+is a run-time dispatcher (R_ZIG_BLAS): default R's reference BLAS;
+`openblas` opt-in from conda-forge's libopenblas or the system's;
+`accelerate` from macOS; LAPACK always R's Rlapack. conda-forge's
+OpenBLAS: win-64 pinned to 0.3.33 (0.3.34's Zen 4/5 crash), none for
+win-arm64. r-zig wants a zig-openblas after one R ships (wave 18): six
+subdirs, shared (loaded by the dispatcher), BLAS names only (R's
+Rblas.def, 76), threading to be measured: pthreads and OpenMP (flang-
+pixi's libomp, llvm-openmp zig_*) variants.
+
+
+**S8-F18 V. PR #26's merge run did not publish (main run 48384614606,
+2026-12-09).** Every job passed except test linux-64 2/2: the zig-libuv
+smoke printed "FAIL: uv_hrtime advanced 8971057 ns" (its check wanted
+at least 9 ms around a 10 ms timer). libuv runs timers from its cached
+loop time (uv_now), updated before the smoke's own t0, so the timer can
+fire a little under 10 ms after t0: a flaw in the smoke, not in libuv.
+Publish skipped; nothing uploaded. Fix (branch fix-libuv-smoke): the
+smoke checks only that uv_hrtime advanced (`timer_fired == 1` is the timer
+check). zig-libuv stays build 0 (never published). CONDA_PUBLISH still
+set, so the fix PR's merge run publishes the whole slice-8 set.
+
+
+**S8-F19 V. Slice-8 publish done (main run 48411907635, the merge of PR
+#27 fix-libuv-smoke, 2026-12-09).** Every job passed; the publish job
+uploaded and verified 91 of 91 files: 15 recipes on each subdir
+(zig-libltdl, zig-libgpg-error, zig-libassuan, zig-libgcrypt, zig-gpgme,
+zig-libuv build 0; zig-xz 2, zig-protobuf 2, zig-glib 1, zig-libidn2 2,
+zig-openssl 3, zig-netcdf 2, zig-proj 3, zig-geos 3, zig-gdal 3) plus
+zig-toolchain 0.2.0 build 4 (linux-64). pixi search on universe resolves
+the new builds (sample: libuv osx-arm64, gpgme win-arm64, xz osx-64, glib
+osx-arm64, libidn2 osx-64, openssl linux-aarch64, toolchain 4).
