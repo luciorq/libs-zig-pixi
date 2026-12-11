@@ -297,7 +297,10 @@ jobs:
           [ "${#pkgs[@]}" -eq 0 ] && exit 0
           nm=$(pixi exec --spec 'llvm-tools>=20' -- sh -c 'command -v llvm-nm')
           python3 -I .github/scripts/macos-weak.py "$nm" "${pkgs[@]}"
+      # a part with no recipes (a one-recipe slice puts it all in cross-a;
+      # slice8 S8-F27) has no build log lines to check
       - uses: ./.github/actions/which-zig
+        if: env.RECIPES != ''
         with:
           log: build.log
           env: ${{ matrix.env }}
@@ -405,7 +408,10 @@ jobs:
           [ "${#pkgs[@]}" -eq 0 ] && exit 0
           nm=$(pixi exec --spec 'llvm-tools>=20' -- sh -c 'command -v llvm-nm')
           python3 -I .github/scripts/macos-weak.py "$nm" "${pkgs[@]}"
+      # a part with no recipes (a one-recipe slice puts it all in cross-a;
+      # slice8 S8-F27) has no build log lines to check
       - uses: ./.github/actions/which-zig
+        if: env.RECIPES != ''
         with:
           log: build.log
           env: ${{ matrix.env }}
