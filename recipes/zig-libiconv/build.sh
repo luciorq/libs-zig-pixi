@@ -11,12 +11,33 @@ zig_bin="${ZIG_BIN:-}"; v=$("${zig_bin:-zig}" version)
 echo "zig-libiconv: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:-zig}"))"
 [ "$v" = "${ZIG_VERSION}" ] || { echo "zig-libiconv: zig is $v, variants.yaml says ${ZIG_VERSION}" >&2; exit 1; }
 
-# --disable-nls: no libintl in the sub-prefix, and only the iconv program
-# has translations. With --disable-shared configure sets DLL_VARIABLE
+# --enable-extra-encodings (slice8 D243): the encodings configure leaves
+# out by default (CP437, CP852, ATARI, BIG5-2003, the EBCDIC code pages,
+# ...), as conda-forge's libiconv has them: R's iconvlist() names 672
+# with them, 347 without (r-zig-pixi). --disable-nls: no libintl in the
+# sub-prefix, and only the iconv program has translations. With --disable-shared configure sets DLL_VARIABLE
 # empty, so the installed iconv.h declares _libiconv_version without
 # __declspec(dllimport).
+# UTF-8-MAC's names in the encoding lookup (slice8 D243): 0001-utf-8-mac.patch
+# adds the encoding to lib/encodings.def, but the tables generated from it
+# (lib/aliases.h, a gperf hash, and lib/canonical*.h) ship pre-generated in
+# the tarball, so iconv_open("UTF-8-MAC") would fail and iconvlist() would
+# not name it. Regenerated as libiconv's Makefile.devel does: genaliases
+# built and run on the build machine (zig cc without -target, not the
+# target's wrappers), then gperf -m 10. conda-forge's macOS build gets the
+# same by regenerating its build files.
+"${zig_bin:-zig}" cc -O1 lib/genaliases.c -o _genaliases
+./_genaliases lib/aliases.gperf _canonical.sh _canonical_local.sh
+gperf -m 10 lib/aliases.gperf > _aliases.h
+sed -e 's/^\(const struct alias \)/static \1/' < _aliases.h > lib/aliases.h
+sh _canonical.sh > lib/canonical.h
+sh _canonical_local.sh > lib/canonical_local.h
+rm -f _genaliases _aliases.h _canonical.sh _canonical_local.sh
+grep -q '"UTF-8-MAC"' lib/aliases.h && grep -q '"UTF8-MAC"' lib/aliases.h \
+  || { echo "zig-libiconv: lib/aliases.h does not name UTF-8-MAC" >&2; exit 1; }
+
 mkdir -p _build && cd _build
-CFLAGS="-O2 ${CFLAGS}" zig-toolchain configure ../configure --disable-nls
+CFLAGS="-O2 ${CFLAGS}" zig-toolchain configure ../configure --enable-extra-encodings --disable-nls
 # The top-level `all` also builds srclib/ and src/ (the iconv program), po/
 # and man/; lib/localcharset.h is the target that builds libcharset first
 # (lib/ includes its header).

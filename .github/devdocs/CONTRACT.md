@@ -195,7 +195,10 @@ slice 7's.
 - zig-libcurl on unix (D195): OpenSSL, HTTP/2, SFTP/SCP, IDN, PSL, zlib,
   zstd, brotli; no LDAP, no Kerberos; on macOS no proxy-config priming
   (no SystemConfiguration framework).
-- iconv (D184, D190): zig-libiconv defines only `libiconv_*`; its
+- iconv (D184, D190; slice8 D243): zig-libiconv 1.18 has libiconv's
+  extra encodings and UTF-8-MAC on every OS, so iconvlist() names the
+  same 672 encodings everywhere (conda-forge: 670 on linux and Windows,
+  672 on macOS). It defines only `libiconv_*`; its
   `iconv.h` is in plain `include/` on every OS, so code compiled against
   it must link `-liconv`. On linux glibc's iconv stays for code that
   uses `<iconv.h>` from the system.
