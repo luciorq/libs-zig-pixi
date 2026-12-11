@@ -26,9 +26,9 @@ Tags: **V** verified, **I** inferred, **A** assumption.
 1. Done: the slice-8 set is published (S8-F19, after S8-F18).
 2. This PR: the manifest regenerated after that publish (pixi run
    manifest), this record.
-3. D194: development builds on upstream zig 0.17.1 (the --exclude-libs
-   blocker is gone with toolchain build 4); the conda-forge zig leg stays
-   the once-per-wave check (D11).
+3. D194/D242: upstream zig via the ziglang.org archive (branch
+   feat-upstream-zig); the switch waits for the shared setjmp shim
+   (D246 M-3), then releases move to upstream zig too (D246 M-17).
 4. Housekeeping with the user's OK: the merged worktrees (wt/slice5,
    wt/fonts, wt/unix, wt/rlibs, wt/xz, wt/tc4, wt/s8libs; wt/cairogdi
    stays) and omega's `~/libs/b7-*` and `~/libs/b8-*` trees.
@@ -79,6 +79,11 @@ Tags: **V** verified, **I** inferred, **A** assumption.
 | D239 | r-zig's request (2026-12-09): a static zig-libuv (CRAN fs: `pkg-config libuv`, else its bundled copy or, on macOS, a download) | a ★ add to PR 2 (feat-s8-libs), all six; b build now, separate later PR; c not now | a, user 2026-12-09 | plain C, CMake | user |
 | D240 | macOS calls newer than the 13.0 floor in published zig-glib (pipe2) and zig-libidn2 (strchrnul) | a ★ fix the recipes in PR 2 (libidn2 ac_cv_func_strchrnul=no; glib without pipe2 on macOS; build-number bumps) plus a check that macOS archives have no weak imports; b also -Werror=unguarded-availability-new in the wrappers; c leave | a, user 2026-12-09; the check runs as a CI step over the built archives (in tests/pkgtest2.zig it would change every published package's test files, so all 76 would be DIFFERS) | catches link-only probes, which the flag does not | user |
 | D241 | zig-openblas for R's BLAS dispatcher (S8-F17) | a ★ accept for wave 18: a scoped "shared by design" exception to CONTRACT §2 for zig-openblas only, six subdirs, pthreads and OpenMP (libomp) build-string variants, LAPACK from OpenBLAS's C translation (C_LAPACK=1, no Fortran); b pthreads only first; c start a linux-64 prototype now; d decline | a, user 2026-12-09, with LAPACK corrected to flang-zig's Fortran LAPACK, never C_LAPACK: the user's earlier OpenBLAS decision (2026-12-04) holds (C_LAPACK is an f2c copy of LAPACK 3.9.0 whose .c files missed 2026 Reference-LAPACK fixes, e.g. dbdsqr, dlasd2, dgejsv in v0.3.34; r-zig's Windows R already links flang FLIBS) | after one R ships, as r-zig asked; the exception is named in CONTRACT when built | user |
+| D242 | Where upstream zig comes from for D194 (development builds on upstream zig) | a ★ the ziglang.org 0.17.1 release archive, sha256 pinned (index.json: x86_64-linux 3581863e..., aarch64-linux a1546d56...; source 1e89bf06..., the same source r-zig pins), fetched by .github/scripts/fetch-zig.sh into .zig-upstream/ (pixi task fetch-zig), ZIG_BIN in the upstream-zig env; b PyPI ziglang as before | a, user 2026-12-10; validation: an omega sample (zlib, libpng, openssl, glib, icu, protobuf, gdal, poppler x 6 subdirs) compared with the published builds, then one gated upstream-zig CI run (dispatch full + upstream_zig, no publish) | one source across r-zig (PyPI wheel, byte-identical to the archive per their 2026-10-04 check) and flang-pixi (the archive) | user |
+| D243 | zig-libiconv extra encodings (r-zig, S8-F23) | a ★ update to 1.18 (conda-forge's) with --enable-extra-encodings, six subdirs, iconvlist count checked in the smoke; b 1.17 + extra encodings | a, user 2026-12-10 | parity with conda-forge's 672 in one step | user |
+| D244 | Building with one zig and linking with the other fails on Windows where setjmp is used (S8-F21: conda-forge zig's mingw-setjmp-no-crtimp patch) | a ★ never mix (build and test with the same zig; publish stays conda-forge zig; pkgtest2 uses ZIG_BIN at the next full rebuild); b keep dev on conda-forge zig; c a narrow zig-toolchain workaround so upstream-compiled Windows objects link with conda-forge zig too | c, user 2026-12-10 | fits r-zig's rule (isolated, removable workaround for a conda-forge quirk) | user |
+| D245 | r-zig-pixi's proposal (2026-12-11): standardise zig wrapper/toolchain behaviour across libs, r-zig, flang (1 inventory, 2 merge, 3 common decisions per divergence by the three users, 4 one canonical register) | a ★ yes, the register is .github/devdocs/ZIG-TOOLCHAIN.md in libs beside CONTRACT.md, changed by PR, pinned by commit and cited by row id in r-zig and flang; b each repo keeps a copy; c the register in r-zig; d inventory only for now | a, user 2026-12-11 | libs is the hub all three consume; zig-toolchain is ours | user |
+| D246 | The shared zig register's 20 menus (r-zig-pixi's merged-register v3, b17/sync/merged-register.md), libs' answers | a ★ match r-zig's user's answers where given, the ★ recommendation elsewhere; b go through each; c only the libs-heavy ones | a, user 2026-12-11; r-zig's user then answered all 20, so libs' answers equal r-zig's: M-1 b (one shared Zig wrapper module NOW), M-2 a (one shared linker-arg table), M-3 a (a conda-forge-only setjmp link shim built in rzig and shared with libs, then libs publishes with upstream zig: supersedes D244 c), M-4 (verified, no workaround), M-5 a (wrapper maps -lsynchronization to the API-set import lib), M-6 a (wrapper -g0 + strip on links without -g: --strip-debug ELF/Mach-O, -s COFF, plus NOICF), M-7 a (COFF object name = the -o basename: replaces our fixed zig-libs.obj, m0 D22), M-8 a (wrapper prefix maps for env, build prefix, zig lib dir, zig cache, source dir), M-9 a (SOURCE_DATE_EPOCH fixed per release: replaces D232's constant), M-10 modified (canonicalized .conda, --exclude-newer at release time, scripted build-cache delete, as one shared Zig tool linking zig-zstd: supersedes D234 a), M-11 a (shared bindcheck after every macOS link), M-12 a (rzig's macho-exports as a shared tool), M-13 a (no rattler relink on macOS, relative rpaths, tripwire, shared ad-hoc signer later), M-14 a (one shared floor check: weak imports, minos, glibc ceiling), M-15 a (record the macOS SDK difference), M-16 c (unset ZIG_LIBCXX in every wrapper, no mirrors, allowlist tripwire), M-17 a (upstream zig for all three releases, sha256-pinned, provenance file per package, after the setjmp shim: supersedes D194 a's conda-forge publish leg), M-18 a (ignore_run_exports wherever conda-forge zig is a build dependency), M-19 a (drop every -mtune= and =native), M-20 a (private caches per recipe build, keyed shared cache for end users, pre-warm before CMake) | one shared toolchain behaviour across the three repos | user |
 
 ## Findings and notes
 
@@ -324,7 +329,6 @@ subdirs, shared (loaded by the dispatcher), BLAS names only (R's
 Rblas.def, 76), threading to be measured: pthreads and OpenMP (flang-
 pixi's libomp, llvm-openmp zig_*) variants.
 
-
 **S8-F18 V. PR #26's merge run did not publish (main run 48384614606,
 2026-12-09).** Every job passed except test linux-64 2/2: the zig-libuv
 smoke printed "FAIL: uv_hrtime advanced 8971057 ns" (its check wanted
@@ -336,9 +340,8 @@ smoke checks only that uv_hrtime advanced (`timer_fired == 1` is the timer
 check). zig-libuv stays build 0 (never published). CONDA_PUBLISH still
 set, so the fix PR's merge run publishes the whole slice-8 set.
 
-
-**S8-F19 V. Slice-8 publish done (main run 48411907635, the merge of PR
-#27 fix-libuv-smoke, 2026-12-09).** Every job passed; the publish job
+**S8-F19 V. Slice-8 publish done (main run 48411907635, the merge of
+PR #27 fix-libuv-smoke, 2026-12-09).** Every job passed; the publish job
 uploaded and verified 91 of 91 files: 15 recipes on each subdir
 (zig-libltdl, zig-libgpg-error, zig-libassuan, zig-libgcrypt, zig-gpgme,
 zig-libuv build 0; zig-xz 2, zig-protobuf 2, zig-glib 1, zig-libidn2 2,
@@ -346,3 +349,119 @@ zig-openssl 3, zig-netcdf 2, zig-proj 3, zig-geos 3, zig-gdal 3) plus
 zig-toolchain 0.2.0 build 4 (linux-64). pixi search on universe resolves
 the new builds (sample: libuv osx-arm64, gpgme win-arm64, xz osx-64, glib
 osx-arm64, libidn2 osx-64, openssl linux-aarch64, toolchain 4).
+
+D242 notes (branch feat-upstream-zig, wt/upzig): pixi.toml upstream-zig
+feature drops python + pypi ziglang (lock regenerated with pixi 0.84.2,
+CI's: -155 lines; gamma's pixi 0.86.0 left python in the env and the
+0.84.2 check then failed); CI runs `pixi run -e upstream-zig fetch-zig`
+in the toolchain, cross-a and cross jobs of that leg; which-zig expects
+ZIG_BIN='.../.zig-upstream/zig-&lt;arch&gt;-linux-&lt;v&gt;/zig'. omega: fetch and
+zig-toolchain build OK with the archive's zig.
+
+**S8-F21 V. Upstream zig vs conda-forge zig, both 0.17.1 (D242 validation,
+omega ~/libs/b8-upzig/logs, 2026-12-10).** 48 builds (zlib, libpng,
+openssl, glib, icu, protobuf, gdal, poppler x 6 subdirs) with the
+ziglang.org archive's zig; 46 build and pass pkgtest2. Payloads vs the
+published conda-forge-zig builds of the same names: macOS 7 of 8
+identical per subdir (gdal: its own COMPILER= string in gdal_misc.cpp,
+plus 4 bytes in libtiff's tif_pixarlog.c.o, unexplained); linux and
+Windows: every differing archive member differs only in the clang ident
+("clang version 22.1.8" vs "... (conda-forge's
+clangdev-feedstock URL and commit 66fb15be...)", ELF .comment / COFF .debug$S; repro
+audit's cmp.py). The two failures (libpng and poppler, win-64): the
+MinGW-w64 content of the two zigs differs; conda-forge's setjmp.h has no
+`_CRTIMP` on `_setjmp`/`_setjmp3` (7883 bytes, Nov 12; upstream 7907, Nov 2)
+and it ships extra mingw files (crt/fpreset_arm64.c, lib32 defs, crt2.o).
+Upstream-compiled objects reference `__imp__`setjmp; linked by conda-forge
+zig (the rattler test env's zig) they fail: "duplicate symbol:
+__intrinsic_setjmp" (libmingw32.lib(setjmp.obj) vs
+api-ms-win-crt-private-l1-1-0.lib) or "__intrinsic_setjmp was replaced".
+The other three combinations link (conda-forge-built archives with
+upstream zig: what r-zig's wave 17 does with our published packages).
+A plain setjmp test links in all four. Shared with r-zig-pixi and
+flang-pixi (2026-12-10) with questions on their handling; D194's
+default switch waits for their answers.
+
+**S8-F22 I (flang-pixi, 2026-12-10; their docs/16, 17, 19 §6a.5, docs/10
+on feat/flang-repro-path).** Rule: never mix zigs; the whole flang chain
+builds with one sha256-pinned upstream 0.17.1 binary (a recipe source,
+unpacked to work/zig-upstream); the once-per-wave conda-forge check builds
+with conda-forge zig end to end. conda-forge's zig 0.17 carries patches:
+`mingw-setjmp-no-crtimp` (our S8-F21) and `mingw-include-setjmp-s` (x86);
+`Lld.zig-prefer-shared-libcxx` (shared libc++ whenever
+&lt;zig-lib-dir&gt;/../../lib/libc++ exists: always on macOS; our S7-F45
+ZIG_LIBCXX); linux linker patches (sysroot ld scripts, --no-as-needed,
+libunwind, glibc version stripped); glibc stub baseline flipped across
+feedstock rebuilds; not relocatable. The ident is not normalised (one
+pinned binary everywhere: identical across hosts). Their determinism
+items beyond ours: -ffile-prefix-map for SRC_DIR/PREFIX/BUILD_PREFIX;
+linux -Wl,--strip-debug (zig's glibc start files' DWARF comp_dir);
+macOS -Wl,-S (UUID hashes the N_OSO map), -Xclang
+-target-sdk-version=$MACOSX_DEPLOYMENT_TARGET, a deterministic libtool,
+ar D/ranlib -D on Darwin; Windows -s and -object-file-name (we have
+zig-libs.obj, m0 D22); libSystem.tbd from zig, not the host SDK;
+--exclude-newer = release epoch on every solve; SOURCE_DATE_EPOCH fixed;
+.gitattributes eol (Windows autocrlf; info/recipe embeds recipe files);
+delete &lt;out&gt;/build_cache after editing a build script (rattler-build's
+staging cache key ignores scripts). -j1 matters only when shipping zig's
+CRT archives (compiler_rt.lib, zigc.lib), which we do not.
+
+**S8-F23 I (r-zig-pixi, 2026-12-10).** Request (their D11, critical path
+for one R): zig-libiconv with the extra encodings: R's iconvlist() is 347
+with zig-libiconv 1.17, 672 with conda-forge's libiconv 1.18 (CP437,
+CP852, ATARI, BIG5-2003, EBCDIC ...). Their upstream-zig learnings: rule
+"upstream zig is the reference; a conda-forge quirk gets a small isolated
+removable workaround, never a design change"; they had not hit the
+setjmp duplicate; conda-forge's win-64 zig also modifies crt/gccmain.c (a
+"[W7R] gccmain refuse" guard in every exe it links), crt/crtexe.c, two
+.def.in, std files; ident accepted; libc++ kept static with conda-forge
+zig via a mirrored ZIG_LIB_DIR; never share a zig cache between zigs;
+upstream-built DLLs auto-exported atexit (watch auto-exported CRT names);
+record each build's own sha256; locks only with pixi 0.84.2. Their CI
+since build 16: push tier on upstream zig only, conda-forge zig a gate in
+the full tier (full-ci label). Warning: if our published packages ever
+come from upstream-zig builds, conda users' rzig (conda-forge zig) hits
+the setjmp failure on Windows.
+
+**S8-F24 V. zig-libiconv 1.18 build 0 with the extra encodings and
+UTF-8-MAC (D243; wt/iconv, branch feat-libiconv-118; omega
+~/libs/b8-iconv/logs).** Six subdirs pass pkgtest2; the linux-64 smoke
+(tests/smoke/libiconv-v2.c) reports iconvlist 672 names, converts CP437,
+IBM037, CP852, and UTF-8-MAC recomposes. 670 is --enable-extra-encodings
+alone (conda-forge's linux/Windows count); conda-forge's macOS build adds
+utf_8_mac.patch (+UTF-8-MAC, UTF8-MAC) = 672. User 2026-12-11: the patch
+on all six. Making it build off macOS took patch 0002: utf8mac.h's
+&lt;libkern/OSByteOrder.h&gt; (Apple SDK only) replaced by a portable
+OSSwapInt16, MinGW typedefs for u_int8/16/32_t and bzero, and
+ei_utf8mac_oflags in the tarball's pre-generated lib/flags.h; build.sh
+regenerates lib/aliases.h and canonical*.h (genaliases built for the
+build machine, gperf -m 10), which conda-forge's macOS build gets by
+regenerating its build files. Dependents need no rebuild (they require
+zig-libiconv >=1.17,<2). On the local channel 2026-12-11.
+
+**S8-F25 V (r-zig-pixi, 2026-12-11; b17/sync/contradictions-settled.md,
+checks/ on omega with upstream archive 3581863e and conda-forge zig
+0.17.1 ee705bc_1, spot-checked 89c0722_0 and 0.17.0 `_6`).** C-1 both zigs
+reject --exclude-libs; C-2 the shared-libc++ patch exists only in
+conda-forge's macOS-host zig, for macOS targets, with ZIG_LIBCXX exactly
+"shared" (our LZ-25 right); C-3 dylibs export ___dso_handle and
+__mh_dylib_header with both zigs; C-4 zig adds -Werror=date-time at -O1+;
+C-5 UBSan only in Debug, a .pdb is written at -g0 and only -s stops it;
+C-6 the PyPI wheel equals the archive (all binaries; 19,518 files; the
+wheel lacks langref.html and one FreeBSD header); C-7 PIC by default for
+glibc targets, not for musl/none. Also: zig cc emits debug info at -O2
+unless -g0 (our activation passes -g0); conda-forge's $ZIG_CXX without
+-target links GNU libstdc++ (our wrappers always pass -target). C-8
+(libtiff tif_pixarlog.c.o, 4 bytes) not yet run.
+
+**S8-F26 V. zig-libiconv 1.18's UTF-8-MAC encoder was broken by my patch
+(r-zig-pixi from R and a plain C program, 2026-12-11, b17/oner/logs11):**
+UTF-8 -> UTF-8-MAC gave 00 for U+00E9 and c2 b0 per character; decoding
+worked. Cause: patch 0002's OSSwapInt16 was a macro naming its argument
+twice, and utf8mac.h's encoder calls OSSwapInt16(*ucsp++), so the pointer
+advanced twice (not the `__LITTLE_ENDIAN__` test: zig defines it on all
+six targets). Fix: a static inline function, as Apple's is; the smoke
+(libiconv-v2.c) now checks the encoding direction too ("café" ->
+"cafe" + U+0301). Rebuilt six subdirs (same file names), all pass; on the
+local channel again with RZ_CHAN_REPLACE=1. r-zig's user (their D12):
+fixed before publishing; they repeat the check on a dev lock.
