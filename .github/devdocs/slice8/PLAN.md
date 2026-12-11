@@ -465,3 +465,16 @@ six targets). Fix: a static inline function, as Apple's is; the smoke
 "cafe" + U+0301). Rebuilt six subdirs (same file names), all pass; on the
 local channel again with RZ_CHAN_REPLACE=1. r-zig's user (their D12):
 fixed before publishing; they repeat the check on a dev lock.
+
+**S8-F27 V. A one-recipe slice fails every `cross` leg (merge run
+48797329710 of PR #29, 2026-12-11):** the planner's split put
+zig-libiconv, the only recipe, in cross-a, so each `cross` leg got an
+empty RECIPES, wrote an empty build.log, and the which-zig step failed
+("no ZIG_BIN line in build.log"). The legs then uploaded no
+`channel-<subdir>` artifact, so all 12 test legs and both r-consumer legs
+failed on the download, and publish was skipped: nothing reached
+universe. Also, PR #29 was merged while its own CI was still running.
+Fix: which-zig runs only when RECIPES is not empty (cross-a and cross);
+the test legs already pass an empty half. Publish of zig-libiconv 1.18
+again: merge of the fix with CONDA_PUBLISH still true; the planner
+selects zig-libiconv again because it is not on universe.
