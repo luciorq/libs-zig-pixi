@@ -23,21 +23,35 @@ package:
 
 source:
   # sha256 as computed on download; the tarball's GPG signature
-  # (libiconv-1.17.tar.gz.sig) verifies with Bruno Haible's key 9001B85A...
+  # (libiconv-1.18.tar.gz.sig) verifies with Bruno Haible's key 9001B85A...
+  # (2026-12-10; the key has expired since, the signature was made while
+  # it was valid)
   # GNU's main server and two mirrors: one flaky download must not fail
   # a CI leg (S7-F35)
   - url:
       - https://ftp.gnu.org/pub/gnu/libiconv/libiconv-${{ version }}.tar.gz
       - https://ftpmirror.gnu.org/gnu/libiconv/libiconv-${{ version }}.tar.gz
       - https://mirrors.kernel.org/gnu/libiconv/libiconv-${{ version }}.tar.gz
-    sha256: 8f74213b56238c85a50a5329f77e06198771e70dd9a739779f4c02f65d971313
-  # the package test (tests/pkgtest2.zig, tests/smoke/libiconv.c), for
+    sha256: 3b08f5f4f9b4eb82f151a7040bfd6fe6c6fb922efe4b1659c66ea933276965e8
+    patches:
+      # UTF-8-MAC (and its alias UTF8-MAC): Apple's NFD file-name encoding,
+      # conda-forge libiconv-feedstock's utf_8_mac.patch (commit 9a6c1cd8b6b9,
+      # Marcel Bargull: utf8mac.h from Apple's libiconv-64, LGPL-2+). conda-
+      # forge applies it on macOS only; here on all six subdirs, so R's
+      # iconvlist() names the same 672 encodings on every OS (slice8 D243)
+      - patches/0001-utf-8-mac.patch
+      # UTF-8-MAC on every OS: a portable byte swap for utf8mac.h's one use
+      # of Apple's <libkern/OSByteOrder.h>, and its ei_utf8mac_oflags in the
+      # pre-generated lib/flags.h (the patch says why)
+      - patches/0002-utf8mac-build-on-every-os.patch
+  # the package test (tests/pkgtest2.zig, tests/smoke/libiconv-v2.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 1
+  # 1.18 (slice8 D243): a new version, build 0
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -60,6 +74,9 @@ requirements:
     # (variants.yaml). llvm-nm is configure's NM (zig-toolchain configure).
     - make ==${{ make }}
     - llvm-tools ==${{ llvm_tools }}
+    # gperf: lib/aliases.h regenerated with UTF-8-MAC (build.sh, D243);
+    # exact: in the hash (variants.yaml)
+    - gperf ==${{ gperf }}
   run_exports:
     weak:
       # libiconv's ABI is stable within 1.x (soname libiconv.so.2)
@@ -97,11 +114,11 @@ tests:
   # on linux it also links into a shared object). One plain
   # command for bash (linux) and cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -liconv ${{ zt }} iconv zig-libs-tests/smoke/libiconv.c
+      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -liconv ${{ zt }} iconv zig-libs-tests/smoke/libiconv-v2.c
     files:
       source:
         - zig-libs-tests/pkgtest2.zig
-        - zig-libs-tests/smoke/libiconv.c
+        - zig-libs-tests/smoke/libiconv-v2.c
     requirements:
       build:
         - zig ==${{ zig }}

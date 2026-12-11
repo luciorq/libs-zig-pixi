@@ -1,0 +1,56 @@
+Two changes so UTF-8-MAC (0001-utf-8-mac.patch, from Apple's libiconv)
+builds on every OS (slice8 D243: on all six subdirs, so R's iconvlist()
+is the same everywhere):
+- utf8mac.h includes <libkern/OSByteOrder.h> for OSSwapInt16 alone. That
+  header exists only in Apple's SDK, which conda-forge's macOS build has;
+  zig's macOS headers, linux and Windows do not. A portable 16-bit swap
+  (a function, as Apple's is: the encoder calls OSSwapInt16(*ucsp++);
+  the first version of this patch used a macro that advanced the pointer
+  twice and encoded UTF-8-MAC as garbage, slice8 S8-F26)
+  replaces it, and MinGW gets typedefs for the BSD integer names
+  (u_int8_t, u_int16_t, u_int32_t) and bzero, which linux and macOS have.
+- libiconv 1.18's iconv.c needs ei_<name>_oflags for every encoding, from
+  lib/flags.h, which upstream generates (genflags) and ships pre-generated.
+  conda-forge's macOS build regenerates the build files (autoconf, gperf),
+  so its flags.h has UTF-8-MAC; ours is the tarball's, so the define is
+  added by hand: UTF-8-MAC is UTF-8 in NFD, with UTF-8's flags.
+
+--- a/lib/flags.h
++++ b/lib/flags.h
+@@ -14,6 +14,9 @@
+ 
+ #define ei_ascii_oflags (0)
+ #define ei_utf8_oflags (HAVE_ACCENTS | HAVE_QUOTATION_MARKS | HAVE_HANGUL_JAMO)
++/* UTF-8-MAC (0001-utf-8-mac.patch): UTF-8 in NFD, the same flags as UTF-8;
++   upstream generates this file (genflags), which the build does not rerun */
++#define ei_utf8mac_oflags (HAVE_ACCENTS | HAVE_QUOTATION_MARKS | HAVE_HANGUL_JAMO)
+ #define ei_ucs2_oflags (HAVE_ACCENTS | HAVE_QUOTATION_MARKS | HAVE_HANGUL_JAMO)
+ #define ei_ucs2be_oflags (HAVE_ACCENTS | HAVE_QUOTATION_MARKS | HAVE_HANGUL_JAMO)
+ #define ei_ucs2le_oflags (HAVE_ACCENTS | HAVE_QUOTATION_MARKS | HAVE_HANGUL_JAMO)
+--- a/lib/utf8mac.h
++++ b/lib/utf8mac.h
+@@ -27,7 +27,23 @@
+  	Includes Unicode 3.2 decomposition code derived from Core Foundation
+  */
+ 
+-#include <libkern/OSByteOrder.h>
++/* OSSwapInt16 is all this file uses of Apple's <libkern/OSByteOrder.h>,
++   which only macOS's SDK has (zig's macOS headers do not either): a
++   portable 16-bit byte swap, so UTF-8-MAC builds on every OS */
++#include <stdint.h>
++/* a function, as Apple's is: the encoder calls OSSwapInt16(*ucsp++), so a
++   macro that names its argument twice would advance the pointer twice */
++static inline uint16_t OSSwapInt16(uint16_t x) { return (uint16_t)((x << 8) | (x >> 8)); }
++/* the BSD integer names this file uses: linux and macOS have them in
++   <sys/types.h>, MinGW does not */
++#ifdef _WIN32
++typedef uint8_t u_int8_t;
++typedef uint16_t u_int16_t;
++typedef uint32_t u_int32_t;
++/* and BSD's bzero, used once below */
++#include <string.h>
++#define bzero(p, n) memset((p), 0, (n))
++#endif
+ #include <errno.h>
+ 
+ #define	UTF_REVERSE_ENDIAN	0x01	/* reverse UCS-2 byte order */

@@ -139,7 +139,9 @@ harfbuzz_version:
   - "12.3.0"
 # libxml2 with zlib, lzma and GNU libiconv, as Rtools45 (slice2 D125 B)
 libiconv_version:
-  - "1.17"
+  # 1.18 with the extra encodings (slice8 D243; R's iconvlist() as with
+  # conda-forge's libiconv)
+  - "1.18"
 libxml2_version:
   - "2.12.10"
 # data stack (slice2 D126 B): Rtools45's versions; libcurl on Schannel
