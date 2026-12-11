@@ -32,7 +32,7 @@ linux-64	zig-libffi	3.8.3	zig_222cc6b_0	zig-libffi-3.8.3-zig_222cc6b_0.conda	514
 linux-64	zig-libgcrypt	1.12.5	zig_c92792c_0	zig-libgcrypt-1.12.5-zig_c92792c_0.conda	9e40556dd2de19e07d7d4be3a4ddd5523f1a7236b8b7639e812920762925f96d	libgcrypt	gcrypt	zig-libgpg-error
 linux-64	zig-libgit2	1.9.2	zig_9799285_1	zig-libgit2-1.9.2-zig_9799285_1.conda	b00b62f5db10daea19ce925167860ff07ea1e06995c52fabf464bacabedde67f	libgit2	git2	zig-libssh2,zig-openssl,zig-pcre2,zig-zlib
 linux-64	zig-libgpg-error	1.62	zig_8a2b764_0	zig-libgpg-error-1.62-zig_8a2b764_0.conda	8357897e8a075fce016267d70515a45d6c95db8c178326f2fb4f9b05f7aa1b0b	gpg-error	gpg-error	
-linux-64	zig-libiconv	1.17	zig_e57d442_1	zig-libiconv-1.17-zig_e57d442_1.conda	a9c9e74cc83cfbfff7bf0ed7a7f67d5aca249c0dcf72fa42f2e3bb72f3c7b417	iconv	charset,iconv	
+linux-64	zig-libiconv	1.18	zig_7c52de3_0	zig-libiconv-1.18-zig_7c52de3_0.conda	bf789fe45a14a66ebf1f29a39f16dc61f760970e0074f28d3330aeb8f37be6c3	iconv	charset,iconv	
 linux-64	zig-libidn2	2.3.8	zig_c964548_2	zig-libidn2-2.3.8-zig_c964548_2.conda	62679ff09431f09d73043decae2b1a425c802d9c354db1fbec9800eb871eef84	libidn2	idn2	zig-libiconv,zig-libunistring
 linux-64	zig-libjpeg	9f	zig_e2f9b4f_1	zig-libjpeg-9f-zig_e2f9b4f_1.conda	53be86258dd7281db730a120d72e384f504faa54ac59801a55b9f294f5b8689e	libjpeg	jpeg	
 linux-64	zig-libltdl	2.6.2	zig_94003c8_0	zig-libltdl-2.6.2-zig_94003c8_0.conda	6fab6aee5a947bd26270f856ea7dbdfc2f2d2b8b3fdc468e0dc7f21da9770ddd	libltdl	ltdl	
@@ -113,7 +113,7 @@ linux-aarch64	zig-libffi	3.8.3	zig_0e50e02_0	zig-libffi-3.8.3-zig_0e50e02_0.cond
 linux-aarch64	zig-libgcrypt	1.12.5	zig_1b9edce_0	zig-libgcrypt-1.12.5-zig_1b9edce_0.conda	5db823f3f78c5a95cad0ccc1a91ad8a2674c1d115b16ae50b3d77fd19de7a18e	libgcrypt	gcrypt	zig-libgpg-error
 linux-aarch64	zig-libgit2	1.9.2	zig_0bb4cf4_1	zig-libgit2-1.9.2-zig_0bb4cf4_1.conda	4353091bcb1852e4b008a5dcd8e62e7b6b710799f7dab4951883e1b597297ca6	libgit2	git2	zig-libssh2,zig-openssl,zig-pcre2,zig-zlib
 linux-aarch64	zig-libgpg-error	1.62	zig_3913c90_0	zig-libgpg-error-1.62-zig_3913c90_0.conda	3a4870223c5146d65e4717d99ab51649b91a596f723379b0687fa4a9e0c98f03	gpg-error	gpg-error	
-linux-aarch64	zig-libiconv	1.17	zig_c0f7e66_1	zig-libiconv-1.17-zig_c0f7e66_1.conda	7571d1c58f4f4d742177249ae2ea7c481444954a65982f2f03c765c02ebe521b	iconv	charset,iconv	
+linux-aarch64	zig-libiconv	1.18	zig_42ce823_0	zig-libiconv-1.18-zig_42ce823_0.conda	b6c6029af8e8e58a8a685e09485dd019f292ebd34c9ccb32c8ebd1b9f15a80ba	iconv	charset,iconv	
 linux-aarch64	zig-libidn2	2.3.8	zig_efa83b8_2	zig-libidn2-2.3.8-zig_efa83b8_2.conda	4f87e9cfd74c673eff835698d0951aa7c9802638635a682cd2cfec32c0b0c085	libidn2	idn2	zig-libiconv,zig-libunistring
 linux-aarch64	zig-libjpeg	9f	zig_853d429_1	zig-libjpeg-9f-zig_853d429_1.conda	08241cb6a23a3db5c951603be11817049dd0e31950eff0aca2930d9999281023	libjpeg	jpeg	
 linux-aarch64	zig-libltdl	2.6.2	zig_f13ac4e_0	zig-libltdl-2.6.2-zig_f13ac4e_0.conda	1ad13b7da8be02808c66817700952dea6797af821852c9f9765794d6ea11723b	libltdl	ltdl	
@@ -194,7 +194,7 @@ osx-64	zig-libffi	3.8.3	zig_8b67703_0	zig-libffi-3.8.3-zig_8b67703_0.conda	9a6ad
 osx-64	zig-libgcrypt	1.12.5	zig_c8af25d_0	zig-libgcrypt-1.12.5-zig_c8af25d_0.conda	bf3f2248dbfd4a075ab95fce06079773ea38529095ba2fe6ae66387e1109bafd	libgcrypt	gcrypt	zig-libgpg-error
 osx-64	zig-libgit2	1.9.2	zig_29398ec_1	zig-libgit2-1.9.2-zig_29398ec_1.conda	5ebf18579158c63d9582939527b06331561a70d50d6a08194f14b2a06b9fe59d	libgit2	git2	zig-libssh2,zig-openssl,zig-pcre2,zig-zlib
 osx-64	zig-libgpg-error	1.62	zig_07a9983_0	zig-libgpg-error-1.62-zig_07a9983_0.conda	e5d8ee93a6e23ade41e0574fb930eb87dfd1c0ac052721ce25496df75c4f2d8a	gpg-error	gpg-error	
-osx-64	zig-libiconv	1.17	zig_728d133_1	zig-libiconv-1.17-zig_728d133_1.conda	e1310ff25c790db1aec7a2c523dd9333ddd4f98d7c3b628d9f7a409ced4e9d8f	iconv	charset,iconv	
+osx-64	zig-libiconv	1.18	zig_e22eb5e_0	zig-libiconv-1.18-zig_e22eb5e_0.conda	2dd93f165e78e2dcc6d09724326a51594c221709183bffbe2357e1c66ba4437a	iconv	charset,iconv	
 osx-64	zig-libidn2	2.3.8	zig_062f886_2	zig-libidn2-2.3.8-zig_062f886_2.conda	a628afa934d081eeee34280bf03c72b7c967d41d524929378cfbc39084c64aab	libidn2	idn2	zig-libiconv,zig-libunistring
 osx-64	zig-libjpeg	9f	zig_080af53_1	zig-libjpeg-9f-zig_080af53_1.conda	9429c1ee128759c6cdb34691060de1d1a1278920c5bbf9c53564ad7578dedc8e	libjpeg	jpeg	
 osx-64	zig-libltdl	2.6.2	zig_b882af9_0	zig-libltdl-2.6.2-zig_b882af9_0.conda	ef4b5803f59b518e89e9ff9f583a0f963da38c4ab8cc1ed4d337ac10e1a75632	libltdl	ltdl	
@@ -275,7 +275,7 @@ osx-arm64	zig-libffi	3.8.3	zig_74eccf1_0	zig-libffi-3.8.3-zig_74eccf1_0.conda	ca
 osx-arm64	zig-libgcrypt	1.12.5	zig_cbe8d1d_0	zig-libgcrypt-1.12.5-zig_cbe8d1d_0.conda	258ad7aefb745de933471091cd3284fa1ae9e788b164a7b3d35bf7331806e33d	libgcrypt	gcrypt	zig-libgpg-error
 osx-arm64	zig-libgit2	1.9.2	zig_e3d2a0e_1	zig-libgit2-1.9.2-zig_e3d2a0e_1.conda	0374b060d462feaf6bee98baa20af250cec6817206ee7ebd81c0ceac732fdeca	libgit2	git2	zig-libssh2,zig-openssl,zig-pcre2,zig-zlib
 osx-arm64	zig-libgpg-error	1.62	zig_8e79b90_0	zig-libgpg-error-1.62-zig_8e79b90_0.conda	67cbae673bf7c23747a4f13763e812910727952b569125689c2e4a69826022c6	gpg-error	gpg-error	
-osx-arm64	zig-libiconv	1.17	zig_e616b49_1	zig-libiconv-1.17-zig_e616b49_1.conda	8a83208382637719443cd3caaf092279cb3b56b87adaf480569201f875ecc345	iconv	charset,iconv	
+osx-arm64	zig-libiconv	1.18	zig_d694dd6_0	zig-libiconv-1.18-zig_d694dd6_0.conda	cffe8a0ac8729887c431d7732a9252b3229a30fe9271d400038593a6dbc761da	iconv	charset,iconv	
 osx-arm64	zig-libidn2	2.3.8	zig_e760141_2	zig-libidn2-2.3.8-zig_e760141_2.conda	febbcffe611a7be0fd862d667f01221f4deb4e4a6b5255e12cf22d1a0dfbeba7	libidn2	idn2	zig-libiconv,zig-libunistring
 osx-arm64	zig-libjpeg	9f	zig_b2af3e8_1	zig-libjpeg-9f-zig_b2af3e8_1.conda	57dab199136ce6e845b49264bb9305bfb9cc6fe1fe8ef0707892740ccf6d41ed	libjpeg	jpeg	
 osx-arm64	zig-libltdl	2.6.2	zig_4aaabae_0	zig-libltdl-2.6.2-zig_4aaabae_0.conda	cc7f5925e4b1e7c1aef51eb38ce53b15d18a0ae6b104e64653b0fc6047820124	libltdl	ltdl	
@@ -357,7 +357,7 @@ win-64	zig-libgcrypt	1.12.5	zig_28f8411_0	zig-libgcrypt-1.12.5-zig_28f8411_0.con
 win-64	zig-libgit2	1.9.2	zig_ae30236_1	zig-libgit2-1.9.2-zig_ae30236_1.conda	3d06e9938ec738d75c573720bde788972d61898a55d023b8022b72250586b5e4	libgit2	git2	zig-libssh2,zig-openssl,zig-pcre2,zig-zlib
 win-64	zig-libgnurx	2.6.1	zig_599dde6_0	zig-libgnurx-2.6.1-zig_599dde6_0.conda	2dddcb344c7d9dffabb6107df038be6bef5d921e8c8d6e2d7e83133576f9d2d1	regex	gnurx,regex	
 win-64	zig-libgpg-error	1.62	zig_0f6e5ad_0	zig-libgpg-error-1.62-zig_0f6e5ad_0.conda	b7cde2156c23c1514426378855fe5254a59a30fb6f2f1c6b1a59e4c305b6a5ab	gpg-error	gpg-error	
-win-64	zig-libiconv	1.17	zig_4bc333d_1	zig-libiconv-1.17-zig_4bc333d_1.conda	bee110cbd02f3e7feb70bca597e7922b556ec3d1c4f92eb61c393620b1fb4522	iconv	charset,iconv	
+win-64	zig-libiconv	1.18	zig_b126f09_0	zig-libiconv-1.18-zig_b126f09_0.conda	b17763932d2346cba6ac6aee2d38e1d66bf5b906c789c36471c15f74967ffd31	iconv	charset,iconv	
 win-64	zig-libidn2	2.3.8	zig_45c0992_2	zig-libidn2-2.3.8-zig_45c0992_2.conda	ef751a9ae06866068e671b51cb264145ee04a03a9ec89e2f90b7691ee7c049e8	libidn2	idn2	zig-libiconv,zig-libunistring
 win-64	zig-libjpeg	9f	zig_818e618_1	zig-libjpeg-9f-zig_818e618_1.conda	41dbdb2b3b3f975ff7cd34ab5009081a62314169ad03b5496a376ebc4a958e31	libjpeg	jpeg	
 win-64	zig-libltdl	2.6.2	zig_8dc9358_0	zig-libltdl-2.6.2-zig_8dc9358_0.conda	1b7ab0b7e4dff16bc9d9859765bb11fe91622e9778c7f6d4bf6bab064d871b16	libltdl	ltdl	
@@ -439,7 +439,7 @@ win-arm64	zig-libgcrypt	1.12.5	zig_3726144_0	zig-libgcrypt-1.12.5-zig_3726144_0.
 win-arm64	zig-libgit2	1.9.2	zig_5301188_1	zig-libgit2-1.9.2-zig_5301188_1.conda	de7809aebf80f7fd73e4a20d8c8a46f602dc8d04d6986e71930187697401edea	libgit2	git2	zig-libssh2,zig-openssl,zig-pcre2,zig-zlib
 win-arm64	zig-libgnurx	2.6.1	zig_b471b37_0	zig-libgnurx-2.6.1-zig_b471b37_0.conda	050c91e2210e7cc69fed729baa2c024c308e6304e418a9e0a9d277a56ac6ebba	regex	gnurx,regex	
 win-arm64	zig-libgpg-error	1.62	zig_9635f70_0	zig-libgpg-error-1.62-zig_9635f70_0.conda	3ba0bb5f48065dcf0562a71c63017980c349753c871daab48811b82ec4c7212b	gpg-error	gpg-error	
-win-arm64	zig-libiconv	1.17	zig_ba8ed4a_1	zig-libiconv-1.17-zig_ba8ed4a_1.conda	b0ec661eefbebd1940e6dbb41a87b5b044fa40af840730f5b25d7b892ac77332	iconv	charset,iconv	
+win-arm64	zig-libiconv	1.18	zig_86c4919_0	zig-libiconv-1.18-zig_86c4919_0.conda	00c2e2aa0d0fdfc21d07856bf8c7838e525f76c4cd5a1a6d1237f30c6de6813b	iconv	charset,iconv	
 win-arm64	zig-libidn2	2.3.8	zig_6cc82e2_2	zig-libidn2-2.3.8-zig_6cc82e2_2.conda	05f9f0f5b45e08e6abdcecf1f737d02c014dc8e4ace376bb033f4924b6e242f2	libidn2	idn2	zig-libiconv,zig-libunistring
 win-arm64	zig-libjpeg	9f	zig_9aad480_1	zig-libjpeg-9f-zig_9aad480_1.conda	ae172a8031865615b53edbb37c1c1d20a40e7fb0c459f718cd1706ae0138051b	libjpeg	jpeg	
 win-arm64	zig-libltdl	2.6.2	zig_ee58980_0	zig-libltdl-2.6.2-zig_ee58980_0.conda	f9bfb113a94fbdf41788b283d143c4cab543fbc9108cce6371d39146dde3d359	libltdl	ltdl	
