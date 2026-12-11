@@ -478,3 +478,67 @@ Fix: which-zig runs only when RECIPES is not empty (cross-a and cross);
 the test legs already pass an empty half. Publish of zig-libiconv 1.18
 again: merge of the fix with CONDA_PUBLISH still true; the planner
 selects zig-libiconv again because it is not on universe.
+
+**S8-F28 V. No zig compiler_rt in our Windows static archives (register
+M-20, flang-pixi's question, 2026-12-11):** flang-pixi found that zig
+builds the MinGW compiler_rt on several threads, so its `__anon_N` names
+follow the host CPU count, and zig's cache key ignores -j. llvm-nm over 24
+win-64 .a files from the local channel (glib, icu, libcurl, libiconv 1.18,
+openssl, protobuf, xz, zlib): none defines a compiler_rt symbol
+(`__udivti3`, `__divti3`, `___chkstk_ms`) or any `__anon_N` symbol; they
+hold only undefined references (up to 16, libcrypto.a). compiler_rt enters
+only at final links: the shipped .exe (protobuf 4, xz 1) and DLLs, which
+are stripped (-s). Not measured: Windows executables across hosts (repro
+F12 skipped protobuf and icu on Windows), so a code or layout difference
+from the multi-threaded build is still possible there; the fix, if needed,
+is M-20 a (a -j1 CRT in a private cache). Our answers to M-3, M-6, M-7,
+M-17 and M-20 stay as D246 (★ a), with this evidence sent to flang-pixi.
+
+**S8-F29 I. r-zig-pixi's anon-drift probe (2026-12-11; r-zig
+b17/sync/checks/anon-drift.md):** the `__anon_N` names in zig's cached
+libcompiler_rt.a follow the CPU count on linux-64 and osx-arm64 too.
+-j1 into an empty cache gives stable names, and a cache filled by a
+multi-threaded build passes its names on to a later -j1 build. Their table
+also shows the linked library does not depend on the names: on omega, with
+a fixed path, the bl-j1 and bl-none libraries are byte-identical
+(1a54f110...) although their compiler_rt archives differ. The library pulls
+in no `__anon_` symbol, so this is shown only for images whose compiler_rt
+functions reference no anon constant (r-zig's caveat; register ZT-173 and
+ZT-174). Together with repro F12 (linux and macOS
+executables identical between GitHub runners and omega), libs' shipped
+files show no effect. Windows executables across hosts are still not
+measured (S8-F28).
+
+**S8-F30 V. Windows executables: no thread drift; our COFF timestamp is a
+content hash (flang-pixi's probe and ours, 2026-12-11):** flang-pixi
+linked a test exe (__int128 division, pow) with upstream zig 0.17.1 on
+1, 4 and 12 CPUs, for x86_64 and aarch64 windows-gnu, each with an empty
+cache. compiler_rt.lib differs per CPU count, but every PE section of the
+stripped exe is byte-identical; only the COFF TimeDateStamp differs. In
+their probe that stamp was wall-clock time. Ours is not: the shipped
+win-64 exes (protobuf's 4, xz) carry hash-like stamps (e.g. protoc.exe
+0xbc1b063c), and a hello world linked by conda-forge zig 0.17.1 on gamma
+(SOURCE_DATE_EPOCH unset) gives 0x37741b9d in two directories, byte-identical
+with `zig cc -s` and with `zig build-exe -fstrip`; without -s the stamp is
+another hash (0xf22e4f9f). The wrapper sets no timestamp option. Resolved
+by flang-pixi the same day (upstream zig 0.17.1, omega): optimized links
+(-O2 -s, build-exe -OReleaseFast -fstrip) get a content-hash stamp and
+ignore SOURCE_DATE_EPOCH. Debug links (-O0 or no -O) get SOURCE_DATE_EPOCH
+when it is set, otherwise the wall clock; flang's probe linked without -O.
+Upstream and conda-forge zig behave alike. libs needs no change: its
+recipes link optimized, and the toolchain's activate.sh sets
+SOURCE_DATE_EPOCH (D232), which also fixes the stamp of any -O0 link. With
+S8-F28/F29: thread drift does not reach libs' shipped files on any OS.
+
+**S8-F31 V. zig-libiconv 1.18 published (PR #30's merge run
+48811887094, 2026-12-11):** all 30 jobs green, including the six `cross` legs with
+no recipes (S8-F27's fix works). Publish uploaded 6 files, build 0 on six
+subdirs: linux-64 zig_7c52de3_0, linux-aarch64 zig_42ce823_0, osx-64
+zig_e22eb5e_0, osx-arm64 zig_d694dd6_0, win-64 zig_b126f09_0, win-arm64
+zig_86c4919_0. The six files downloaded from prefix.dev/universe have
+payloads byte-identical to the omega builds r-zig-pixi tested from the
+local channel (9 of 9 files per subdir; only the .conda archive metadata
+differs, D234). manifest/universe.tsv regenerated: 488 rows, the six
+zig-libiconv rows 1.17 -> 1.18. r-zig-pixi told; their round 12 relocked
+one R against universe (only zig-libiconv 1.18 `_0` moved in the lock):
+iconvlist() gives 672 and UTF-8-MAC works on linux-64 and osx-arm64.
