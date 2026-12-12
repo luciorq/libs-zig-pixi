@@ -20,15 +20,26 @@ Tags: **V** verified, **I** inferred, **A** assumption.
   the macOS weak-import check (D238 PR 2). Published by its merge run.
 - feat-manifest: this record and the manifest (D220).
 - feat-cairo-gdi: zig-cairo-gdi, on hold (D221, S8-F2).
+- luciorq/zig-toolchain-core (D247): the shared repo, created
+  2026-12-11; v0.1.0 (the setjmp shim, the test-table format, the
+  tree-hash tool) tagged at 7ef62d6; v0.2.0 (the shared linker table and
+  link rules, M-6) tagged at 00111aa on 2026-12-12 (S8-F47).
+- feat-toolchain-core-shim: zig-toolchain 0.3.0 (D248-D250): the
+  zig-toolchain-core copy and its setjmp shim (M-3), every -mtune=
+  dropped (M-19), the COFF object name from -o (M-7), ZIG_LIBCXX unset
+  (M-16), core's link rules (M-6, D249), upstream zig as the release zig
+  with provenance (M-17, D250); a full rebuild of every package.
 
 ## Next steps (2026-12-09)
 
 1. Done: the slice-8 set is published (S8-F19, after S8-F18).
 2. This PR: the manifest regenerated after that publish (pixi run
    manifest), this record.
-3. D194/D242: upstream zig via the ziglang.org archive (branch
-   feat-upstream-zig); the switch waits for the shared setjmp shim
-   (D246 M-3), then releases move to upstream zig too (D246 M-17).
+3. D194/D242: upstream zig via the ziglang.org archive: now the
+   release zig on feat-toolchain-core-shim (D250; feat-upstream-zig's
+   work moved there). zig-toolchain-core v0.2.0 (M-6, D249) is checked
+   in (S8-F47); next its PR, then a full rebuild and publish. r-zig build 17 (the shim) is published, so r-consumer
+   pins it and has no win-64 allowance (D251, S8-F46).
 4. Housekeeping with the user's OK: the merged worktrees (wt/slice5,
    wt/fonts, wt/unix, wt/rlibs, wt/xz, wt/tc4, wt/s8libs; wt/cairogdi
    stays) and omega's `~/libs/b7-*` and `~/libs/b8-*` trees.
@@ -84,6 +95,11 @@ Tags: **V** verified, **I** inferred, **A** assumption.
 | D244 | Building with one zig and linking with the other fails on Windows where setjmp is used (S8-F21: conda-forge zig's mingw-setjmp-no-crtimp patch) | a ★ never mix (build and test with the same zig; publish stays conda-forge zig; pkgtest2 uses ZIG_BIN at the next full rebuild); b keep dev on conda-forge zig; c a narrow zig-toolchain workaround so upstream-compiled Windows objects link with conda-forge zig too | c, user 2026-12-10 | fits r-zig's rule (isolated, removable workaround for a conda-forge quirk) | user |
 | D245 | r-zig-pixi's proposal (2026-12-11): standardise zig wrapper/toolchain behaviour across libs, r-zig, flang (1 inventory, 2 merge, 3 common decisions per divergence by the three users, 4 one canonical register) | a ★ yes, the register is .github/devdocs/ZIG-TOOLCHAIN.md in libs beside CONTRACT.md, changed by PR, pinned by commit and cited by row id in r-zig and flang; b each repo keeps a copy; c the register in r-zig; d inventory only for now | a, user 2026-12-11 | libs is the hub all three consume; zig-toolchain is ours | user |
 | D246 | The shared zig register's 20 menus (r-zig-pixi's merged-register v3, b17/sync/merged-register.md), libs' answers | a ★ match r-zig's user's answers where given, the ★ recommendation elsewhere; b go through each; c only the libs-heavy ones | a, user 2026-12-11; r-zig's user then answered all 20, so libs' answers equal r-zig's: M-1 b (one shared Zig wrapper module NOW), M-2 a (one shared linker-arg table), M-3 a (a conda-forge-only setjmp link shim built in rzig and shared with libs, then libs publishes with upstream zig: supersedes D244 c), M-4 (verified, no workaround), M-5 a (wrapper maps -lsynchronization to the API-set import lib), M-6 a (wrapper -g0 + strip on links without -g: --strip-debug ELF/Mach-O, -s COFF, plus NOICF), M-7 a (COFF object name = the -o basename: replaces our fixed zig-libs.obj, m0 D22), M-8 a (wrapper prefix maps for env, build prefix, zig lib dir, zig cache, source dir), M-9 a (SOURCE_DATE_EPOCH fixed per release: replaces D232's constant), M-10 modified (canonicalized .conda, --exclude-newer at release time, scripted build-cache delete, as one shared Zig tool linking zig-zstd: supersedes D234 a), M-11 a (shared bindcheck after every macOS link), M-12 a (rzig's macho-exports as a shared tool), M-13 a (no rattler relink on macOS, relative rpaths, tripwire, shared ad-hoc signer later), M-14 a (one shared floor check: weak imports, minos, glibc ceiling), M-15 a (record the macOS SDK difference), M-16 c (unset ZIG_LIBCXX in every wrapper, no mirrors, allowlist tripwire), M-17 a (upstream zig for all three releases, sha256-pinned, provenance file per package, after the setjmp shim: supersedes D194 a's conda-forge publish leg), M-18 a (ignore_run_exports wherever conda-forge zig is a build dependency), M-19 a (drop every -mtune= and =native), M-20 a (private caches per recipe build, keyed shared cache for end users, pre-warm before CMake) | one shared toolchain behaviour across the three repos | user |
+| D247 | The shared zig pieces (register M-1 b, M-2, M-3, M-10..M-14): home, how consumed, who writes, order (menu S-1..S-4, same text to r-zig-pixi and flang-pixi) | S-1 a ★ new small repo, created by a user, own tags; b directory in libs; c directory in r-zig-pixi. S-2 a ★ checked-in copy of a tagged release, CI checks it equals the tag's sha; b zig fetch + .zon hash; c git subtree. S-3 a ★ split by seed (libs: scaffold, shared test table, setjmp shim, Zig floor check, Zig port of the canonicalizer; r-zig: wrapper core + linker table from rzig, bindcheck, macho-exports; flang: canonicalizer spec + 15 test hashes, -j1 CRT prebuild, linker seds as rows); b libs writes all; c own seeds only. S-4 a ★ setjmp shim first, then core + table, then tools; b core first | a, a, a, a (user 2026-12-11); repo luciorq/zig-toolchain-core, MIT (user 2026-12-11). r-zig's user and flang's user answer the same menu; each repo adopts at its own next release (flang: the release after the current one) | r-zig leaned new repo + zig fetch; flang needs an offline, checked-in copy (rattler-build embeds recipe files); the shim unblocks libs' upstream-zig switch (M-3, M-17) | user |
+| D248 | libs adopts zig-toolchain-core v0.1.0 (menus D248-a..c) | a: a ★ toolchain/vendor/zig-toolchain-core/; b repo-root vendor/; c third_party/. b: a ★ wrappers add the shim to every x86_64-windows-gnu executable and DLL link, either zig; b only under conda-forge zig; c not yet. c: a ★ batch into zig-toolchain 0.3.0 (shim, then M-19, M-7, M-6, M-16, M-17 on one branch, one full rebuild); b ship the shim alone now; c two PRs | a, a, a (user 2026-12-11) | the copy sits next to its only consumer; one build path; one full rebuild instead of three (variants.yaml: any wrapper-flag change bumps zig_toolchain and rebuilds all 488 rows) | user |
+| D249 | How libs gets M-6 (wrapper -g0, strip on links with no -g and no debug input, /OPT:NOICF) | a ★ from zig-toolchain-core once r-zig's wrapper-core PR is tagged (vendor that release), M-16 meanwhile, M-17 last; b port rzig's strip.zig now, swap later; c only extend -s and add NOICF now, no input check | a (user 2026-12-12) | one implementation across the three repos; 0.3.0 waits on r-zig's core PR | user |
+| D250 | M-17: upstream zig as libs' release zig (menus D250-a..d) | a: a ★ `default` env = ziglang.org archive zig (D242) and publishes, new gated `conda-forge-zig` env/leg; b keep names, publish from the upstream-zig leg. b: a ★ each leg's package test links with that leg's zig (upstream zig pinned per runner OS, ZIG_BIN into pkgtest2), the mixed consumer path stays in r-consumer; b conda-forge zig + shim in pkgtest2. c: a ★ payload file per package written by `zig-toolchain provenance` at the end of each build.sh; b recipe extra: -> about.json; c both. d: a ★ publish only after r-zig ships an rzig with the shim; b publish when ready, r-zig build-14 users on win-64 linking setjmp users (libpng, poppler) fail until r-zig's next release, r-consumer allowed to fail | a, a, a, b (user 2026-12-12) | register M-17 a; never mix zigs inside one leg | user |
+| D251 | r-consumer's r-zig pin after r-zig build 17 (the setjmp shim, S8-F46) | a ★ exact `*_17`, as every earlier pin (D216), and drop the two win-64 continue-on-error lines (D250 d); b `>=` build 17, so later r-zig builds enter unpinned | a | the pin names the r-zig a run was tested with; later builds come in by an explicit bump | default (Claude, 2026-12-12) |
 
 ## Findings and notes
 
@@ -542,3 +558,225 @@ differs, D234). manifest/universe.tsv regenerated: 488 rows, the six
 zig-libiconv rows 1.17 -> 1.18. r-zig-pixi told; their round 12 relocked
 one R against universe (only zig-libiconv 1.18 `_0` moved in the lock):
 iconvlist() gives 672 and UTF-8-MAC works on linux-64 and osx-arm64.
+
+**S8-F32 V. The M-3 setjmp shim (omega ~/libs/b8-sjprobe, delta win2025
+VM, 2026-12-11).** Reproduced S8-F21 with two small C files (setjmp and
+longjmp across them): only x86_64-windows-gnu, only when conda-forge zig
+links a mix of upstream- and conda-forge-compiled objects ("__intrinsic_setjmp
+was replaced"). Upstream objects call `__imp__setjmp` (the CRT import:
+api-ms-win-crt-private `__intrinsic_setjmp`); conda-forge objects call
+`_setjmp` (its patched setjmp.h), which conda-forge's libmingw32
+setjmp.obj provides with `__intrinsic_setjmp`. aarch64: both zigs' objects
+use `__imp__setjmpex`, no conflict. Shim: a Zig object
+`export const __imp__setjmp = &__intrinsic_setjmp` (extern fn). Built by
+either zig it is byte-identical. With it all 8 combinations (objects from
+U or C, linker U or C) link, and each resolves setjmp as that zig's own
+programs do (U linker: imports `__intrinsic_setjmp` + `longjmp`; C linker:
+libmingw32's, imports only `longjmp`). All 8, and the 6 earlier links
+without the shim, run correctly on Windows Server 2025 (output and rc 0).
+Pointing it at `_setjmp` instead links with C but loops with U: there
+`_setjmp` is the import thunk that jumps through `__imp__setjmp`. No
+detection of the linking zig is needed. As an archive (-l) it is pulled
+only when `__imp__setjmp` is undefined. First piece of
+luciorq/zig-toolchain-core (D247).
+
+
+**S8-F33 F. v0.1.0's release notes give only the tree hash of src/
+(2728ab72...), while its README says to hash the whole vendored tree.**
+The whole release tree (12 files, from the release's source archive)
+hashes to 2624258ce0aa1514f640b6a82a00566cf79b100b6894aae93c62cd493a701d9b;
+libs records that one in toolchain/vendor/zig-toolchain-core.txt. Fix: add
+the whole-tree hash to the release notes (user, gh release edit) and have
+core's CI print it. Also: core's build.zig installs the shim only into
+its own prefix, so libs' build.zig builds the object itself with the same
+settings; a named lazy path in core (v0.2.0) would remove that copy.
+
+**S8-F34 V (flang-pixi, 2026-12-12; for the M-10 canonicalizer port).**
+conda-forge repodata patches change already-published records (added
+`license_family`: libnghttp2 1.71.0 _1, vc 14.5 _46, vs2022_win-64,
+vs_win-64), and rattler-build copies resolved records into
+info/recipe/rendered_recipe.yaml, so package bytes drift with equal
+payloads (flang CI 48815756463). Spec row agreed by flang, r-zig and libs:
+each `resolved:` record keeps only name, version, build, build_number,
+subdir, fn, channel, sha256, md5, size (url dropped: always channel +
+subdir + "/" + fn; --map normalizes channel); lists sorted by fn. libs
+holds the port's test vectors until the regenerated fixture lands in
+zig-toolchain-core. libs has not yet measured the drift itself (D234
+compares payloads only); to check: one package built twice days apart.
+
+**S8-F35 V. M-19 done on feat-toolchain-core-shim (omega ~/libs/b8-tc,
+2026-12-12).** The wrappers drop every -mtune= (flags.zig droppedCpuFlag;
+-Xclang's value stays; -Xarch_<arch>'s after resolution). Control with raw
+zig cc -target x86_64-windows-gnu -mcpu=baseline, both zigs 0.17.1:
+-mtune=generic fails, -mtune=haswell turns on __AVX2__. Through the
+wrapper: unit tests 42/42 both zigs; zig-toolchain 0.3.0 recipe (shim +
+M-19) builds and passes its tests with both zigs (-mtune=haswell no AVX2,
+-mtune=generic and aarch64 -mtune=cortex-a76 compile).
+
+**S8-F36 V. M-7 done on feat-toolchain-core-shim (omega, 2026-12-12).**
+A Windows compile of one known object gets
+-Xclang -object-file-name=<basename of its -o, or of the -o objOutput
+adds> (flags.zig objectFileName); links, preprocess, several sources
+without -o and `-o -` keep zig-libs.obj. Unit tests 43/43 both zigs;
+recipe (shim + M-19 + M-7) passes with both zigs: S_OBJNAME is
+hello-m7.c.obj, no CMakeFiles/build path, and two directories give the
+same object bytes.
+
+
+**S8-F37 V. M-16 (c) done on feat-toolchain-core-shim, verified on a macOS
+host (omicron ~/libs/b8-libcxx, 2026-12-12).** The wrapper runs zig with
+ZIG_LIBCXX removed (main.zig child_env; the rest of the environment kept);
+pkgtest2 fails a Mach-O smoke executable that loads anything outside
+/usr/lib/ and /System/Library/ (MachoDylibs, systemDylib). conda-forge
+osx-arm64 zig 0.17.1 with libcxx in its env, -target aarch64-macos.13.0:
+ZIG_LIBCXX=shared links @rpath/libc++.1.dylib and the program aborts
+("Library not loaded ... no LC_RPATH's found"), pkgtest2's reader flags it;
+unset, libSystem only and it runs; through zig-toolchain 0.3.0 built
+natively with ZIG_LIBCXX=shared set, libSystem only and it runs. This is
+the first macOS-host run of register C-2 (was from patch source only).
+omega: toolchain unit 43/43 and pkgtest2 unit 8/8 with both zigs; the
+reader on C and C++ hello for both macOS arches, both zigs: libSystem only.
+
+**S8-F38 V (r-zig, omega, 2026-12-12; r-zig b18/omega-t2.txt).** For
+Windows image links, -Wl,-Brepro sets the COFF TimeDateStamp to a content
+hash and wins over SOURCE_DATE_EPOCH: both zigs 0.17.1, x86_64 and
+aarch64-windows-gnu, -s DLL, two dirs: SDE + -Brepro equals -Brepro alone
+(4/4); SDE alone gives SDE; neither gives the wall clock.
+-Wl,--no-insert-timestamp and -Wl,--Brepro are rejected. rzig adds
+-Wl,-Brepro on every Windows image link; libs takes it with M-6 from
+zig-toolchain-core's wrapper core (D249).
+
+**S8-F39 V. Self-review of the 0.3.0 branch (2026-12-12).** One fix: the
+setjmp shim is not added to links with -nostdlib, -nodefaultlibs or
+-nolibc (the shim always references __intrinsic_setjmp; libtool's C++ DLL
+links name their own libraries); no libs recipe passes them. Final run on
+src 06f201a9 (omega ~/libs/b8-tc): toolchain unit 43/43 and pkgtest2 unit
+8/8 with both zigs; Mach-O reader on C/C++ hello for both macOS arches,
+both zigs; zig-toolchain 0.3.0 recipe (M-3, M-19, M-7, M-16) builds and
+passes its tests with conda-forge and upstream zig.
+
+
+**M-17 implementation notes (feat-toolchain-core-shim, 2026-12-12;
+defaults within D250, not user menus, each reversible):**
+- Provenance file at <sub-prefix>/provenance/<pkg>.txt (CONTRACT.md
+  layout updated): 64 recipes forbid <sub>/share/**, licenses/ is for
+  licence texts. Content is path- and time-free (reproducible across
+  hosts): package, zig version, zig binary sha256, fetch-zig archive url
+  and sha256 (from the .complete file beside the zig; "none" for
+  conda-forge zig), zig-toolchain version, zig-toolchain-core tag + tree.
+  zig-toolchain's own: share/zig-toolchain/provenance.txt.
+- pixi: default env ZIG_BIN = .zig-upstream/zig-x86_64-linux-0.17.1/zig;
+  conda-forge-zig env (ZIG_BIN empty, output-conda-forge/) replaces
+  upstream-zig; both envs in one solve group (without it the new env
+  solved to rattler-build 0.81.0 and another conda-forge zig build); the
+  default env's packages are unchanged from main. pixi.lock written with
+  pixi 0.84.2 on omega. Build tasks depend on zig-for-env (fetch-zig.sh
+  --env: nothing when ZIG_BIN is empty).
+- fetch-zig.sh: pins for all six platforms (index.json 0.17.1, equal to
+  flang-pixi's recipe pins), never deletes a directory (an incomplete one
+  stops it with a message).
+- rattler-build test (0.80.2) passes no caller variable to a test
+  script; `secrets: [ZIG_BIN]` does (masked in logs; unset = warning only;
+  omega probe). Every pkgtest script lists it; the test job fetches the
+  runner OS's archive and sets ZIG_BIN for the default leg.
+- Publish guard: a non-noarch package must have
+  ZIG_BIN=*/.zig-upstream/zig-x86_64-linux-*/zig in its rendered recipe.
+- r-consumer win-64: the install and smoke steps continue-on-error
+  (D250 d) until r-zig ships the shim (removed with the build-17 pin,
+  D251).
+
+**S8-F40 V. M-17 end to end (omega ~/libs/b8-tc/m17.log, 2026-12-12).**
+Both pixi envs build zig-toolchain 0.3.0, zig-zlib and zig-libpng (win-64)
+through the pixi tasks, and every package test passes (the default leg's
+smoke links with ZIG_BIN through the test secret). Provenance in each
+package: default leg zig binary sha256 58959f01... with the archive
+https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz,
+sha256 3581863e...; conda-forge-zig leg zig binary 764edb95..., "zig
+archive: none". Control: the default (upstream-built) zig-libpng tested
+without ZIG_BIN (conda-forge zig links the smoke) fails "lld-link: error:
+duplicate symbol: __intrinsic_setjmp" (S8-F21), so D250 b (each leg's
+test links with its own zig) is required, not cosmetic. Two fixes found
+on the way: YAML plain scalars with ": " in the zig-toolchain recipe
+tests (now a block), and six recipes with two commands in one test
+script (both now under content:). ziglang.org downloads were slow from
+omega (87 MB in 15 min): CI caches the unpacked archive per platform
+(key: fetch-zig.sh's hash).
+
+**S8-F41 V. fetch-zig.sh for the test runners' archives (omega,
+2026-12-12).** x86_64-windows (zip, unzip), aarch64-windows (zip, the
+python3 zipfile fallback with unzip hidden) and aarch64-macos (tar.xz)
+download, match their pins, unpack to zig-<platform>-0.17.1/ with a
+.complete record; only `zig version` fails there (not runnable on linux),
+which the runner of that OS runs. --env: empty ZIG_BIN exits 0 without
+fetching; a ZIG_BIN that is not this machine's zig exits 1 before any
+download (moved ahead of the download after this test); a matching one
+passes. An incomplete directory stops it with "remove it and run again".
+Unit tests on the final code: toolchain 45/45, pkgtest2 8/8 with both
+zigs (upstream from the archive), Mach-O reader both arches both zigs.
+Not yet run anywhere: the Windows/macOS runner side (fetch on Git bash /
+macOS, ZIG_BIN as a Windows path into pkgtest2): first proof is the CI run
+of the 0.3.0 PR.
+
+**S8-F42 V (r-zig, delta win2025 VM, 2026-12-12).** rzig with
+zig-toolchain-core's setjmp shim (in its cfguard.o) works at run time on
+Windows Server 2025: lib and main compiled by conda-forge or upstream
+zig, linked by either, 8/8 print "lib_run=7 ok"; an upstream-compiled
+stripped -Brepro DLL linked by conda-forge zig with a conda-forge program
+also runs. Control: the conda-forge link without the shim fails
+"__intrinsic_setjmp was replaced". So r-zig's build 17 (shim) consumes
+libs' upstream-built win-64 archives; libs' r-consumer pin moves to it
+when published (D250 d).
+
+**S8-F43 V. rattler-build 0.80.2 can test a stale package (omega,
+2026-12-12).** After building zig-toolchain-0.3.0-zig_8f473e0_0, its test
+step said "Collecting tests from <RATTLER_CACHE_DIR>/pkgs/zig-toolchain-
+0.3.0-zig_8f473e0_0": an extracted copy left by an earlier run of the same
+build string (the hash covers the variant, not the recipe's test text),
+so it ran the old recipe's tests; the run env itself warned "hash
+mismatch ... trying next layer" and took the new package. CI is not
+exposed (no rattler package cache is kept between runs; each job builds
+a package once). Local reruns: move <cache>/pkgs/<name>-* aside first.
+
+**S8-F44 V. M-6 through zig-toolchain-core main 00111aa (untagged; omega,
+2026-12-12).** libs' wrapper calls core's rewrite (src/shared.zig) before
+its own rules: Facts.debug_inputs from core's debug_info.anyInput (null
+when the words name an @file), _LINK_ in and out through zig's
+environment (the M-16 child env). Copy: git archive 00111aa, tree
+03add42d... (record "tag main-00111aa", to become the release tag).
+Unit tests 49/49 both zigs (4 new: Brepro + NOICF with the caller's
+_LINK_ after, strip only with debug_inputs false and no -g, the shared
+linker table); recipe test with the real wrapper: a Windows link's trace
+has -Wl,-Brepro and "env _LINK_=/OPT:NOICF /VERBOSE", a linux link of a
+-g object keeps its debug info, of a -g0 object gets -Wl,--strip-debug,
+both run. Both pixi envs: zig-toolchain, zig-zlib, zig-libpng (win-64)
+build and pass, provenance in each; the libpng control fails again with
+the duplicate __intrinsic_setjmp.
+
+**S8-F45 V. Independent review of the 0.3.0 branch (2026-12-12).** One
+bug: the setjmp shim object, appended after the caller's words, was read
+as C source when the caller set a language with -x (a configure probe's
+`printf ... | cc -x c - -o conftest.exe`); fixed with `-x none` before
+it when any -x word is present (flags.zig shimWords, a unit test and a
+recipe test of that link). Hardened: fetch-zig.sh takes a mkdir lock per
+archive (30-minute wait) and unpacks under a private name before one
+rename, so two first-time fetches at once (two builds on a fresh
+machine) no longer leave a half-unpacked tree. Checked and kept:
+pkgtest2 already drops ZIG_LIBCXX for its smoke links (S7-F45), so the
+macOS dylib check cannot trip on the conda-forge-zig leg; an empty
+ZIG_BIN secret in the conda-forge-zig env only affects log masking.
+
+**S8-F46 V. r-zig build 17 ships the setjmp shim (2026-12-12).** r-zig
+published every r-zig-* package as 4.6.2 build `_17` in all six subdirs
+(r-zig-pixi publish run 48990738855 on main be37986). Universe's
+repodata, read for each subdir, lists r-zig-slim and r-zig-toolchain
+`_17` beside `_15` and `_16` (win-64 `hb04b5bb_17` and `h1dde4a1_17`).
+Build 17's rzig is the first with zig-toolchain-core's setjmp shim
+(S8-F42), so r-consumer pins `*_17` and its win-64 allowances (D250 d)
+are gone (D251).
+
+**S8-F47 V. zig-toolchain-core v0.2.0 checked in (2026-12-12).** The tag
+is annotated and signed (object f6ae85b) on commit 00111aa, git tree
+df61fc5; it has no GitHub release object. `git archive v0.2.0` is
+identical (diff -r) to the copy checked in from main 00111aa (S8-F44),
+and tools/tree-hash.zig gives the same 03add42d..., so only the record's
+tag line changed (`tag v0.2.0`; the not-a-release note is gone).

@@ -176,6 +176,10 @@ pub fn main(init: std.process.Init) !u8 {
     const a = init.arena.allocator();
     const io = init.io;
     const env = init.environ_map;
+    // the leg's zig for the smoke links (slice8 D250): $ZIG_BIN, which the
+    // default leg's package test sets to upstream zig (a test secret: the
+    // zig that built the package), else the test env's zig
+    const zig_exe: []const u8 = if (env.get("ZIG_BIN")) |z| (if (z.len > 0) z else "zig") else "zig";
     const args: []const []const u8 = try init.minimal.args.toSlice(a);
 
     var o: Options = .{};
@@ -401,7 +405,7 @@ pub fn main(init: std.process.Init) !u8 {
     for (smokes) |src| {
         const exe = try smokeExeName(a, src, arch);
         var argv: std.ArrayList([]const u8) = .empty;
-        try argv.appendSlice(a, &.{ "zig", if (isCxx(src)) "c++" else "cc", "-target", triple, "-O2", src });
+        try argv.appendSlice(a, &.{ zig_exe, if (isCxx(src)) "c++" else "cc", "-target", triple, "-O2", src });
         try argv.appendSlice(a, flags.items);
         try argv.appendSlice(a, &.{ "-o", exe });
         note("link: {s}", .{try mem.join(a, " ", argv.items)});

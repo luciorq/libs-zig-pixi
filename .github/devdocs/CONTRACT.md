@@ -133,7 +133,10 @@ they differ from this summary.
   library); `share/proj` (`proj.db`, `proj.ini` and
   PROJ's other resource files),
   `share/gdal` and `share/poppler` (zig-poppler-data's encoding files,
-  which pdftools copies into itself at install time); `licenses/<pkg>/`.
+  which pdftools copies into itself at install time); `licenses/<pkg>/`;
+  `provenance/zig-<pkg>.txt`: the zig that built the package (version,
+  the zig binary's sha256, the ziglang.org archive and its sha256, the
+  zig-toolchain and zig-toolchain-core versions; slice8 D250).
 - No file is shared with a conda-forge package, and no header name
   collides with one zig ships (CONVENTIONS.md, DESIGN.md 5.4).
 - PROJ and GDAL embed their resource files, so they work without
@@ -346,7 +349,11 @@ and drops Rtools' curl link list where zig-libs does not have it (below).
 Build 15 (2026-12-07, r-zig-pixi run 47829411011; win-64 r-zig-slim
 `hb04b5bb_15`, r-zig-toolchain `h36bc318_15`; win-arm64 `he73fba8_15`,
 `h53de3ed_15`) carries r-zig's SEC-1 fix; build 14 leaves universe.
-This repo's r-consumer pins `*_15` (slice7 D216).
+Build 17 (2026-12-12, r-zig-pixi run 48990738855; win-64 r-zig-slim
+`hb04b5bb_17`, r-zig-toolchain `h1dde4a1_17`; win-arm64 `he73fba8_17`,
+`h148761a_17`) adds zig-toolchain-core's setjmp shim to rzig's x86_64
+Windows links (register M-3), which zig-* archives built with upstream
+zig need (slice8 D250). This repo's r-consumer pins `*_17` (slice8 D251).
 
 - rzig (`zigbuild/tools/rzig/environment.zig`), environment order: R's
   own env's `zig-libs/<triple>` (when it exists), R's env, the

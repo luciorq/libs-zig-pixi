@@ -1,0 +1,7 @@
+# The zig-toolchain-core release checked in under zig-toolchain-core/
+# (https://github.com/luciorq/zig-toolchain-core, slice8 D247 S-2, D248).
+# CI runs `zig run zig-toolchain-core/tools/tree-hash.zig -- zig-toolchain-core`
+# and compares the result with `tree`. To update: replace the directory
+# with the new release's whole tree (with .gitattributes), set both lines.
+tag v0.2.0
+tree 03add42dbf8a7c7ca30b3c4a7d21e98e78595a31d9c2e9a034ad8234a5392dde

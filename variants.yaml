@@ -1,9 +1,10 @@
 # Global pins for every recipe (rattler-build -m variants.yaml).
 #
 # zig: exact. A zig bump rebuilds every package and bumps every build
-# number (D4); the published packages are built with conda-forge's zig
-# (D11), the upstream-zig leg points ZIG_BIN at PyPI ziglang of the same
-# version.
+# number (D4); the published packages are built with upstream zig, the
+# ziglang.org archive of this version (ZIG_BIN, slice8 D242, D250); the
+# gated conda-forge-zig leg builds with conda-forge's zig of the same
+# version (D11).
 zig:
   - "0.17.1"
 
@@ -17,7 +18,7 @@ zig:
 # leaves the wrapper flags, activation script and CMake/meson files as they
 # were keeps the version (PLAN.md D37).
 zig_toolchain:
-  - "0.2.0"
+  - "0.3.0"
 
 # Build tools from conda-forge that shape a package's files: exact, and
 # each recipe that runs one requires `<tool> ==${{ <key> }}`, so the key is

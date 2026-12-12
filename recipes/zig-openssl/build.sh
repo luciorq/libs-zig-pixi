@@ -5,7 +5,8 @@
 # target.
 set -euo pipefail
 : "${ZIG_LIBS_PREFIX:?zig-toolchain activation did not run}"
-# both zigs (D11): $ZIG_BIN when the upstream-zig leg sets it; either way
+# both zigs (D11, slice8 D250): $ZIG_BIN, upstream zig, when the default
+# leg sets it, else the build env's conda-forge zig; either way
 # the zig the wrappers run must be the variant's version
 zig_bin="${ZIG_BIN:-}"; v=$("${zig_bin:-zig}" version)
 echo "zig-openssl: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:-zig}"))"
@@ -98,3 +99,6 @@ case "${target_platform}" in
 esac
 zig-toolchain close-pc "${pc}/libssl.pc" "${pc}/openssl.pc"
 install -Dm644 LICENSE.txt "${ZIG_LIBS_PREFIX}/licenses/openssl/LICENSE.txt"
+
+# which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
+zig-toolchain provenance

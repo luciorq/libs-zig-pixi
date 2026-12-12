@@ -1,0 +1,101 @@
+# zig-toolchain-core
+
+The compiler-wrapper rules, link shims and checks shared by
+[libs-zig-pixi](https://github.com/luciorq/libs-zig-pixi),
+[r-zig-pixi](https://github.com/luciorq/r-zig-pixi) and flang-pixi, so
+that the three repositories build with zig the same way on every OS.
+
+Upstream zig (the ziglang.org release) is the reference. conda-forge's
+zig gets small, isolated workarounds that do nothing with upstream zig.
+The zig version is 0.17.1.
+
+## Contents
+
+| path | what |
+|---|---|
+| `src/shim/setjmp.zig` | x86_64-windows-gnu link shim: objects from upstream zig and from conda-forge zig link together (register M-3) |
+| `src/root.zig` | root of the shared Zig code; the wrapper core lands here (M-1) |
+| `src/rewrite.zig` | `rewrite(allocator, tool, target, env, facts, in)`, the entry point the test table tests; one step per rule group |
+| `src/linker_args.zig` | rule group M-2: linker options zig cc cannot take, out of `-Wl,` and `-Xlinker` |
+| `src/link_rules.zig` | rule groups M-6 and D-10: `-Wl,--strip-debug` on linux and macOS links, `/OPT:NOICF` in `_LINK_` and `-Wl,-Brepro` on Windows image links |
+| `src/debug_info.zig` | whether a link's input objects have debug info, for `Facts.debug_inputs` |
+| `tests/table/` | the shared wrapper test table, its format and its runner (`runner.zig`) |
+| `tests/shim/` | setjmp/longjmp across two objects, linked with the shim |
+| `tools/tree-hash.zig` | one sha256 for a directory tree, to check a vendored copy |
+
+```sh
+zig build        # zig-out/lib/x86_64-windows-gnu/setjmp-shim.o
+zig build test   # unit tests, the test table; zig-out/bin/setjmp-shim-test.exe
+zig build test -Dzig=upstream   # also the table rows for that zig (or conda_forge)
+```
+
+`setjmp-shim-test.exe` prints `lib_run=7` and `ok` on Windows.
+
+## The wrapper rules
+
+A compiler wrapper calls one function on the words it gives zig, before
+its own defaults:
+
+```zig
+const ztc = @import("ztc"); // src/root.zig
+const facts: ztc.Facts = .{ .debug_inputs = ztc.debug_info.anyInput(io, words) };
+const out = switch (try ztc.rewrite(arena, .cc, "x86_64-linux-gnu", env, facts, words)) {
+    .out => |o| o,
+    .fail => |msg| return fail(msg), // the caller's: stop the build with msg
+};
+// run `zig cc` with out.words, with each pair of out.env set
+```
+
+- `env` is the caller's environment as name and value pairs
+  (`ztc.Env`); rules read it (the NOICF rule reads `_LINK_`).
+- `facts` (`ztc.Facts`) is what the caller knows that the words do not
+  say. `debug_inputs`: whether an input object has debug info; null
+  (the default) when the caller did not look, and then the strip rule
+  does nothing. `ztc.debug_info.anyInput(io, words)` computes it; it
+  does not expand response files (`@file`).
+- `out.words` are the words for zig; `out.env` the variables to set for
+  it (name and value pairs; the value already includes the caller's,
+  where a rule keeps it).
+
+The rule groups and their order are in `src/rewrite.zig`; each group's
+reasons are in its file. Changes since v0.1.0: `rewrite` takes `facts`
+before `in`, and `Result.out` is `ztc.Out` (`words`, `env`) instead of
+the words alone.
+
+## The setjmp shim
+
+conda-forge's zig patches MinGW's `setjmp.h` (`mingw-setjmp-no-crtimp`),
+so on x86_64 Windows its objects call `_setjmp`, which its libmingw32
+provides. Objects from upstream zig call the CRT import
+`__imp__setjmp`. When conda-forge's zig links both kinds, lld fails
+with `__intrinsic_setjmp was replaced`.
+
+The shim defines `__imp__setjmp` and points it at
+`__intrinsic_setjmp`. Each link then resolves setjmp the way that zig's
+own programs do: upstream zig imports it from the CRT, conda-forge's
+zig takes libmingw32's. It is safe in every x86_64-windows-gnu link with
+either zig. Both zigs build it to the same bytes. Link it as an object,
+or as an archive member, which is pulled in only when `__imp__setjmp`
+is undefined. aarch64 needs nothing.
+
+Tested: objects from either zig, linked by either zig (8 combinations),
+run on Windows Server 2025.
+
+## Vendoring
+
+Each repository checks in a copy of a tagged release (decision S-2):
+
+1. Copy the release's tree to the repository's vendor directory.
+2. Record the tag and the tree hash beside it.
+3. In CI, run `zig run tools/tree-hash.zig -- <vendor dir>` and compare
+   with the recorded hash.
+
+The tree hash of a release is in its release notes. Copy the whole
+tree, including `.gitattributes`: it turns off end-of-line conversion
+for the copy, so a Windows checkout with `core.autocrlf=true` gives the
+same bytes as a Linux one. The executable bit and empty directories do not
+count; paths use `/` on every OS and sort by their UTF-8 bytes.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

@@ -4,6 +4,7 @@
 //!     <p>/bin/zig-toolchain
 //!     <p>/share/zig-toolchain/<triple>.cmake, <triple>.ini   (CMake toolchain, meson cross files)
 //!     <p>/etc/conda/activate.d/zig-toolchain_activate.sh     (rattler-build build env)
+//!     <p>/lib/zig-toolchain/x86_64-windows-gnu/setjmp-shim.o (wrappers add it to win-64 links)
 //!   zig build test
 //!
 //! The triple-named links (<p>/bin/<triple>-<tool> -> zig-toolchain) are made
@@ -21,6 +22,15 @@ pub fn build(b: *std.Build) void {
         // no debug info in a release binary (4.3 MB -> about 1 MB)
         .strip = optimize != .debug,
     });
+    // the checked-in zig-toolchain-core release's tag and tree hash, for
+    // `zig-toolchain provenance` (src/provenance.zig)
+    mod.addAnonymousImport("zig_toolchain_core_txt", .{ .root_source_file = b.path("vendor/zig-toolchain-core.txt") });
+    // the shared rules (src/shared.zig): the checked-in release's root
+    mod.addImport("zig_toolchain_core", b.createModule(.{
+        .root_source_file = b.path("vendor/zig-toolchain-core/src/root.zig"),
+        .target = target,
+        .optimize = optimize,
+    }));
     const exe = b.addExecutable(.{ .name = "zig-toolchain", .root_module = mod });
     b.installArtifact(exe);
 
@@ -31,6 +41,22 @@ pub fn build(b: *std.Build) void {
         b.getInstallStep().dependOn(&b.addInstallFile(b.path(b.fmt("share/{s}", .{ini})), b.fmt("share/zig-toolchain/{s}", .{ini})).step);
     }
     b.getInstallStep().dependOn(&b.addInstallFile(b.path("share/activate.sh"), "etc/conda/activate.d/zig-toolchain_activate.sh").step);
+
+    // the setjmp shim that the wrappers add to x86_64 Windows executable
+    // and DLL links (register M-3, D248), from the checked-in
+    // zig-toolchain-core release (vendor/zig-toolchain-core.txt), built as
+    // that repository's build.zig builds it: ReleaseSmall, stripped, so its
+    // bytes depend only on the source and the zig
+    const shim = b.addObject(.{
+        .name = "setjmp-shim",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("vendor/zig-toolchain-core/src/shim/setjmp.zig"),
+            .target = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .windows, .abi = .gnu }),
+            .optimize = .ReleaseSmall,
+            .strip = true,
+        }),
+    });
+    b.getInstallStep().dependOn(&b.addInstallFile(shim.getEmittedBin(), "lib/zig-toolchain/x86_64-windows-gnu/setjmp-shim.o").step);
 
     const tests = b.addTest(.{ .root_module = mod });
     const run_tests = b.addRunArtifact(tests);

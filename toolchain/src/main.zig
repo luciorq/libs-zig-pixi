@@ -9,7 +9,11 @@
 //!                               resolved for the target; macOS C++ gets
 //!                               -D__need_float_float=; an executable link,
 //!                               and on Windows a DLL link, without -g gets
-//!                               -s; flags.zig)
+//!                               -s; an x86_64 Windows executable or DLL
+//!                               link gets zig-toolchain-core's setjmp
+//!                               shim object, <prefix>/lib/zig-toolchain/
+//!                               x86_64-windows-gnu/setjmp-shim.o, D248;
+//!                               flags.zig)
 //!   <triple>-ar, <triple>-ranlib  zig ar|ranlib <args>
 //!   <triple>-dlltool            zig dlltool, GNU's options translated (binutils.zig)
 //!   <triple>-windres            zig rc, GNU windres' options translated (binutils.zig);
@@ -41,6 +45,9 @@
 //!                                                             across subdirs, compared with
 //!                                                             a published channel (alignment.zig)
 //!   zig-toolchain <triple>-<tool> <args>...                   the tool, by name
+//!   zig-toolchain provenance [--out <file>]                   which zig built this package:
+//!                                                             <sub-prefix>/provenance/<pkg>.txt
+//!                                                             (provenance.zig, slice8 D250)
 //!   zig-toolchain pe-machine <file>...                        a PE/COFF file's machine
 //!   zig-toolchain obj-machine <file>...                       a PE/COFF, ELF or Mach-O file's
 //!                                                             format and machine: `<file>: pe x86_64`
@@ -51,12 +58,17 @@
 //!                                                             no dlltool, windres, rc for a
 //!                                                             linux or macOS triple)
 //!
-//! zig is $ZIG_BIN when set and not empty (both zigs, decision D11: the
-//! upstream-zig leg points it at PyPI ziglang's zig), else `zig` on PATH.
+//! zig is $ZIG_BIN when set and not empty (both zigs, decision D11; the
+//! default leg points it at upstream zig, the ziglang.org archive, slice8
+//! D242, D250), else `zig` on PATH.
 //! ZIG_TOOLCHAIN_TRACE=1 prints `zig-toolchain: using <zig>` and the
 //! command to stderr before running it. On posix the wrapper replaces
 //! itself with zig (execve); elsewhere it runs zig and passes on its exit
-//! code.
+//! code. zig runs without ZIG_LIBCXX in its environment (register M-16):
+//! conda-forge's macOS-host zig links the env's shared libc++
+//! (@rpath/libc++.1.dylib) for a darwin target when it is exactly
+//! `shared`, which conda-forge's zig activation sets under CONDA_BUILD
+//! (r-zig register C-2). Upstream zig and linux-host zig never read it.
 const std = @import("std");
 const builtin = @import("builtin");
 const mem = std.mem;
@@ -67,8 +79,10 @@ const binutils = @import("binutils.zig");
 const closepc = @import("closepc.zig");
 const alignment = @import("alignment.zig");
 const configure = @import("configure.zig");
+const provenance = @import("provenance.zig");
+const shared = @import("shared.zig");
 
-pub const version = "0.2.0";
+pub const version = "0.3.0";
 
 const Tool = enum {
     cc,
@@ -140,6 +154,7 @@ const usage_text =
     \\       zig-toolchain close-pc [--libs "<words>"] <file.pc>...
     \\       zig-toolchain configure <configure script> [args...]
     \\       zig-toolchain check-alignment [--expect <subdir>,...] [--published <channel>] <dir>...
+    \\       zig-toolchain provenance [--out <file>]
     \\       zig-toolchain pe-machine <file>...
     \\       zig-toolchain obj-machine <file>...
     \\       zig-toolchain version
@@ -167,6 +182,7 @@ pub fn main(init: std.process.Init) !u8 {
     if (mem.eql(u8, sub, "close-pc")) return closepc.run(io, a, args[2..]);
     if (mem.eql(u8, sub, "check-alignment")) return alignment.run(io, a, args[2..]);
     if (mem.eql(u8, sub, "configure")) return configure.run(io, a, init.environ_map, zigPath(init.environ_map), args[2..]);
+    if (mem.eql(u8, sub, "provenance")) return provenance.run(io, a, init.environ_map, zigPath(init.environ_map), version, args[2..]);
     if (mem.eql(u8, sub, "pe-machine")) return peMachine(io, a, args[2..]);
     if (mem.eql(u8, sub, "obj-machine")) return objMachine(io, a, args[2..]);
     if (mem.eql(u8, sub, "triples")) {
@@ -241,9 +257,20 @@ fn runTool(init: std.process.Init, c: Call, rest: []const []const u8) !u8 {
         Io.File.stdout().writeStreamingAll(io, line) catch return 1;
         return 0;
     };
+    // cc and c++: zig-toolchain-core's shared rules first (shared.zig:
+    // the linker table, strip, NOICF, -Brepro), then libs' own
+    var zig_env: []const [2][]const u8 = &.{};
     const tail: []const []const u8 = switch (c.tool) {
-        .cc => try flags.compilerArgs(a, "cc", c.target, rest),
-        .cxx => try flags.compilerArgs(a, "c++", c.target, rest),
+        .cc, .cxx => blk: {
+            const lang: []const u8 = if (c.tool == .cxx) "c++" else "cc";
+            const debug_inputs: ?bool = if (shared.canReadInputs(rest)) shared.core.debug_info.anyInput(io, rest) else null;
+            const s = shared.rewrite(a, lang, c.target, env.get("_LINK_"), debug_inputs, rest) catch |err| switch (err) {
+                error.Refused => return 1,
+                else => |e| return e,
+            };
+            zig_env = s.env;
+            break :blk try flags.compilerArgs(a, lang, c.target, s.words);
+        },
         .ar => try mem.concat(a, []const u8, &.{ &.{"ar"}, rest }),
         .ranlib => try mem.concat(a, []const u8, &.{ &.{"ranlib"}, rest }),
         .dlltool => binutils.dlltoolArgv(a, c.target.arch, rest) catch |err| return if (err == error.Usage) 2 else err,
@@ -251,7 +278,12 @@ fn runTool(init: std.process.Init, c: Call, rest: []const []const u8) !u8 {
         .rc => try mem.concat(a, []const u8, &.{ &.{ "rc", "/:target", c.target.arch.rc() }, rest }),
         .strip, .unsupported => unreachable,
     };
-    const argv = try mem.concat(a, []const u8, &.{ &.{zig}, tail });
+    // the setjmp shim on x86_64 Windows executable and DLL links (D248)
+    const shim: []const []const u8 = if ((c.tool == .cc or c.tool == .cxx) and flags.wantsSetjmpShim(c.target, rest))
+        try flags.shimWords(a, rest, setjmpShimPath(io, a) orelse return 1)
+    else
+        &.{};
+    const argv = try mem.concat(a, []const u8, &.{ &.{zig}, tail, shim });
 
     if (env.get("ZIG_TOOLCHAIN_TRACE")) |v| if (v.len > 0 and !mem.eql(u8, v, "0")) {
         var line: std.ArrayList(u8) = .empty;
@@ -260,18 +292,49 @@ fn runTool(init: std.process.Init, c: Call, rest: []const []const u8) !u8 {
             try line.appendSlice(a, x);
         }
         std.debug.print("zig-toolchain: using {s}\nzig-toolchain: {s}\n", .{ which(io, a, env, zig), line.items });
+        for (zig_env) |kv| std.debug.print("zig-toolchain: env {s}={s}\n", .{ kv[0], kv[1] });
     };
 
+    // without ZIG_LIBCXX (M-16), with the shared rules' variables (_LINK_);
+    // the environment as it is otherwise
+    var trimmed: std.process.Environ.Map = undefined;
+    const child_env: ?*const std.process.Environ.Map = if (env.get("ZIG_LIBCXX") != null or zig_env.len > 0) blk: {
+        trimmed = try env.clone(a);
+        _ = trimmed.swapRemove("ZIG_LIBCXX");
+        for (zig_env) |kv| try trimmed.put(kv[0], kv[1]);
+        break :blk &trimmed;
+    } else null;
+
     if (builtin.os.tag == .windows) {
-        var child = std.process.spawn(io, .{ .argv = argv }) catch |err| return cannotRun(zig, err);
+        var child = std.process.spawn(io, .{ .argv = argv, .environ_map = child_env }) catch |err| return cannotRun(zig, err);
         const term = child.wait(io) catch return 1;
         return switch (term) {
             .exited => |code| code,
             else => 1,
         };
     }
-    const err = std.process.replace(io, .{ .argv = argv });
+    const err = std.process.replace(io, .{ .argv = argv, .environ_map = child_env });
     return cannotRun(zig, err);
+}
+
+/// Where the build installs the setjmp shim, relative to the install
+/// prefix (build.zig); the wrapper is <prefix>/bin/zig-toolchain.
+pub const setjmp_shim_rel = "lib/zig-toolchain/x86_64-windows-gnu/setjmp-shim.o";
+
+/// <prefix>/lib/zig-toolchain/x86_64-windows-gnu/setjmp-shim.o, from this
+/// binary's own path (symlinks resolved, so a triple-named link finds it
+/// too), or null with a message when it is missing.
+fn setjmpShimPath(io: Io, a: mem.Allocator) ?[]const u8 {
+    const bin = std.process.executableDirPathAlloc(io, a) catch |err| {
+        std.debug.print("zig-toolchain: cannot find its own path: {t}\n", .{err});
+        return null;
+    };
+    const p = std.fs.path.join(a, &.{ std.fs.path.dirname(bin) orelse bin, setjmp_shim_rel }) catch return null;
+    Io.Dir.cwd().access(io, p, .{}) catch |err| {
+        std.debug.print("zig-toolchain: missing {s} ({t}); reinstall zig-toolchain\n", .{ p, err });
+        return null;
+    };
+    return p;
 }
 
 /// `zig-toolchain pe-machine <file>...`: each PE image's or COFF object's
@@ -389,6 +452,8 @@ test {
     _ = closepc;
     _ = alignment;
     _ = configure;
+    _ = provenance;
+    _ = shared;
 }
 
 test "names" {

@@ -60,8 +60,9 @@ build:
   script:
     file: build.sh
     env:
-      # both zigs (D11): the upstream-zig leg sets ZIG_BIN to PyPI
-      # ziglang's zig; empty means the build env's conda-forge zig
+      # both zigs (D11, slice8 D250): the default leg sets ZIG_BIN to
+      # upstream zig (the ziglang.org archive, D242); empty (the
+      # conda-forge-zig leg) means the build env's conda-forge zig
       ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
       ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
       # zig's global cache shared across recipes (CI; slice2 D115); empty
@@ -130,7 +131,12 @@ tests:
   # and arch; on linux it also links into a shared object). One plain
   # command for bash (linux) and cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -DU_STATIC_IMPLEMENTATION --require -licuuc --require -l${{ i18n }} --require -l${{ data }} --require -licuio --require -lc++ --forbid -lstdc++ ${{ zt }} icu-uc,icu-i18n,icu-io zig-libs-tests/smoke/icu.c
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -DU_STATIC_IMPLEMENTATION --require -licuuc --require -l${{ i18n }} --require -l${{ data }} --require -licuio --require -lc++ --forbid -lstdc++ ${{ zt }} icu-uc,icu-i18n,icu-io zig-libs-tests/smoke/icu.c
+      # the zig that built the package, for the smoke links (slice8
+      # D250): rattler-build test passes no other caller variable
+      secrets:
+        - ZIG_BIN
     files:
       source:
         - zig-libs-tests/pkgtest2.zig
@@ -144,7 +150,12 @@ tests:
   # full data, and tests/smoke/icu-coll.c (R's ICU calls; per locale the
   # order its tailoring decides: de, de phonebook, sv, ja, zh, root)
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -DU_STATIC_IMPLEMENTATION --require -licuuc --require -l${{ i18n }} --require -l${{ data }}-coll --forbid -l${{ data }} --forbid -licuio --require -lc++ --forbid -lstdc++ ${{ zt }} icu-coll zig-libs-tests/smoke/icu-coll.c
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -DU_STATIC_IMPLEMENTATION --require -licuuc --require -l${{ i18n }} --require -l${{ data }}-coll --forbid -l${{ data }} --forbid -licuio --require -lc++ --forbid -lstdc++ ${{ zt }} icu-coll zig-libs-tests/smoke/icu-coll.c
+      # the zig that built the package, for the smoke links (slice8
+      # D250): rattler-build test passes no other caller variable
+      secrets:
+        - ZIG_BIN
     files:
       source:
         - zig-libs-tests/pkgtest2.zig

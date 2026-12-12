@@ -6,7 +6,8 @@
 set -euo pipefail
 : "${ZIG_LIBS_PREFIX:?zig-toolchain activation did not run}"
 : "${ZIG_LIBS_DESTDIR:?zig-toolchain activation did not run}"
-# both zigs (D11): $ZIG_BIN when the upstream-zig leg sets it; either way
+# both zigs (D11, slice8 D250): $ZIG_BIN, upstream zig, when the default
+# leg sets it, else the build env's conda-forge zig; either way
 # the zig the wrappers run must be the variant's version
 zig_bin="${ZIG_BIN:-}"; v=$("${zig_bin:-zig}" version)
 echo "zig-libffi: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:-zig}"))"
@@ -42,3 +43,6 @@ rmdir "$z/share" 2>/dev/null || true
 # _MSC_VER`), so a MinGW consumer needs no define.
 zig-toolchain close-pc "$z/lib/pkgconfig/libffi.pc"
 install -Dm644 LICENSE "$z/licenses/libffi/LICENSE"
+
+# which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
+zig-toolchain provenance

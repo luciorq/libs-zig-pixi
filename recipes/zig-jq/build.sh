@@ -7,7 +7,8 @@
 # stays on, jq's default and as Rtools45 (its libjq.a has decNumber.o).
 set -euo pipefail
 : "${ZIG_LIBS_PREFIX:?zig-toolchain activation did not run}"
-# both zigs (D11): $ZIG_BIN when the upstream-zig leg sets it; either way
+# both zigs (D11, slice8 D250): $ZIG_BIN, upstream zig, when the default
+# leg sets it, else the build env's conda-forge zig; either way
 # the zig the wrappers run must be the variant's version
 zig_bin="${ZIG_BIN:-}"; v=$("${zig_bin:-zig}" version)
 echo "zig-jq: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:-zig}"))"
@@ -95,3 +96,6 @@ Requires: libjq
 PC
 zig-toolchain close-pc "$z/lib/pkgconfig/jq.pc"
 install -Dm644 COPYING "$z/licenses/jq/COPYING"
+
+# which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
+zig-toolchain provenance

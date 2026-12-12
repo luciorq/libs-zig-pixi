@@ -2,16 +2,17 @@ name: which zig
 description: >
   List the zig each build.sh ran (its line "<pkg>: ZIG_BIN='...' zig
   version: ... (<path>)") from a build log into the log and the step
-  summary, and fail unless every build ran the env's zig: the build env's
-  conda-forge zig (ZIG_BIN empty) for default, PyPI ziglang's for
-  upstream-zig (decisions D11, D25).
+  summary, and fail unless every build ran the env's zig: the ziglang.org
+  archive's (.zig-upstream/zig-<arch>-linux-<version>/zig) for default,
+  the build env's conda-forge zig (ZIG_BIN empty) for conda-forge-zig
+  (decisions D11, D25; slice8 D242, D250).
 
 inputs:
   log:
     description: The build log (the build step's output, tee'd)
     required: true
   env:
-    description: The pixi environment that built (default | upstream-zig)
+    description: The pixi environment that built (default | conda-forge-zig)
     required: true
 
 runs:
@@ -25,8 +26,8 @@ runs:
         lines=$(grep -o "zig-[a-z0-9_-]*: ZIG_BIN='[^']*' zig version: [0-9.]* ([^)]*)" "$LOG" | sort -u || true)
         { echo "#### zig of the $PIXI_ENV builds"; echo '```'; printf '%s\n' "$lines"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
         case "$PIXI_ENV" in
-          upstream-zig) want="ZIG_BIN='[^']*/ziglang/zig' " ;;
-          *) want="ZIG_BIN='' " ;;
+          conda-forge-zig) want="ZIG_BIN='' " ;;
+          *) want="ZIG_BIN='[^']*/\.zig-upstream/zig-[a-z0-9_]*-linux-[0-9.]*/zig' " ;;
         esac
         if [ -z "$lines" ]; then echo "::error::no ZIG_BIN line in $LOG"; exit 1; fi
         if printf '%s\n' "$lines" | grep -v "$want"; then

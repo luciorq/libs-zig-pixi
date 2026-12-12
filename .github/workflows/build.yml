@@ -2,7 +2,7 @@ name: build
 
 # The CI of milestone M0 and slice 1 (DESIGN.md 9.1, .github/devdocs/m0/PLAN.md):
 #
-#   plan        the legs: default, plus upstream-zig when gated; and the
+#   plan        the legs: default, plus conda-forge-zig when gated; and the
 #               library recipes this run builds (slice2 PLAN.md D129):
 #               .github/scripts/plan-recipes.py renders every recipe of
 #               pixi.toml's build-libs list and builds the ones whose file
@@ -33,12 +33,15 @@ name: build
 # cross, test, r-consumer and alignment run only when plan selected at
 # least one recipe; publish then still uploads a new zig-toolchain.
 #
-# Each leg runs once per pixi environment: `default` (conda-forge zig, what
-# would be published) always; `upstream-zig` (PyPI ziglang through ZIG_BIN,
-# the reference zig, D11) only as the gated release check: a pull request
-# labelled `upstream-zig` or `full-ci`, or a dispatch with upstream_zig.
-# Its packages carry the same file names, so they live in their own output
-# dir and artifacts (channel-<subdir>-upstream-zig) and are never published.
+# Each leg runs once per pixi environment: `default` (upstream zig, the
+# ziglang.org 0.17.1 archive through ZIG_BIN, sha256 pinned: the release
+# zig and what is published; slice8 D242, D250) always; `conda-forge-zig`
+# (ZIG_BIN empty: the build env's conda-forge zig, D11) only as the gated
+# check: a pull request labelled `conda-forge-zig` or `full-ci`, or a
+# dispatch with conda_forge_zig. Its packages carry the same file names, so
+# they live in their own output dir and artifacts
+# (channel-<subdir>-conda-forge-zig) and are never published. Each leg's
+# package tests link with that leg's zig (D250).
 # pixi.toml holds every build command; this file calls `pixi run --locked
 # <task>`, so CI never writes pixi.lock. The Windows legs have no locked
 # env (DESIGN 3), and publish needs none: they run rattler-build through
@@ -51,7 +54,7 @@ on:
       - ".github/devdocs/**"
       - "LICENSE"
   pull_request:
-    # labeled: adding `upstream-zig` or `full-ci` starts the gated legs at
+    # labeled: adding `conda-forge-zig` or `full-ci` starts the gated legs at
     # once; any other label starts nothing (the plan job's condition)
     types: [opened, synchronize, reopened, labeled]
     paths-ignore:
@@ -60,8 +63,8 @@ on:
       - "LICENSE"
   workflow_dispatch:
     inputs:
-      upstream_zig:
-        description: Also build and test with upstream zig (PyPI ziglang via ZIG_BIN)
+      conda_forge_zig:
+        description: Also build and test with conda-forge's zig (ZIG_BIN empty, D250)
         type: boolean
         default: false
       recipes:
@@ -77,7 +80,7 @@ on:
 # Runs on main are not cancelled. A `labeled` event for another label gets
 # a group of its own, so it cannot cancel a running build.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}${{ (github.event.action == 'labeled' && github.event.label.name != 'upstream-zig' && github.event.label.name != 'full-ci') && format('-{0}', github.run_id) || '' }}
+  group: ${{ github.workflow }}-${{ github.ref }}${{ (github.event.action == 'labeled' && github.event.label.name != 'conda-forge-zig' && github.event.label.name != 'full-ci') && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -89,10 +92,10 @@ defaults:
 
 env:
   # rattler-build's output dir and local channel per env (pixi.toml reads
-  # these; the default env's LIBS_ZIG_OUT, the upstream-zig env's
-  # LIBS_ZIG_OUT_UPSTREAM)
+  # these; the default env's LIBS_ZIG_OUT, the conda-forge-zig env's
+  # LIBS_ZIG_OUT_CONDA_FORGE)
   LIBS_ZIG_OUT: ${{ github.workspace }}/out/default
-  LIBS_ZIG_OUT_UPSTREAM: ${{ github.workspace }}/out/upstream-zig
+  LIBS_ZIG_OUT_CONDA_FORGE: ${{ github.workspace }}/out/conda-forge-zig
   # the rattler-build pixi.lock has (bump both together); the Windows legs
   # run it with pixi exec
   RATTLER_BUILD_VERSION: "0.80.2"
@@ -102,7 +105,7 @@ jobs:
     name: plan (legs)
     if: >-
       github.event.action != 'labeled' ||
-      github.event.label.name == 'upstream-zig' || github.event.label.name == 'full-ci'
+      github.event.label.name == 'conda-forge-zig' || github.event.label.name == 'full-ci'
     runs-on: ubuntu-latest
     # rendering 35 recipes for 2 subdirs and fetching their published files
     # took 3 minutes on gamma
@@ -119,17 +122,17 @@ jobs:
       unix: ${{ steps.recipes.outputs.unix }}
       subdirs: ${{ steps.recipes.outputs.subdirs }}
     steps:
-      - name: Legs (default; upstream-zig when gated)
+      - name: Legs (default; conda-forge-zig when gated)
         id: legs
         env:
-          UPSTREAM: >-
-            ${{ (github.event_name == 'workflow_dispatch' && inputs.upstream_zig) ||
+          CONDA_FORGE: >-
+            ${{ (github.event_name == 'workflow_dispatch' && inputs.conda_forge_zig) ||
             (github.event_name == 'pull_request' &&
-            (contains(github.event.pull_request.labels.*.name, 'upstream-zig') ||
+            (contains(github.event.pull_request.labels.*.name, 'conda-forge-zig') ||
             contains(github.event.pull_request.labels.*.name, 'full-ci'))) }}
         run: |
-          if [ "$UPSTREAM" = true ]; then
-            echo 'envs=["default","upstream-zig"]' >> "$GITHUB_OUTPUT"
+          if [ "$CONDA_FORGE" = true ]; then
+            echo 'envs=["default","conda-forge-zig"]' >> "$GITHUB_OUTPUT"
           else
             echo 'envs=["default"]' >> "$GITHUB_OUTPUT"
           fi
@@ -157,7 +160,7 @@ jobs:
           [ "$FULL" = true ] && args+=(--full)
           python3 -I .github/scripts/plan-recipes.py "${args[@]}"
 
-  # One leg per env, so a failed upstream-zig build never hides the default
+  # One leg per env, so a failed conda-forge-zig build never hides the default
   # results and the other way round (D34 amendment, PLAN.md). The later
   # jobs gate on plan only; a leg whose toolchain failed fails at its own
   # artifact download.
@@ -183,11 +186,19 @@ jobs:
           environments: ${{ matrix.env }}
           cache: true
           cache-write: ${{ github.event_name == 'push' && github.ref_name == 'main' }}
+      # upstream zig (D250): the unpacked ziglang.org archive, kept between
+      # runs (one download per pin, not one per job: ziglang.org can be
+      # slow); fetch-zig.sh (zig-for-env) checks it and fetches on a miss
+      - uses: actions/cache@v6.1.0
+        if: matrix.env == 'default'
+        with:
+          path: .zig-upstream
+          key: zig-upstream-x86_64-linux-${{ hashFiles('.github/scripts/fetch-zig.sh') }}
       - name: Build zig-toolchain
         run: pixi run --locked -e "$PIXI_ENV" build-toolchain 2>&1 | tee build.log
       # the noarch packages (slice6 D164): data only, built every run; the
       # publish job uploads one only when its file is new (D96). The
-      # default leg only: upstream zig does not touch them.
+      # default leg only: zig does not touch them.
       - name: Build the noarch packages
         if: matrix.env == 'default'
         run: pixi run --locked -e "$PIXI_ENV" build-noarch
@@ -253,6 +264,14 @@ jobs:
           environments: ${{ matrix.env }}
           cache: true
           cache-write: ${{ github.event_name == 'push' && github.ref_name == 'main' }}
+      # upstream zig (D250): the unpacked ziglang.org archive, kept between
+      # runs (one download per pin, not one per job: ziglang.org can be
+      # slow); fetch-zig.sh (zig-for-env) checks it and fetches on a miss
+      - uses: actions/cache@v6.1.0
+        if: matrix.env == 'default'
+        with:
+          path: .zig-upstream
+          key: zig-upstream-x86_64-linux-${{ hashFiles('.github/scripts/fetch-zig.sh') }}
       # kept between runs as setup-pixi's cache: written on main only, read
       # everywhere; zig's cache is content addressed, so an older one is
       # only a smaller head start
@@ -361,6 +380,14 @@ jobs:
           environments: ${{ matrix.env }}
           cache: true
           cache-write: ${{ github.event_name == 'push' && github.ref_name == 'main' }}
+      # upstream zig (D250): the unpacked ziglang.org archive, kept between
+      # runs (one download per pin, not one per job: ziglang.org can be
+      # slow); fetch-zig.sh (zig-for-env) checks it and fetches on a miss
+      - uses: actions/cache@v6.1.0
+        if: matrix.env == 'default'
+        with:
+          path: .zig-upstream
+          key: zig-upstream-x86_64-linux-${{ hashFiles('.github/scripts/fetch-zig.sh') }}
       # kept between runs as setup-pixi's cache: written on main only, read
       # everywhere; zig's cache is content addressed, so an older one is
       # only a smaller head start
@@ -487,9 +514,36 @@ jobs:
           restore-keys: |
             zig-test-${{ matrix.subdir }}-${{ matrix.env }}-${{ hashFiles('variants.yaml', 'tests/pkgtest.zig', 'tests/pkgtest2.zig') }}-
             zig-test-${{ matrix.subdir }}-${{ matrix.env }}-
+      # The leg's zig for the package tests' smoke links (D250): the default
+      # leg's packages were built with upstream zig, so their tests link
+      # with it too (never mixed: an upstream-built win-64 archive that
+      # uses setjmp does not link with conda-forge zig, slice8 S8-F21),
+      # the archive for this runner's OS and arch, sha256 pinned. The
+      # recipes pass ZIG_BIN to pkgtest2 as a test secret (rattler-build
+      # test passes no other caller variable). The conda-forge-zig leg
+      # leaves it unset: pkgtest2 then links with the test env's zig.
+      - uses: actions/cache@v6.1.0
+        if: matrix.env == 'default'
+        with:
+          path: ${{ runner.temp }}/zig-upstream
+          key: zig-upstream-${{ matrix.subdir }}-${{ hashFiles('.github/scripts/fetch-zig.sh') }}
+      - name: Upstream zig for the package tests
+        if: matrix.env == 'default'
+        run: |
+          case "$SUBDIR" in
+            win-64) p=x86_64-windows ;; win-arm64) p=aarch64-windows ;;
+            linux-64) p=x86_64-linux ;; linux-aarch64) p=aarch64-linux ;;
+            osx-64) p=x86_64-macos ;; osx-arm64) p=aarch64-macos ;;
+          esac
+          t=$RUNNER_TEMP
+          [ "$RUNNER_OS" = Windows ] && t=$(cygpath -u "$t")
+          z=$(ZIG_UPSTREAM_DIR="$t/zig-upstream" bash .github/scripts/fetch-zig.sh "$p")
+          echo "ZIG_BIN=$z" >> "$GITHUB_ENV"
       # Each package's stored tests (recipes/*/recipe.yaml `tests:`): for a
-      # library, tests/pkgtest.zig, run with this subdir's conda-forge zig,
-      # pkgconf (and llvm-tools for the C++ libraries), which links the
+      # library, tests/pkgtest2.zig (zig-libgnurx: tests/pkgtest.zig), run
+      # with this subdir's conda-forge zig,
+      # its smoke links with ZIG_BIN when set (above), pkgconf (and
+      # llvm-tools for the C++ libraries), which links the
       # smoke sources with `pkgconf --cflags --libs` of the installed
       # package and its zig-* dependencies (from the same channel) and runs
       # them; dependencies this run did not build come from universe.
@@ -549,7 +603,7 @@ jobs:
   # builds), the other sysdeps from conda-forge. tests/r/install.R installs
   # the packages and their dependencies from CRAN sources, then
   # tests/r/smoke.R runs one check per library. Default leg only for now
-  # (D113); the upstream-zig leg comes later. No lock: a throwaway
+  # (D113); the conda-forge-zig leg does not run it. No lock: a throwaway
   # manifest in RUNNER_TEMP.
   #
   # Required since r-zig build 12 (universe, 2026-11-24; slice2 PLAN.md
@@ -560,7 +614,10 @@ jobs:
   # (2026-11-30) puts zig-libs' bin/ (zig-protobuf's protoc) on R CMD's
   # PATH, so the job no longer does (slice3 PLAN.md D134). Pinned *_15
   # since 2026-12-07: build 15 carries r-zig's SEC-1 fix and r-zig
-  # deletes build 14 from universe (slice7 D216).
+  # deletes build 14 from universe (slice7 D216). Pinned *_17 since
+  # 2026-12-12: build 17's rzig adds zig-toolchain-core's setjmp shim to
+  # win-64 links, which upstream-built archives that use setjmp (libpng,
+  # poppler) need under r-zig's conda-forge zig (slice8 D250, D251).
   r-consumer:
     name: r-consumer ${{ matrix.subdir }}
     needs: [plan, cross]
@@ -644,8 +701,9 @@ jobs:
             echo
             echo '[dependencies]'
             # build 14 and later: zig-libs in R_TOOLS_SOFT and LOCAL_SOFT, its
-            # bin/ on R CMD's PATH (CONTRACT 6); build 15: SEC-1 (D216)
-            for p in r-zig-slim r-zig-toolchain; do echo "$p = { version = \"==4.6.2\", build = \"*_15\" }"; done
+            # bin/ on R CMD's PATH (CONTRACT 6); build 15: SEC-1 (D216);
+            # build 17: the setjmp link shim (slice8 D251)
+            for p in r-zig-slim r-zig-toolchain; do echo "$p = { version = \"==4.6.2\", build = \"*_17\" }"; done
             for p in pkg-config $ZIG_LIBS $SYSDEPS; do echo "$p = \"*\""; done
           } > "$ws/pixi.toml"
           cat "$ws/pixi.toml"
@@ -765,7 +823,7 @@ jobs:
           environments: default
           cache: true
           cache-write: ${{ github.event_name == 'push' && github.ref_name == 'main' }}
-      # the default env's channels only: the upstream-zig leg builds the
+      # the default env's channels only: the conda-forge-zig leg builds the
       # same recipes and is never published. A missing artifact (a failed
       # cross leg) shows as a missing subdir (--expect in pixi.toml).
       - uses: actions/download-artifact@v8.0.2
@@ -796,7 +854,7 @@ jobs:
   # a release: merge the bump, `gh variable set CONDA_PUBLISH --body true`,
   # dispatch this workflow on main, check universe, then
   # `gh variable delete CONDA_PUBLISH`. Every job it needs must have
-  # succeeded (also a gated upstream-zig leg of a dispatch), or been
+  # succeeded (also a gated conda-forge-zig leg of a dispatch), or been
   # skipped because plan selected no recipe (D129): then only
   # zig-toolchain can be new.
   publish:
@@ -829,7 +887,7 @@ jobs:
           pixi-version: v0.84.2
           run-install: false
       # This run's artifacts (no run-id), by name: the default leg's only,
-      # never a channel-*-upstream-zig one (same file names, D29)
+      # never a channel-*-conda-forge-zig one (same file names, D29)
       - uses: actions/download-artifact@v8.0.2
         with:
           name: channel-toolchain-default
@@ -868,11 +926,12 @@ jobs:
           path: channels/osx-arm64
       # The pre-upload guard (D29). Both legs give the same file names and
       # build strings (M0-F8), so the leg is read from each package's
-      # info/recipe/rendered_recipe.yaml: the upstream-zig leg's has
-      # `ZIG_BIN: <ziglang path>` in build.script.env (the default leg's
-      # has no ZIG_BIN, the empty default is dropped), and its build_prefix
-      # is under the leg's output dir, $LIBS_ZIG_OUT/bld for the default
-      # leg. Also: the toolchain artifact holds only zig-toolchain for
+      # info/recipe/rendered_recipe.yaml: the default leg's has
+      # `ZIG_BIN: <...>/.zig-upstream/zig-x86_64-linux-<version>/zig` in
+      # build.script.env (upstream zig, D250; the conda-forge-zig leg's has
+      # no ZIG_BIN, the empty default is dropped; the noarch recipes build
+      # nothing with zig and pass none), and its build_prefix is under the
+      # leg's output dir, $LIBS_ZIG_OUT/bld for the default leg. Also: the toolchain artifact holds only zig-toolchain for
       # linux-64 and only the noarch recipes' packages (zig-font-ttf-*,
       # slice6 D164), at least one of each; at least one library per
       # Windows subdir when plan selected recipes, and per linux/macOS
@@ -907,7 +966,12 @@ jobs:
               zig_bin=$(printf '%s\n' "$rendered" | sed -n 's/^ *ZIG_BIN: *//p')
               prefix=$(printf '%s\n' "$rendered" | sed -n 's/^ *build_prefix: *//p')
               why=()
-              [ -z "$zig_bin" ] || why+=("ZIG_BIN=$zig_bin")
+              case "$sd:$zig_bin" in
+                noarch:) ;;
+                noarch:*) why+=("ZIG_BIN=$zig_bin in a noarch package") ;;
+                *:*/.zig-upstream/zig-x86_64-linux-*/zig) ;;
+                *) why+=("ZIG_BIN=${zig_bin:-none}, not upstream zig (D250)") ;;
+              esac
               case "$prefix" in
                 "$LIBS_ZIG_OUT"/bld/*) ;;
                 *) why+=("build_prefix=${prefix:-none}") ;;

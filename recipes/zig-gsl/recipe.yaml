@@ -37,8 +37,9 @@ build:
   script:
     file: build.sh
     env:
-      # both zigs (D11): the upstream-zig leg sets ZIG_BIN to PyPI
-      # ziglang's zig; empty means the build env's conda-forge zig
+      # both zigs (D11, slice8 D250): the default leg sets ZIG_BIN to
+      # upstream zig (the ziglang.org archive, D242); empty (the
+      # conda-forge-zig leg) means the build env's conda-forge zig
       ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
       ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
       # zig's global cache shared across recipes (CI; slice2 D115); empty
@@ -91,7 +92,12 @@ tests:
   # ODE, an RNG draw; on linux it also links into a shared object). One
   # plain command for bash (linux) and cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lgslcblas ${{ zt }} gsl zig-libs-tests/smoke/gsl.c
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lgslcblas ${{ zt }} gsl zig-libs-tests/smoke/gsl.c
+      # the zig that built the package, for the smoke links (slice8
+      # D250): rattler-build test passes no other caller variable
+      secrets:
+        - ZIG_BIN
     files:
       source:
         - zig-libs-tests/pkgtest2.zig

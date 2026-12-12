@@ -49,7 +49,7 @@ CI (`.github/workflows/build.yml`) builds only the recipes whose package is not 
 
 The exact task names and arguments are defined in `pixi.toml`. `zig-toolchain` is built first, into the local output channel, and every other recipe uses it. Set `RATTLER_CACHE_DIR` and `ZIG_GLOBAL_CACHE_DIR` to a disk with room; a GDAL build is large.
 
-To build with upstream zig instead of conda-forge's, set `ZIG_BIN` to an upstream `zig` (the `upstream-zig` pixi env provides PyPI `ziglang`). Such builds are for testing and are never uploaded.
+The published packages are built with upstream zig: the ziglang.org 0.17.1 archive, sha256 pinned. The build tasks download it once into `.zig-upstream/` (`pixi run fetch-zig`), and the default env's `ZIG_BIN` points at it. Each package records the zig that built it in `zig-libs/<dir>/provenance/<package>.txt`. The `conda-forge-zig` pixi env builds with conda-forge's zig instead (`pixi run -e conda-forge-zig build ...`, output in `output-conda-forge/`). Such builds are a check and are never uploaded.
 
 ## Documentation
 
