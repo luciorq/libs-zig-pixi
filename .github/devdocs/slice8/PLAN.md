@@ -100,6 +100,9 @@ Tags: **V** verified, **I** inferred, **A** assumption.
 | D249 | How libs gets M-6 (wrapper -g0, strip on links with no -g and no debug input, /OPT:NOICF) | a ★ from zig-toolchain-core once r-zig's wrapper-core PR is tagged (vendor that release), M-16 meanwhile, M-17 last; b port rzig's strip.zig now, swap later; c only extend -s and add NOICF now, no input check | a (user 2026-12-12) | one implementation across the three repos; 0.3.0 waits on r-zig's core PR | user |
 | D250 | M-17: upstream zig as libs' release zig (menus D250-a..d) | a: a ★ `default` env = ziglang.org archive zig (D242) and publishes, new gated `conda-forge-zig` env/leg; b keep names, publish from the upstream-zig leg. b: a ★ each leg's package test links with that leg's zig (upstream zig pinned per runner OS, ZIG_BIN into pkgtest2), the mixed consumer path stays in r-consumer; b conda-forge zig + shim in pkgtest2. c: a ★ payload file per package written by `zig-toolchain provenance` at the end of each build.sh; b recipe extra: -> about.json; c both. d: a ★ publish only after r-zig ships an rzig with the shim; b publish when ready, r-zig build-14 users on win-64 linking setjmp users (libpng, poppler) fail until r-zig's next release, r-consumer allowed to fail | a, a, a, b (user 2026-12-12) | register M-17 a; never mix zigs inside one leg | user |
 | D251 | r-consumer's r-zig pin after r-zig build 17 (the setjmp shim, S8-F46) | a ★ exact `*_17`, as every earlier pin (D216), and drop the two win-64 continue-on-error lines (D250 d); b `>=` build 17, so later r-zig builds enter unpinned | a | the pin names the r-zig a run was tested with; later builds come in by an explicit bump | default (Claude, 2026-12-12) |
+| D252 | The M-10 canonicalizer's Zig port (D247 S-3: libs writes it), on flang's spec, fixture and 15 vectors (zig-toolchain-core feat/canonicalizer-spec a96c2c2) | a: a ★ start now, on a zig-toolchain-core branch while PR #33's CI runs; b after PR #33's publish. b (libzstd): a link zig-zstd 1.5.7 (universe, static, ZSTD_MULTITHREAD_SUPPORT=ON) through the zig-libs sub-prefix; b vendor libzstd 1.5.7 source in core; c conda-forge zstd. c (zstd mode): a ★ multi-threaded, nb_workers 4, as the reference; b single-threaded, new vectors | a, a (the user, asking whether zig-zstd already serves; the menu's first offer was vendoring), a (user 2026-12-12) | zig-zstd is libs' own package of the reference's libzstd version, on all six subdirs; flang's vectors stay valid | user |
+| D253 | zig-libxslt's build.sh guard fails on bin/xz, which zig-xz build 2 (D233) installs in the host env's sub-prefix (S8-F50) | a ★ drop bin/ from the build.sh guard (keep share/); the recipe test's not_exists `${{ sub }}/bin/**` already checks the package itself; no build-number change, the package content is the same | a | the guard looked at the host env's files too; the recipe test sees only the package's files | default (Claude, 2026-12-12) |
+| D254 | 12 weak imports in zig-onetbb's x86_64-macos libtbb.a (itt_notify.cpp.o: dl* and pthread_mutex*/pthread_self, S8-F50) | a ★ macos-weak.py allows exactly these 12 (archive, member, symbol) entries and prints them as allowed; b patch zig-onetbb to build without ITT on x86 (no VTune hooks, package changes); c allow the 12 names in any archive | a, user 2026-12-12 | ittnotify declares them `#pragma weak` and checks them for NULL before use; all are in libSystem far below the 13.0 floor; any other weak import still fails | user |
 
 ## Findings and notes
 
@@ -780,3 +783,61 @@ df61fc5; it has no GitHub release object. `git archive v0.2.0` is
 identical (diff -r) to the copy checked in from main 00111aa (S8-F44),
 and tools/tree-hash.zig gives the same 03add42d..., so only the record's
 tag line changed (`tag v0.2.0`; the not-a-release note is gone).
+
+**S8-F48 V. The canonicalizer's Zig port passes both of flang's tests
+(D252; zig-toolchain-core, on main 00111aa plus feat/canonicalizer-spec
+a96c2c2, 2026-12-12).** tools/canonicalize-conda/{main,text,pyjson,tar,
+zip,zstd}.zig, linked with zig-zstd 1.5.7 (universe, static,
+multithreaded; build.zig -Dzig-libs=<env>/zig-libs/<triple>). Test 1:
+fixture/in.conda gives expected.sha256, byte-identical to the reference
+run with Python 3.14.11 and libzstd 1.6.0, so 1.5.7 and 1.6.0 agree here
+too. Test 2 (omega ~/libs/b8-canon): all 15 flang vectors (linux-64,
+osx-arm64, win-64; up to 751 MB, llvm-zig in 345-378 s) keep their
+sha256, run twice (before and after the review fixes). Differential
+runs against the reference: about 50000 generated about.json, rendered
+recipe and index.json texts, and 1700 generated packages (pax x and g,
+GNU L and K, ustar, links, dirs, fifo, devices, two-frame zstd), no
+difference. One check settled the stream mode: with ZSTD_e_continue the
+bytes do not depend on input chunking, but a first call that ends the
+frame writes the content size (other bytes), so the port feeds continue
+and ends with an empty ZSTD_e_end. An independent review found no
+difference on rattler-build output; on crafted input it found a wrong
+data length after a global pax size, the input left open at the Windows
+rename, crashes on out-of-range sizes, and tarfile's silent end of
+archive at bad headers. All are fixed and retested; the remaining
+refusals of unusual zips and command lines are listed in its README.
+Cross-builds for x86_64-windows-gnu and aarch64-macos link; core CI runs
+the fixture on linux (both zigs), macOS and Windows.
+
+**S8-F49 V. conda-forge's win-64 zig cannot be started by `pixi exec`
+(zig-toolchain-core PR 3 CI run 49041236375, 2026-12-12).** The win-64
+zig 0.17.1 package puts Library/bin/zig.bat and zig.cmd (launchers) and
+the x86_64-w64-mingw32-zig-*.exe tools there, but no zig.exe; `pixi exec
+--spec zig==0.17.1 -- zig ...` fails with "program not found". The
+canonicalizer's macOS and Windows CI jobs use the pinned ziglang.org
+archive instead (linux keeps both zigs). The real binary is
+Library/bin/x86_64-w64-mingw32-zig.exe (aarch64-w64-mingw32-zig.exe on
+win-arm64); r-zig's find_zig.zig and scripts/env.sh already fall back to
+those names (r-zig-pixi, 2026-12-12). libs is not affected: it runs zig
+on linux hosts only.
+
+**S8-F50 V. Two failures in PR #33's first full rebuild (CI run
+49031588813, 2026-12-12).** All 12 cross legs (every subdir, both envs)
+failed in zig-libxslt's build.sh guard: `$z/bin` holds xz (xz.exe),
+zig-xz build 2's tool (D233), installed in the host env through
+zig-libxml2; libxslt was last built before that build, so no earlier run
+met it. The recipe test's not_exists `${{ sub }}/bin/**` already checks
+the package itself (D253). Both osx-64 cross-a legs failed macos-weak.py
+(D240) on zig-onetbb: libtbb.a(itt_notify.cpp.o) weak-imports _dlopen,
+_dlsym, _dlerror, _dlclose, _pthread_mutex_{init,destroy,lock,unlock},
+_pthread_mutexattr_{init,destroy,settype} and _pthread_self. oneTBB's
+ittnotify (built on x86 only, so osx-arm64 passed) declares them
+`#pragma weak` and calls them only after PTHREAD_SYMBOLS / DL_SYMBOLS
+null checks (ittnotify_static.c, v2022.2.0). The published osx-64 `_2`
+(zig_566e38f) has the same 12: the check never ran on onetbb before.
+exception.cpp.o's weak entries are definitions, not imports. With the
+D254 allowlist the published `_2` gives 0 weak imports and 12 allowed,
+and the published zig-glib `_0` still fails on _pipe2 (3 members). Every
+test, r-consumer and build-number job of the run failed only on the
+missing cross artifacts (build-number: '-' in the failed legs'
+columns); r-consumer against r-zig build 17 did not run.
