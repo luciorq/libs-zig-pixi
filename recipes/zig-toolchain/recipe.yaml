@@ -28,8 +28,11 @@ build:
   # -mtune=native (register M-19); a Windows compile's CodeView object
   # name is the object's basename, not the fixed zig-libs.obj (M-7); zig
   # runs without ZIG_LIBCXX (M-16); zig-toolchain-core's shared rules run
-  # first: its linker table, strip on linux/macOS links without debug
-  # info, /OPT:NOICF and -Wl,-Brepro on Windows image links (M-6, D249);
+  # first (v0.3.0, D256): its linker table (--exclude-libs among the
+  # dropped options), the -l words (`-l <n>` as `-l<n>`; on Windows
+  # -lsynchronization as the API set's import library, M-5, D255), strip
+  # on linux/macOS links without debug info, /OPT:NOICF and -Wl,-Brepro
+  # on Windows image links (M-6, D249);
   # every package records the zig that built it (provenance, M-17, D250)
   number: 0
   string: zig_${{ hash }}_${{ build_number }}

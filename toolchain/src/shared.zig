@@ -4,7 +4,11 @@
 //! `c++` wrapper before flags.zig's compilerArgs adds the target, the
 //! defaults and libs' own rules. The shared rule groups so far:
 //!   - linker options zig cc cannot take (register M-2), out of -Wl, and
-//!     -Xlinker;
+//!     -Xlinker (since v0.3.0 also --exclude-libs);
+//!   - the driver's -l words (M-5, v0.3.0): `-l <n>` as `-l<n>` on every
+//!     target; on Windows targets -lsynchronization, whose import library
+//!     only conda-forge's zig has, as -lapi-ms-win-core-synch-l1-2-0,
+//!     which both zigs have (slice8 D255; until v0.3.0 flags.zig did it);
 //!   - linux and macOS links: -Wl,--strip-debug when nothing asks for
 //!     debug info (M-6): no -g word and no input object with debug info
 //!     (`debug_inputs`, which main.zig reads from the objects with
@@ -97,6 +101,28 @@ test "the shared linker table: options zig cc rejects leave -Wl," {
     defer arena.deinit();
     const s = try rewrite(arena.allocator(), "cc", target.fromGnu("x86_64-w64-mingw32").?, null, null, &.{ "-c", "a.c", "-Wl,--allow-multiple-definition" });
     try testing.expect(!has(s.words, "-Wl,--allow-multiple-definition"));
+}
+
+test "M-5: -lsynchronization is the API set's import library on Windows, in every spelling; not off Windows" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const flags = @import("flags.zig");
+    const api = "-lapi-ms-win-core-synch-l1-2-0";
+    for ([_][]const u8{ "x86_64-w64-mingw32", "aarch64-w64-mingw32" }) |g| {
+        const t = target.fromGnu(g).?;
+        const s = try rewrite(a, "cc", t, null, false, &.{ "a.o", "-luv", "-lsynchronization", "-l", "synchronization", "-Wl,-lsynchronization", "-lsynchronizationx", "-o", "a.exe" });
+        const out = try flags.compilerArgs(a, "cc", t, s.words);
+        var at: usize = 0;
+        while (!mem.eql(u8, out[at], "a.o")) at += 1;
+        const want = [_][]const u8{ "a.o", "-luv", api, api, api, "-lsynchronizationx", "-o", "a.exe" };
+        for (want, out[at .. at + want.len]) |w, got| try testing.expectEqualStrings(w, got);
+    }
+    const t = target.fromGnu("x86_64-linux-gnu").?;
+    const s = try rewrite(a, "cc", t, null, false, &.{ "a.o", "-lsynchronization", "-l", "m" });
+    try testing.expect(has(s.words, "-lsynchronization"));
+    try testing.expect(has(s.words, "-lm"));
+    try testing.expect(!has(s.words, api));
 }
 
 test canReadInputs {

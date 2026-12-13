@@ -13,5 +13,7 @@ output-upstream/
 out/
 dist/
 *.conda
+# zig-toolchain-core's canonicalizer test input (slice8 D256)
+!toolchain/vendor/zig-toolchain-core/tools/canonicalize-conda/fixture/in.conda
 # upstream zig, fetched by .github/scripts/fetch-zig.sh
 .zig-upstream/

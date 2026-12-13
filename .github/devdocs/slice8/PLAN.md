@@ -37,8 +37,9 @@ Tags: **V** verified, **I** inferred, **A** assumption.
    manifest), this record.
 3. D194/D242: upstream zig via the ziglang.org archive: now the
    release zig on feat-toolchain-core-shim (D250; feat-upstream-zig's
-   work moved there). zig-toolchain-core v0.2.0 (M-6, D249) is checked
-   in (S8-F47); next its PR, then a full rebuild and publish. r-zig build 17 (the shim) is published, so r-consumer
+   work moved there). zig-toolchain-core v0.3.0 (M-5 and M-6, D249,
+   D256) is checked in (S8-F52); next its PR, then a full rebuild and
+   publish. r-zig build 17 (the shim) is published, so r-consumer
    pins it and has no win-64 allowance (D251, S8-F46).
 4. Housekeeping with the user's OK: the merged worktrees (wt/slice5,
    wt/fonts, wt/unix, wt/rlibs, wt/xz, wt/tc4, wt/s8libs; wt/cairogdi
@@ -104,6 +105,8 @@ Tags: **V** verified, **I** inferred, **A** assumption.
 | D253 | zig-libxslt's build.sh guard fails on bin/xz, which zig-xz build 2 (D233) installs in the host env's sub-prefix (S8-F50) | a ★ drop bin/ from the build.sh guard (keep share/); the recipe test's not_exists `${{ sub }}/bin/**` already checks the package itself; no build-number change, the package content is the same | a | the guard looked at the host env's files too; the recipe test sees only the package's files | default (Claude, 2026-12-12) |
 | D254 | 12 weak imports in zig-onetbb's x86_64-macos libtbb.a (itt_notify.cpp.o: dl* and pthread_mutex*/pthread_self, S8-F50) | a ★ macos-weak.py allows exactly these 12 (archive, member, symbol) entries and prints them as allowed; b patch zig-onetbb to build without ITT on x86 (no VTune hooks, package changes); c allow the 12 names in any archive | a, user 2026-12-12 | ittnotify declares them `#pragma weak` and checks them for NULL before use; all are in libSystem far below the 13.0 floor; any other weak import still fails | user |
 | D255 | zig-libuv's Windows package test fails with upstream zig (D250's test zig): libuv.pc names -lsynchronization, whose .def only conda-forge's zig ships (S8-F51) | a ★ build.sh writes -lapi-ms-win-core-synch-l1-2-0 in libuv.pc (rzig's D6 rename; only zig-libuv changes); b register M-5 in libs: zig-toolchain's cc wrapper (flags.zig mingw_names: `-lsynchronization` and `-l synchronization` on Windows targets) and pkgtest2's smoke link (linkWord) rename it; pkgtest2's change reaches every package's test files; c keep it, test Windows with conda-forge zig | b, user 2026-12-13 | one rule for both zigs in every libs link, as rzig; the .pc keeps the name MinGW gcc and conda-forge zig use | user |
+| D256 | zig-toolchain-core v0.3.0 is tagged (de1ab7b: the canonicalizer port, core PR 3; M-5's lib_words, core PR 7; the --exclude-libs drop). Where libs adopts it | a ★ in PR #33, before zig-toolchain 0.3.0 is published: vendor v0.3.0, drop flags.zig's mingw_names (core's lib_words renames -lsynchronization first), unignore core's canonicalizer fixture in.conda (.gitignore's *.conda hid it; without it the tree hash differs); b a separate PR after #33, as zig-toolchain 0.3.1; c wait until run 49103437114 is read | a, user 2026-12-13 | one release on the tagged core, no 0.3.1 right after; the libraries' links do not change (core's -l join and --exclude-libs drop give what the wrapper gave) | user |
+| D257 | pkgtest2's smoke link calls zig directly, so core's M-5 rule does not reach it | a ★ keep linkWord as a copy of core v0.3.0's lib_words rule (pkgtest2.zig unchanged: every recipe ships it as a test file); b pkgtest2 imports core's lib_words (core's source in every recipe's test files, zig run module flags); c the smoke link goes through the zig-toolchain cc wrapper (its defaults and a test dependency; no longer a plain-zig consumer's link) | a, user 2026-12-13 | the test stays what a plain-zig consumer links; no package's test files change | user |
 
 ## Findings and notes
 
@@ -869,3 +872,34 @@ only the one-word `-lsynchronization` (its test pins `-l synchronization`
 as unchanged; it never reads the two-word `-l` form); libs' wrapper
 renames both. To settle when M-5 moves into zig-toolchain-core; r-zig
 will recommend renaming both forms there.
+Settled (r-zig-pixi, 2026-12-13): r-zig's user moved M-5 into
+zig-toolchain-core v0.3.0 (branch feat/lib-words-m5, 6932fa9, rows
+M5-001..014, both zigs 0.17.1 on omega). A new core step after
+linker_args (src/lib_words.zig) joins the two-word `-l x` into `-lx`
+on every target, skipping values of separate-argument options. On
+Windows targets it then renames -lsynchronization; -Wl and -Xlinker
+spellings are renamed too, as linker_args makes them driver -l words.
+When libs adopts v0.3.0, flags.zig's mingw_names entry goes. pkgtest2
+calls zig directly, not core, so linkWord goes only if pkgtest2 builds
+its smoke link words through core (lib_words.rewrite or core's rewrite
+for .cc); else it stays as a documented copy (D257: it stays).
+
+**S8-F52 V. zig-toolchain-core v0.3.0 in libs (2026-12-13, D256).** Tag
+v0.3.0 (annotated, signed) on de1ab7b, core main's run 49113143986
+green (4/4 jobs). The vendored copy is `git archive v0.3.0`, tree
+d5f6c636... (record tag line v0.3.0). v0.2.0 to v0.3.0 changes
+linker_args (--exclude-libs, -exclude-libs and their `=` forms
+dropped), adds lib_words after it in rewrite (M-5) and adds tools
+(canonicalize-conda, check-macho-relocatable) and table rows. The
+first copy hashed 1c8baff8...: .gitignore's `*.conda` had left out
+tools/canonicalize-conda/fixture/in.conda; a negation line for that
+path brings it back (git check-ignore: not ignored) and the hash to
+d5f6c636.... flags.zig's mingw_names, its compilerArgs block and test
+go; shared.zig gets the M-5 test through core's rewrite and
+compilerArgs (`-lsynchronization`, `-l synchronization`,
+`-Wl,-lsynchronization` all become -lapi-ms-win-core-synch-l1-2-0 on
+both Windows targets; -lsynchronizationx and every linux word stay).
+libs' own --exclude-libs drop stays (core drops the same words first;
+removing it is cleanup for later). Omega ~/libs/b8-core030, both zigs
+0.17.1: libs unit tests 51/51; core's own build test 11/11 steps 32/32
+tests, rows exclude-libs 11, lib-words 14, link 50, linker 75, all ok.
