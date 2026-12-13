@@ -103,6 +103,7 @@ Tags: **V** verified, **I** inferred, **A** assumption.
 | D252 | The M-10 canonicalizer's Zig port (D247 S-3: libs writes it), on flang's spec, fixture and 15 vectors (zig-toolchain-core feat/canonicalizer-spec a96c2c2) | a: a ★ start now, on a zig-toolchain-core branch while PR #33's CI runs; b after PR #33's publish. b (libzstd): a link zig-zstd 1.5.7 (universe, static, ZSTD_MULTITHREAD_SUPPORT=ON) through the zig-libs sub-prefix; b vendor libzstd 1.5.7 source in core; c conda-forge zstd. c (zstd mode): a ★ multi-threaded, nb_workers 4, as the reference; b single-threaded, new vectors | a, a (the user, asking whether zig-zstd already serves; the menu's first offer was vendoring), a (user 2026-12-12) | zig-zstd is libs' own package of the reference's libzstd version, on all six subdirs; flang's vectors stay valid | user |
 | D253 | zig-libxslt's build.sh guard fails on bin/xz, which zig-xz build 2 (D233) installs in the host env's sub-prefix (S8-F50) | a ★ drop bin/ from the build.sh guard (keep share/); the recipe test's not_exists `${{ sub }}/bin/**` already checks the package itself; no build-number change, the package content is the same | a | the guard looked at the host env's files too; the recipe test sees only the package's files | default (Claude, 2026-12-12) |
 | D254 | 12 weak imports in zig-onetbb's x86_64-macos libtbb.a (itt_notify.cpp.o: dl* and pthread_mutex*/pthread_self, S8-F50) | a ★ macos-weak.py allows exactly these 12 (archive, member, symbol) entries and prints them as allowed; b patch zig-onetbb to build without ITT on x86 (no VTune hooks, package changes); c allow the 12 names in any archive | a, user 2026-12-12 | ittnotify declares them `#pragma weak` and checks them for NULL before use; all are in libSystem far below the 13.0 floor; any other weak import still fails | user |
+| D255 | zig-libuv's Windows package test fails with upstream zig (D250's test zig): libuv.pc names -lsynchronization, whose .def only conda-forge's zig ships (S8-F51) | a ★ build.sh writes -lapi-ms-win-core-synch-l1-2-0 in libuv.pc (rzig's D6 rename; only zig-libuv changes); b register M-5 in libs: zig-toolchain's cc wrapper (flags.zig mingw_names: `-lsynchronization` and `-l synchronization` on Windows targets) and pkgtest2's smoke link (linkWord) rename it; pkgtest2's change reaches every package's test files; c keep it, test Windows with conda-forge zig | b, user 2026-12-13 | one rule for both zigs in every libs link, as rzig; the .pc keeps the name MinGW gcc and conda-forge zig use | user |
 
 ## Findings and notes
 
@@ -819,7 +820,10 @@ archive instead (linux keeps both zigs). The real binary is
 Library/bin/x86_64-w64-mingw32-zig.exe (aarch64-w64-mingw32-zig.exe on
 win-arm64); r-zig's find_zig.zig and scripts/env.sh already fall back to
 those names (r-zig-pixi, 2026-12-12). libs is not affected: it runs zig
-on linux hosts only.
+on linux hosts only. With upstream zig (ddce1f8, run 49059475032 at
+d7ae9e1, which also merges the reference's map guard fd52793) every job
+passes: Windows and macOS 35/35 tests, the fixture among them
+(`canonicalize-conda 0.1.0 (libzstd 1.5.7)`).
 
 **S8-F50 V. Two failures in PR #33's first full rebuild (CI run
 49031588813, 2026-12-12).** All 12 cross legs (every subdir, both envs)
@@ -841,3 +845,27 @@ and the published zig-glib `_0` still fails on _pipe2 (3 members). Every
 test, r-consumer and build-number job of the run failed only on the
 missing cross artifacts (build-number: '-' in the failed legs'
 columns); r-consumer against r-zig build 17 did not run.
+
+**S8-F51 V. PR #33's second run (49059462717 at cbb97ca, 2026-12-13).**
+D253 and D254 hold: every linux and macOS cross-a, cross and test job
+passes (16 test jobs), both osx-64 cross-a legs pass macos-weak.py.
+Windows: both conda-forge-zig cross-a legs failed on
+download.savannah.gnu.org (freetype-2.14.1.tar.xz, HTTP 502 then 504; a
+server outage). Both default cross legs failed zig-libuv's package test:
+libuv.pc's -lsynchronization, linked with upstream zig, "unable to find
+dynamic system library 'synchronization'". conda-forge's zig ships
+lib-common/synchronization.def and prebuilt libsynchronization.a;
+upstream zig 0.17.1 has neither, but both ship
+api-ms-win-core-synch-l1-2-0.def (rzig renames the word, r-zig-pixi
+fix-rzig-follow-ups D6). Before D250 the test linked with conda-forge zig,
+so the published `_0` passed. With D255 (omega ~/libs/b8-sync, upstream
+zig, the published win-64 and win-arm64 `_0`): HEAD's pkgtest2 fails the
+libuv smoke link on both, the new one passes all checks for both modules,
+and both smoke images import WaitOnAddress from
+api-ms-win-core-synch-l1-2-0.dll. zig-toolchain unit tests 51/51,
+pkgtest2 9/9. The Windows test, r-consumer and build-number jobs failed on
+missing artifacts only. One difference from rzig (r-zig-pixi, 2026-12-13): rzig renames
+only the one-word `-lsynchronization` (its test pins `-l synchronization`
+as unchanged; it never reads the two-word `-l` form); libs' wrapper
+renames both. To settle when M-5 moves into zig-toolchain-core; r-zig
+will recommend renaming both forms there.

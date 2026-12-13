@@ -149,6 +149,27 @@ fn droppedLinkerOpt(x: []const u8) bool {
     return false;
 }
 
+/// Windows system libraries under another name (register M-5, slice8
+/// D255). zig makes a MinGW import library for `-l<n>` from `<n>.def` in
+/// its lib/libc/mingw. Only conda-forge's zig ships synchronization.def
+/// (`LIBRARY api-ms-win-core-synch-l1-2-0.dll`), with the same 17
+/// exports as lib-common/api-ms-win-core-synch-l1-2-0.def, which both
+/// zigs ship byte for byte; upstream zig 0.17.1 fails "unable to find
+/// dynamic system library 'synchronization'" (libuv.pc names it). The
+/// rename gives the same import table with either zig, as rzig's
+/// windows.zig mingw_names (r-zig-pixi fix-rzig-follow-ups D6). Only the
+/// `-l<n>` and `-l <n>` words: `-Wl,` lists and `@file`s pass as they are.
+const mingw_names = std.StaticStringMap([]const u8).initComptime(.{
+    .{ "synchronization", "api-ms-win-core-synch-l1-2-0" },
+});
+
+/// `-l<n>` with mingw_names' name for <n>, or null.
+pub fn mingwLib(a: mem.Allocator, x: []const u8) !?[]const u8 {
+    const n = flagValue(x, "-l") orelse return null;
+    const to = mingw_names.get(n) orelse return null;
+    return try mem.concat(a, u8, &.{ "-l", to });
+}
+
 /// A dropped linker option whose value is the next linker argument.
 fn droppedLinkerOptWithValue(x: []const u8) bool {
     return mem.eql(u8, x, "--exclude-libs") or mem.eql(u8, x, "-exclude-libs");
@@ -424,6 +445,19 @@ pub fn compilerArgs(a: mem.Allocator, lang: []const u8, t: target.Target, caller
             continue;
         }
         if (droppedCpuFlag(x)) continue;
+        if (t.os == .windows) {
+            if (try mingwLib(a, x)) |l| {
+                try out.append(a, l);
+                continue;
+            }
+            if (mem.eql(u8, x, "-l") and i + 1 < caller.len) {
+                if (mingw_names.get(caller[i + 1])) |to| {
+                    try out.appendSlice(a, &.{ "-l", to });
+                    i += 1;
+                    continue;
+                }
+            }
+        }
         if (flagValue(x, "-march=")) |v| {
             if (try armMcpu(a, v)) |m| {
                 try out.append(a, m);
@@ -701,6 +735,30 @@ test "executable links (and Windows DLLs) without debug info get -s; compiles, -
         const d = try compilerArgs(a, "cc", target.fromGnu(g).?, &.{ "-shared", "a.o", "-o", "a.so" });
         try testing.expectEqualStrings("a.so", d[d.len - 1]);
     }
+}
+
+test "Windows: -lsynchronization is the API set's import library (M-5); not off Windows, not in -Wl, lists" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const api = "-lapi-ms-win-core-synch-l1-2-0";
+    for ([_][]const u8{ "x86_64-w64-mingw32", "aarch64-w64-mingw32" }) |g| {
+        const t = target.fromGnu(g).?;
+        const out = try compilerArgs(a, "cc", t, &.{ "a.o", "-luv", "-lsynchronization", "-l", "synchronization", "-Wl,-lsynchronization", "-lsynchronizationx", "-o", "a.exe" });
+        var at: usize = 0;
+        while (!mem.eql(u8, out[at], "a.o")) at += 1;
+        const want = [_][]const u8{ "a.o", "-luv", api, "-l", "api-ms-win-core-synch-l1-2-0", "-Wl,-lsynchronization", "-lsynchronizationx", "-o", "a.exe" };
+        for (want, out[at .. at + want.len]) |w, got| try testing.expectEqualStrings(w, got);
+    }
+    const lin = try compilerArgs(a, "cc", target.fromGnu("x86_64-linux-gnu").?, &.{ "a.o", "-lsynchronization" });
+    var kept = false;
+    for (lin) |x| {
+        try testing.expect(!mem.eql(u8, x, api));
+        if (mem.eql(u8, x, "-lsynchronization")) kept = true;
+    }
+    try testing.expect(kept);
+    try testing.expectEqual(@as(?[]const u8, null), try mingwLib(a, "-lws2_32"));
+    try testing.expectEqualStrings(api, (try mingwLib(a, "-lsynchronization")).?);
 }
 
 test "setjmp shim: x86_64 Windows executable and DLL links only, with or without -g" {

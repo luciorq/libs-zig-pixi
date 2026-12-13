@@ -37,7 +37,9 @@
 //!   4. each <smoke source> (.c with `zig cc`; .cpp, .cc or .cxx with
 //!      `zig c++`, which links zig's libc++; zig is $ZIG_BIN when set and
 //!      not empty, the zig that built the package, slice8 D250) built as
-//!      `zig cc|c++ -target <triple> -O2 <source> <pkgconf flags>` links
+//!      `zig cc|c++ -target <triple> -O2 <source> <pkgconf flags>` (on
+//!      Windows -lsynchronization as -lapi-ms-win-core-synch-l1-2-0,
+//!      linkWord, M-5) links
 //!      an executable of the triple's format (PE, ELF, Mach-O) and
 //!      machine, and where the host can run it (the same OS and arch)
 //!      it runs, exits 0 and prints a line `OK`. Elsewhere it is linked
@@ -216,6 +218,17 @@ pub fn peMachine(d: []const u8) ?u16 {
     const off: usize = mem.readInt(u32, d[0x3c..][0..4], .little);
     if (off > d.len or d.len - off < 6 or !mem.eql(u8, d[off..][0..4], "PE\x00\x00")) return null;
     return mem.readInt(u16, d[off + 4 ..][0..2], .little);
+}
+
+/// The word the smoke link passes for a pkgconf word (register M-5,
+/// slice8 D255): on Windows `-lsynchronization` is
+/// `-lapi-ms-win-core-synch-l1-2-0`. Only conda-forge's zig ships
+/// synchronization.def; both zigs ship the API set's .def (the same 17
+/// exports, the same DLL), as zig-toolchain's cc wrapper and rzig rename
+/// it. The checks above read the pkgconf words as they are.
+pub fn linkWord(windows: bool, w: []const u8) []const u8 {
+    if (windows and mem.eql(u8, w, "-lsynchronization")) return "-lapi-ms-win-core-synch-l1-2-0";
+    return w;
 }
 
 /// A C++ source (zig c++) rather than C (zig cc).
@@ -542,7 +555,7 @@ pub fn main(init: std.process.Init) !u8 {
         const exe = try smokeName(a, src, arch, windows);
         var argv: std.ArrayList([]const u8) = .empty;
         try argv.appendSlice(a, &.{ zig_exe, if (isCxx(src)) "c++" else "cc", "-target", triple, "-O2", src });
-        try argv.appendSlice(a, flags.items);
+        for (flags.items) |w| try argv.append(a, linkWord(windows, w));
         try argv.appendSlice(a, &.{ "-o", exe });
         note("link: {s}", .{try mem.join(a, " ", argv.items)});
         var child = try std.process.spawn(io, .{ .argv = argv.items, .environ_map = &child_env });
@@ -576,7 +589,7 @@ pub fn main(init: std.process.Init) !u8 {
             const so = try std.fmt.allocPrint(a, "lib{s}.so", .{exe});
             var so_argv: std.ArrayList([]const u8) = .empty;
             try so_argv.appendSlice(a, &.{ zig_exe, if (isCxx(src)) "c++" else "cc", "-target", triple, "-O2", "-shared", "-fPIC", src });
-            try so_argv.appendSlice(a, flags.items);
+            for (flags.items) |w| try so_argv.append(a, linkWord(windows, w));
             try so_argv.appendSlice(a, &.{ "-o", so });
             note("link: {s}", .{try mem.join(a, " ", so_argv.items)});
             var so_child = try std.process.spawn(io, .{ .argv = so_argv.items, .environ_map = &child_env });
@@ -614,6 +627,13 @@ test "buildPathIn" {
     try testing.expectEqualStrings("zig-*-cache", buildPathIn("a zig-global-cache/o b").?);
     try testing.expectEqualStrings("zig-*-cache", buildPathIn("zig--cache").?);
     try testing.expect(buildPathIn("zig-libs.obj zig-toolchain zig-") == null);
+}
+
+test "linkWord: -lsynchronization on Windows only (M-5)" {
+    try testing.expectEqualStrings("-lapi-ms-win-core-synch-l1-2-0", linkWord(true, "-lsynchronization"));
+    try testing.expectEqualStrings("-lsynchronization", linkWord(false, "-lsynchronization"));
+    try testing.expectEqualStrings("-lws2_32", linkWord(true, "-lws2_32"));
+    try testing.expectEqualStrings("-lsynchronizationx", linkWord(true, "-lsynchronizationx"));
 }
 
 test "subdirName and exeMachine" {
