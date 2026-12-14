@@ -109,6 +109,10 @@ Tags: **V** verified, **I** inferred, **A** assumption.
 | D257 | pkgtest2's smoke link calls zig directly, so core's M-5 rule does not reach it | a ★ keep linkWord as a copy of core v0.3.0's lib_words rule (pkgtest2.zig unchanged: every recipe ships it as a test file); b pkgtest2 imports core's lib_words (core's source in every recipe's test files, zig run module flags); c the smoke link goes through the zig-toolchain cc wrapper (its defaults and a test dependency; no longer a plain-zig consumer's link) | a, user 2026-12-13 | the test stays what a plain-zig consumer links; no package's test files change | user |
 | D258 | The full rebuild on zig-toolchain 0.3.0 (S8-F53): 82 rebuilt packages reuse a published build number with another hash, so build-number alignment fails (zig-toolchain 0.3.0 is new; zig-font-ttf-liberation, noarch, is not rebuilt) | a ★ build.number + 1 in all 82 recipes; b publish zig-toolchain only, the libraries later with their own changes; c bump only the packages whose payload differs (a payload diff of all 82 first) | a, user 2026-12-13 | D250's full rebuild: every package republished on upstream zig with provenance; each new number is above every published build of its version (universe repodata, all six subdirs) | user |
 | D259 | test win-arm64 (conda-forge-zig) 1/2 timed out (180 min step) after 25 of 41 packages: each package's test env downloads zig and llvm-tools again (S8-F53) | a ★ raise the test timeouts (step 300, job 320); b three parts per leg; c leave it. User: keep a cache instead, no repeated downloads. Done: before the loop, `pixi exec` puts zig (variants.yaml's version), pkgconf and llvm-tools into the global package cache, which rattler-build test reads as its fallback layer; a failure there is a warning | the user's answer (cache), 2026-12-13 | rattler-build 0.80.2's test writes to a new temp package cache per package and only reads the global cache (run_test.rs: PackageCache::new_layered([temp, global])); gamma, strace: without the pre-cache zig_impl is extracted under /tmp/.tmpXXXX each run, with it only the package under test | user |
+| D260 | CONTRACT section 4/6 text after r-zig's env-var review (ENV-1): R_ZIG_SYSTEM_LIBS removed in r-zig build 18, R_ZIG_ENV_LIBS kept (linux libstdc++ opt-in for magick, V8, sf with conda-forge GDAL; macOS ordering only), rzig-linux-libcxx build option dropped | a * take r-zig's diff, with the switch bullet split per OS (its "no zig-libs" clause applies to linux only); b take it verbatim; c object | a, default 2026-12-14 | no libs recipe reads either variable; the verbatim bullet contradicted itself on macOS | Claude |
+| D261 | zig-imagemagick (r-zig request: magick is the main linux package still on the libstdc++ opt-in) | a * queue for a later slice, after #33 is published and the zig-openblas CONTRACT entry; first version on the delegates libs has (jpeg, png, tiff, webp, lcms2, openjpeg, freetype, fontconfig, xml2, zlib, bzip2, xz, zstd, fftw), not heif/raw/rsvg/jxl/lqr; b start now; c out of scope | a, user 2026-12-14 | keeps #33 focused | user |
+| D262 | CP65001 in zig-libiconv (Windows R's default UTF-8 locale asks iconv for it; libiconv 1.18 leaves CP65001, CP1200/1201, CP12000/12001 commented out in lib/encodings.def; r-zig WIN-1 maps "", CP65001 and utf8 to UTF-8 in an R patch) | a * keep r-zig's R patch, zig-libiconv stays upstream + UTF-8-MAC (672 names on every OS, conda-forge parity); b alias on Windows only; c alias on all six | a, user 2026-12-14 | upstream leaves the Windows names out on purpose; one count everywhere | user |
+| D263 | PR #33 after run 49271664854 (all green, S8-F54) | a * release now: docs commit, CONDA_PUBLISH=true, merge, the main run publishes; the conda-forge-zig Windows test speed on its own branch afterwards; b fix the speed first (one more ~7 h run); c hold | a, user 2026-12-14 | the slow legs pass within the timeout; the speed is a CI cost, not a package defect | user |
 
 ## Findings and notes
 
@@ -925,3 +929,33 @@ package cache per package, the global cache is a read-only fallback
 (OK), but 82 packages reuse a published build number with another hash
 ("bump build.number"; D258); zig-toolchain 0.3.0 new, the noarch font
 skipped.
+
+**S8-F54 V. PR #33's run 49271664854 (c8fef67, 2026-12-14).** 55 job
+rows, each read: plan, toolchain 2/2, cross-a 12/12, cross 12/12 (cross
+win-64 conda-forge-zig 3 h 2 min), build-number alignment OK (D258),
+test 24/24, r-consumer 2/2, publish skipped (PR). D259 works: the
+pre-cache step printed pkgconf 3.0.11 on every test leg, and each
+package's test environment installs from the global cache in 5-15 s
+(2-6 min before, no conda.anaconda.org retries). Test job times, before
+-> after: win-64 default 55/48 -> 27/31 min, win-arm64 default 38/49 ->
+22/26 min, win-64 conda-forge-zig 153/105 -> 93/126 min, win-arm64
+conda-forge-zig 182 (timeout)/125 -> 89/154 min. The conda-forge-zig
+Windows legs stay slow for another reason: each smoke link takes 3-4
+min there (zig-libsodium: 3 min 39 s) against under 1 min on the
+default leg, so a package test is 4-6 min instead of about 1. Likely
+cause, not yet checked: conda-forge zig's global cache lives in each
+package's new test env and is cold every time, while upstream zig's
+(ZIG_BIN) is shared across packages. win-arm64 conda-forge-zig 2/2 at
+154 min is 26 min under the 180 min step timeout.
+
+r-zig-pixi wave 18/19 notes (2026-12-14), recorded in DECISIONS.md:
+one R on Windows links 48 zig-* archives (only libomp.dll a DLL); WIN-1
+replaces win_iconv by zig-libiconv 1.18 (the libiconv-v2 smoke gives
+iconvlist 672 names on win-64 and win-arm64; CP65001, CP1200/1201 and
+CP12000/12001 are commented out upstream, D262); M1: sf, terra, lwgeom,
+gdalraster, protolite and RProtoBuf build on linux with zig-gdal, geos,
+proj, protobuf and onetbb only; census findings on zig-openssl's
+openssl.cnf path and zig-onetbb's dlopen are by design (non-existent
+neutral OPENSSLDIR, slice7 D181/D187; static oneTBB has
+__TBB_DYNAMIC_LOAD_ENABLED=0, only RTLD_NOLOAD lookups); core v0.3.1
+tagged (5e37a94, tree c9b7f1db...95940 checked), adopted after #33.
