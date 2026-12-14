@@ -4,7 +4,8 @@
 # CC, ...
 set -euo pipefail
 : "${ZIG_LIBS_PREFIX:?zig-toolchain activation did not run}"
-# both zigs (D11): $ZIG_BIN when the upstream-zig leg sets it; either way
+# both zigs (D11, slice8 D250): $ZIG_BIN, upstream zig, when the default
+# leg sets it, else the build env's conda-forge zig; either way
 # the zig the wrappers run must be the variant's version
 zig_bin="${ZIG_BIN:-}"; v=$("${zig_bin:-zig}" version)
 echo "zig-utf8proc: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:-zig}"))"
@@ -28,3 +29,6 @@ grep -E '^Cflags: -I\$\{includedir\} -DUTF8PROC_STATIC *$' "$z/lib/pkgconfig/lib
   || { echo "zig-utf8proc: unexpected Cflags in libutf8proc.pc:" >&2; cat "$z/lib/pkgconfig/libutf8proc.pc" >&2; exit 1; }
 zig-toolchain close-pc "$z/lib/pkgconfig/libutf8proc.pc"
 install -Dm644 LICENSE.md "$z/licenses/utf8proc/LICENSE.md"
+
+# which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
+zig-toolchain provenance

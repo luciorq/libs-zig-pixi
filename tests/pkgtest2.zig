@@ -35,14 +35,23 @@
 //!   3. no archive holds a build path (rattler-build_, /bld/,
 //!      zig-*-cache; decision D22);
 //!   4. each <smoke source> (.c with `zig cc`; .cpp, .cc or .cxx with
-//!      `zig c++`, which links zig's libc++) built as `zig cc|c++ -target
-//!      <triple> -O2 <source> <pkgconf flags>` links an executable of the
-//!      triple's format (PE, ELF, Mach-O) and machine, and where the host
-//!      can run it (the same OS and arch) it runs, exits 0 and prints a
-//!      line `OK`. Elsewhere it is linked and checked only. For a linux
-//!      triple the same source is also linked as a shared object (-shared):
+//!      `zig c++`, which links zig's libc++; zig is $ZIG_BIN when set and
+//!      not empty, the zig that built the package, slice8 D250) built as
+//!      `zig cc|c++ -target <triple> -O2 <source> <pkgconf flags>` (on
+//!      Windows -lsynchronization as -lapi-ms-win-core-synch-l1-2-0,
+//!      linkWord, M-5) links
+//!      an executable of the triple's format (PE, ELF, Mach-O) and
+//!      machine, and where the host can run it (the same OS and arch)
+//!      it runs, exits 0 and prints a line `OK`. Elsewhere it is linked
+//!      and checked only. For a linux triple the same source is also
+//!      linked as a shared object (-shared):
 //!      R packages are shared objects, so every archive object must be PIC
-//!      (slice7 D176).
+//!      (slice7 D176). A Mach-O executable loads only system libraries:
+//!      every LC_LOAD_DYLIB (and its weak, re-export, lazy and upward
+//!      kinds) names a path under /usr/lib/ or /System/Library/. A shared
+//!      libc++ (@rpath/libc++.1.dylib, conda-forge zig's
+//!      prefer-shared-libcxx under ZIG_LIBCXX=shared) or any other env
+//!      library fails (register M-16's tripwire; slice7 S7-F45).
 //! Options, each switched on by the recipes that need it:
 //!   --require <word>     the pkgconf output has this word (repeatable);
 //!   --forbid <word>      the pkgconf output lacks this word (repeatable);
@@ -143,12 +152,83 @@ pub fn exeMachine(d: []const u8) ?struct { format: Format, machine: u16 } {
     return .{ .format = .pe, .machine = peMachine(d) orelse return null };
 }
 
+/// The dylib names of a 64-bit little-endian Mach-O image's load
+/// commands: LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB, LC_REEXPORT_DYLIB,
+/// LC_LAZY_LOAD_DYLIB and LC_LOAD_UPWARD_DYLIB (not LC_ID_DYLIB). `bad`
+/// is set when a command runs past the image or its name has no NUL.
+pub const MachoDylibs = struct {
+    d: []const u8,
+    off: usize = 32,
+    left: u32 = 0,
+    bad: bool = false,
+
+    pub fn init(d: []const u8) MachoDylibs {
+        if (d.len < 32 or mem.readInt(u32, d[0..4], .little) != 0xfeedfacf) return .{ .d = d, .bad = true };
+        return .{ .d = d, .left = mem.readInt(u32, d[16..20], .little) };
+    }
+
+    pub fn next(it: *MachoDylibs) ?[]const u8 {
+        while (it.left > 0 and !it.bad) {
+            it.left -= 1;
+            const d = it.d;
+            if (d.len - it.off < 8) {
+                it.bad = true;
+                return null;
+            }
+            const cmd = mem.readInt(u32, d[it.off..][0..4], .little);
+            const size: usize = mem.readInt(u32, d[it.off + 4 ..][0..4], .little);
+            if (size < 8 or size > d.len - it.off) {
+                it.bad = true;
+                return null;
+            }
+            const at = it.off;
+            it.off += size;
+            switch (cmd) {
+                0xc, 0x80000018, 0x8000001f, 0x20, 0x80000023 => {},
+                else => continue,
+            }
+            if (size < 12) {
+                it.bad = true;
+                return null;
+            }
+            const name_off: usize = mem.readInt(u32, d[at + 8 ..][0..4], .little);
+            if (name_off >= size) {
+                it.bad = true;
+                return null;
+            }
+            const field = d[at + name_off .. at + size];
+            const end = mem.indexOfScalar(u8, field, 0) orelse {
+                it.bad = true;
+                return null;
+            };
+            return field[0..end];
+        }
+        return null;
+    }
+};
+
+/// A library macOS itself provides: under /usr/lib/ or /System/Library/.
+pub fn systemDylib(name: []const u8) bool {
+    return mem.startsWith(u8, name, "/usr/lib/") or mem.startsWith(u8, name, "/System/Library/");
+}
+
 /// The PE image's machine (MZ, e_lfanew, "PE\0\0", machine).
 pub fn peMachine(d: []const u8) ?u16 {
     if (d.len < 0x40 or d[0] != 'M' or d[1] != 'Z') return null;
     const off: usize = mem.readInt(u32, d[0x3c..][0..4], .little);
     if (off > d.len or d.len - off < 6 or !mem.eql(u8, d[off..][0..4], "PE\x00\x00")) return null;
     return mem.readInt(u16, d[off + 4 ..][0..2], .little);
+}
+
+/// The word the smoke link passes for a pkgconf word (register M-5,
+/// slice8 D255): on Windows `-lsynchronization` is
+/// `-lapi-ms-win-core-synch-l1-2-0`. Only conda-forge's zig ships
+/// synchronization.def; both zigs ship the API set's .def (the same 17
+/// exports, the same DLL), as zig-toolchain's cc wrapper and rzig rename
+/// it. The checks above read the pkgconf words as they are.
+pub fn linkWord(windows: bool, w: []const u8) []const u8 {
+    if (windows and mem.eql(u8, w, "-lsynchronization")) return "-lapi-ms-win-core-synch-l1-2-0";
+    return w;
 }
 
 /// A C++ source (zig c++) rather than C (zig cc).
@@ -228,6 +308,10 @@ pub fn main(init: std.process.Init) !u8 {
     const a = init.arena.allocator();
     const io = init.io;
     const env = init.environ_map;
+    // the leg's zig for the smoke links (slice8 D250): $ZIG_BIN, which the
+    // default leg's package test sets to upstream zig (a test secret: the
+    // zig that built the package), else the test env's zig
+    const zig_exe: []const u8 = if (env.get("ZIG_BIN")) |z| (if (z.len > 0) z else "zig") else "zig";
     const args: []const []const u8 = try init.minimal.args.toSlice(a);
 
     var o: Options = .{};
@@ -470,8 +554,8 @@ pub fn main(init: std.process.Init) !u8 {
     for (smokes) |src| {
         const exe = try smokeName(a, src, arch, windows);
         var argv: std.ArrayList([]const u8) = .empty;
-        try argv.appendSlice(a, &.{ "zig", if (isCxx(src)) "c++" else "cc", "-target", triple, "-O2", src });
-        try argv.appendSlice(a, flags.items);
+        try argv.appendSlice(a, &.{ zig_exe, if (isCxx(src)) "c++" else "cc", "-target", triple, "-O2", src });
+        for (flags.items) |w| try argv.append(a, linkWord(windows, w));
         try argv.appendSlice(a, &.{ "-o", exe });
         note("link: {s}", .{try mem.join(a, " ", argv.items)});
         var child = try std.process.spawn(io, .{ .argv = argv.items, .environ_map = &child_env });
@@ -489,12 +573,23 @@ pub fn main(init: std.process.Init) !u8 {
                 note("{s}: {t} machine 0x{x}, {d} bytes", .{ exe, got.format, want, image.len });
         } else failed("{s}: not a PE, ELF or Mach-O image", .{exe});
 
+        // macOS: system libraries only (M-16)
+        if (want_format == .macho) {
+            var it = MachoDylibs.init(image);
+            var n: usize = 0;
+            while (it.next()) |name| {
+                n += 1;
+                if (!systemDylib(name)) failed("{s} loads {s}: not a system library (shared libc++ under ZIG_LIBCXX=shared?)", .{ exe, name });
+            }
+            if (it.bad) failed("{s}: malformed load commands", .{exe}) else note("{s}: {d} dylib(s), all system", .{ exe, n });
+        }
+
         // linux: the archives link into a shared object (PIC, D176)
         if (want_format == .elf) {
             const so = try std.fmt.allocPrint(a, "lib{s}.so", .{exe});
             var so_argv: std.ArrayList([]const u8) = .empty;
-            try so_argv.appendSlice(a, &.{ "zig", if (isCxx(src)) "c++" else "cc", "-target", triple, "-O2", "-shared", "-fPIC", src });
-            try so_argv.appendSlice(a, flags.items);
+            try so_argv.appendSlice(a, &.{ zig_exe, if (isCxx(src)) "c++" else "cc", "-target", triple, "-O2", "-shared", "-fPIC", src });
+            for (flags.items) |w| try so_argv.append(a, linkWord(windows, w));
             try so_argv.appendSlice(a, &.{ "-o", so });
             note("link: {s}", .{try mem.join(a, " ", so_argv.items)});
             var so_child = try std.process.spawn(io, .{ .argv = so_argv.items, .environ_map = &child_env });
@@ -532,6 +627,13 @@ test "buildPathIn" {
     try testing.expectEqualStrings("zig-*-cache", buildPathIn("a zig-global-cache/o b").?);
     try testing.expectEqualStrings("zig-*-cache", buildPathIn("zig--cache").?);
     try testing.expect(buildPathIn("zig-libs.obj zig-toolchain zig-") == null);
+}
+
+test "linkWord: -lsynchronization on Windows only (M-5)" {
+    try testing.expectEqualStrings("-lapi-ms-win-core-synch-l1-2-0", linkWord(true, "-lsynchronization"));
+    try testing.expectEqualStrings("-lsynchronization", linkWord(false, "-lsynchronization"));
+    try testing.expectEqualStrings("-lws2_32", linkWord(true, "-lws2_32"));
+    try testing.expectEqualStrings("-lsynchronizationx", linkWord(true, "-lsynchronizationx"));
 }
 
 test "subdirName and exeMachine" {
@@ -621,4 +723,36 @@ test "objects with export directives in llvm-readobj output" {
     ;
     try testing.expectEqual(@as(usize, 2), exportingObjects(out));
     try testing.expectEqual(@as(usize, 0), exportingObjects("\nFile: libz.a(adler32.c.obj)\nFormat: COFF-x86-64\n"));
+}
+
+test "MachoDylibs and systemDylib" {
+    // header (32 bytes, 3 commands) + LC_LOAD_DYLIB libSystem + an
+    // LC_SEGMENT_64 stub + LC_LOAD_WEAK_DYLIB @rpath/libc++
+    var img: [32 + 56 + 16 + 56]u8 = @splat(0);
+    mem.writeInt(u32, img[0..4], 0xfeedfacf, .little);
+    mem.writeInt(u32, img[16..20], 3, .little);
+    const cmds = [_]struct { u32, []const u8 }{ .{ 0xc, "/usr/lib/libSystem.B.dylib" }, .{ 0x19, "" }, .{ 0x80000018, "@rpath/libc++.1.dylib" } };
+    var off: usize = 32;
+    for (cmds) |c| {
+        const size: u32 = if (c[1].len == 0) 16 else 56;
+        mem.writeInt(u32, img[off..][0..4], c[0], .little);
+        mem.writeInt(u32, img[off + 4 ..][0..4], size, .little);
+        if (c[1].len > 0) {
+            mem.writeInt(u32, img[off + 8 ..][0..4], 24, .little);
+            @memcpy(img[off + 24 ..][0..c[1].len], c[1]);
+        }
+        off += size;
+    }
+    var it = MachoDylibs.init(&img);
+    try testing.expectEqualStrings("/usr/lib/libSystem.B.dylib", it.next().?);
+    try testing.expectEqualStrings("@rpath/libc++.1.dylib", it.next().?);
+    try testing.expect(it.next() == null and !it.bad);
+    try testing.expect(systemDylib("/usr/lib/libSystem.B.dylib"));
+    try testing.expect(systemDylib("/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation"));
+    try testing.expect(!systemDylib("@rpath/libc++.1.dylib"));
+    try testing.expect(!systemDylib("/opt/env/lib/libz.1.dylib"));
+    // a command that runs past the image
+    mem.writeInt(u32, img[32 + 4 ..][0..4], 4096, .little);
+    var bad = MachoDylibs.init(&img);
+    try testing.expect(bad.next() == null and bad.bad);
 }

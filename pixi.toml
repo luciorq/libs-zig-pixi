@@ -22,15 +22,22 @@ sqlite = "*"
 # (optional) is one zig global cache for every recipe build (CI sets it,
 # slice2 D115); unset, each build keeps its own under SRC_DIR. The
 # `${VAR:-default}` form keeps a value set by the caller.
-# ZIG_BIN is cleared: the default env is the published leg and always runs
-# the build env's conda-forge zig (D11), even when the caller's shell
-# exports ZIG_BIN (r-zig-pixi's docs do). The upstream-zig env sets it.
+# ZIG_BIN: the default env is the published leg and builds with upstream
+# zig, the ziglang.org 0.17.1 archive (slice8 D242, D250; register M-17),
+# whatever the caller's shell exports (r-zig-pixi's docs export one).
+# fetch-zig downloads it once, sha256 checked, into .zig-upstream/
+# (gitignored); the build tasks run it first. The zig-toolchain wrappers
+# run $ZIG_BIN, and the recipes pass it into rattler-build's build script
+# (build.script.env) and their package test (secrets). The path is the
+# x86_64-linux one: builds run on linux x86_64 (omega, CI). The
+# conda-forge-zig env clears it.
 [activation.env]
 LIBS_ZIG_OUT = "${LIBS_ZIG_OUT:-$PIXI_PROJECT_ROOT/output}"
-ZIG_BIN = ""
+ZIG_BIN = "$PIXI_PROJECT_ROOT/.zig-upstream/zig-x86_64-linux-0.17.1/zig"
 
 [tasks.build-toolchain]
 description = "Build zig-toolchain for linux-64 into $LIBS_ZIG_OUT"
+depends-on = ["zig-for-env"]
 cmd = "rattler-build build --recipe recipes/zig-toolchain -m variants.yaml --output-dir $LIBS_ZIG_OUT -c conda-forge"
 
 # The noarch packages (slice6 D164): data only, no zig-* dependency, built
@@ -38,6 +45,7 @@ cmd = "rattler-build build --recipe recipes/zig-toolchain -m variants.yaml --out
 # publish job uploads one only when its file is new (D96).
 [tasks.build-noarch]
 description = "Build the noarch recipes (zig-font-ttf-liberation) into $LIBS_ZIG_OUT"
+depends-on = ["zig-for-env"]
 cmd = "rattler-build build --recipe recipes/zig-font-ttf-liberation -m variants.yaml --output-dir $LIBS_ZIG_OUT -c conda-forge"
 
 # No --no-build-id (slice5 D151, S5-F6): rattler-build then gives every
@@ -48,6 +56,7 @@ cmd = "rattler-build build --recipe recipes/zig-font-ttf-liberation -m variants.
 [tasks.build]
 description = "Build recipes/<recipe> for <subdir> (win-64 | win-arm64; for a recipe ported in slice 7 also linux-64 | linux-aarch64 | osx-64 | osx-arm64) against the local channel, then universe (zig-* dependencies not built locally, D129)"
 args = ["recipe", { arg = "subdir", default = "win-64" }]
+depends-on = ["zig-for-env"]
 cmd = "rattler-build build --recipe recipes/{{ recipe }} --target-platform {{ subdir }} -m variants.yaml --output-dir $LIBS_ZIG_OUT -c file://$LIBS_ZIG_OUT -c https://prefix.dev/universe -c conda-forge"
 
 # Every library recipe for one subdir, in dependency order: pixi runs
@@ -196,11 +205,13 @@ cmd = "python3 -I .github/scripts/manifest.py --out manifest/universe.tsv"
 [tasks.test]
 description = "Re-run a built package's tests (the parts that run on linux)"
 args = ["package_file"]
+depends-on = ["zig-for-env"]
 cmd = "rattler-build test --package-file {{ package_file }} -c file://$LIBS_ZIG_OUT -c conda-forge"
 
 [tasks.smoke]
 description = "Cross-link smoke sources (tests/smoke/<file>, comma-separated) against the built zig-* packages of <subdir> with tests/pkgtest.zig; keeps the executables"
 args = ["modules", "sources", { arg = "subdir", default = "win-64" }]
+depends-on = ["zig-for-env"]
 cmd = "bash tests/smoke/link.sh {{ subdir }} {{ modules }} {{ sources }}"
 
 [tasks.toolchain-test]
@@ -208,22 +219,32 @@ description = "zig build test of the zig-toolchain sources"
 cwd = "toolchain"
 cmd = "zig build test"
 
-# Both zigs (D11): the same tools, plus upstream zig from PyPI. ZIG_BIN
-# points at it; the zig-toolchain wrappers run $ZIG_BIN when it is set, and
-# the recipes pass it into rattler-build's build script (build.script.env).
-[feature.upstream-zig.dependencies]
-python = "3.13.*"
+# Upstream zig (slice8 D242, D250): `pixi run fetch-zig [<arch>-<os>]`
+# downloads the ziglang.org 0.17.1 archive, sha256 pinned, into
+# .zig-upstream/ and prints its zig's path (the package-test runners
+# fetch their own OS's). zig-for-env is the build tasks' depends-on: the
+# env's ZIG_BIN fetched and checked, nothing in the conda-forge-zig env.
+[tasks.fetch-zig]
+description = "Download upstream zig 0.17.1 (ziglang.org archive, sha256 pinned) into .zig-upstream/ and print its path"
+cmd = "bash .github/scripts/fetch-zig.sh"
 
-[feature.upstream-zig.pypi-dependencies]
-ziglang = "==0.17.1"
+[tasks.zig-for-env]
+description = "The env's ZIG_BIN: upstream zig fetched and checked (nothing when ZIG_BIN is empty)"
+cmd = "bash .github/scripts/fetch-zig.sh --env"
 
+# Both zigs (D11): the conda-forge-zig env is the gated check leg (D250):
+# ZIG_BIN empty, so the wrappers run the build env's conda-forge zig.
 # Its own output dir: its packages have the same file names and build
 # strings as the published leg's (ZIG_BIN is not a variant), so they must
 # never land in, or be uploaded from, LIBS_ZIG_OUT. Rebuild zig-toolchain
-# here too (pixi run -e upstream-zig build-toolchain) before the libraries.
-[feature.upstream-zig.activation.env]
-ZIG_BIN = "$CONDA_PREFIX/lib/python3.13/site-packages/ziglang/zig"
-LIBS_ZIG_OUT = "${LIBS_ZIG_OUT_UPSTREAM:-$PIXI_PROJECT_ROOT/output-upstream}"
+# here too (pixi run -e conda-forge-zig build-toolchain) before the
+# libraries.
+[feature.conda-forge-zig.activation.env]
+ZIG_BIN = ""
+LIBS_ZIG_OUT = "${LIBS_ZIG_OUT_CONDA_FORGE:-$PIXI_PROJECT_ROOT/output-conda-forge}"
 
+# the same packages as the default env (one solve group): only ZIG_BIN
+# and the output dir differ
 [environments]
-upstream-zig = ["upstream-zig"]
+default = { solve-group = "default" }
+conda-forge-zig = { features = ["conda-forge-zig"], solve-group = "default" }

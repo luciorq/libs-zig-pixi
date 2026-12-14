@@ -48,20 +48,63 @@ pub const macos_cxx_float = [_][]const u8{"-D__need_float_float="};
 
 /// After the defaults for a Windows target, unless an input is a plain
 /// `.s` file (clang warns "argument unused" there, an error under
-/// -Werror): a constant CodeView
-/// S_OBJNAME. Without it every COFF object's .debug$S names its absolute
-/// build path (the build dir, or zig's cache tmp path), even with -g0 and
-/// -ffile-prefix-map; published archives would carry the build machine's
-/// paths and differ between build dirs.
+/// -Werror): a CodeView S_OBJNAME without a path. Without it every COFF
+/// object's .debug$S names its absolute build path (the build dir, or
+/// zig's cache tmp path), even with -g0 and -ffile-prefix-map; published
+/// archives would carry the build machine's paths and differ between
+/// build dirs (m0 D22). A compile of one object names it after its output
+/// file's basename (register M-7, as flang-pixi's zig-shim: path-free and
+/// still useful in a debugger; objectFileName); every other command keeps
+/// the fixed name.
 pub const objname = [_][]const u8{ "-Xclang", "-object-file-name=zig-libs.obj" };
 
-/// -march, -mcpu and -mtune `=native` are dropped: in a cross compile zig
-/// would still target the build machine's CPU (AVX2 in a Windows library),
-/// which the -mcpu=baseline default exists to prevent.
-fn isNative(x: []const u8) bool {
-    const names = [_][]const u8{ "-march=native", "-mcpu=native", "-mtune=native" };
-    for (names) |n| if (mem.eql(u8, x, n)) return true;
-    return false;
+/// `-object-file-name=<basename>` for a compile (-c, and no -S, -E, -M,
+/// -MM or -fsyntax-only) whose object file is known: the caller's last
+/// `-o <file>` or `-o<file>`, else the `-o` that objOutput adds. The
+/// basename is the part after the last `/` or `\`. null for anything else
+/// (a link, a compile of several sources without -o, `-o -`): those keep
+/// objname's fixed name.
+fn objectFileName(a: mem.Allocator, caller: []const []const u8, added: ?[2][]const u8) !?[]const u8 {
+    var compile = false;
+    var output: ?[]const u8 = null;
+    var i: usize = 0;
+    while (i < caller.len) : (i += 1) {
+        const x = caller[i];
+        if (mem.eql(u8, x, "-o")) {
+            if (i + 1 < caller.len) output = caller[i + 1];
+            i += 1;
+        } else if (takes_value.has(x)) {
+            i += 1;
+        } else if (mem.eql(u8, x, "-c")) {
+            compile = true;
+        } else if (x.len > 2 and mem.startsWith(u8, x, "-o")) {
+            output = x[2..];
+        } else {
+            for ([_][]const u8{ "-S", "-E", "-M", "-MM", "-fsyntax-only" }) |f| if (mem.eql(u8, x, f)) return null;
+        }
+    }
+    if (!compile) return null;
+    const path = output orelse if (added) |o| o[1] else return null;
+    const base = if (mem.findLastAny(u8, path, "/\\")) |k| path[k + 1 ..] else path;
+    if (base.len == 0 or mem.eql(u8, base, "-")) return null;
+    return try std.fmt.allocPrint(a, "-object-file-name={s}", .{base});
+}
+
+/// Dropped CPU flags (register M-19, slice8 D246):
+///   -march=native, -mcpu=native: in a cross compile zig would still
+///     target the build machine's CPU (AVX2 in a Windows library), which
+///     the -mcpu=baseline default exists to prevent (m0 D27).
+///   every -mtune=<cpu>: zig cc reads it as the CPU to compile for, not
+///     only to schedule for, as gcc and clang do. After -mcpu=baseline,
+///     -mtune=haswell silently gives haswell (ymm) code, and
+///     -mtune=generic (aarch64 also -mtune=cortex-a76) fails "unknown
+///     target CPU", with both zigs 0.17.1 (r-zig register ZT-006; rzig's
+///     compiler.zig drops it the same way). A -mtune= after -Xclang is
+///     clang's own and stays; one after -Xarch_<arch> is dropped once
+///     resolveXarch has resolved it for the target.
+fn droppedCpuFlag(x: []const u8) bool {
+    if (mem.eql(u8, x, "-march=native") or mem.eql(u8, x, "-mcpu=native")) return true;
+    return mem.startsWith(u8, x, "-mtune=");
 }
 
 /// A plain assembler input (`.s`, not the preprocessed `.S`).
@@ -268,6 +311,15 @@ fn debugFlag(x: []const u8) ?bool {
 /// the same). linux and macOS shared objects keep their debug info as
 /// asked: nothing we ship is one.
 fn strippedExeLink(windows: bool, caller: []const []const u8) bool {
+    const debug = exeLink(windows, caller) orelse return false;
+    return !debug;
+}
+
+/// For an executable link (on Windows also a DLL link), as strippedExeLink
+/// describes it but with or without debug info: whether it has debug
+/// info. null for anything else (a compile, a preprocess, a relocatable
+/// or macOS dynamic link, no input, an `@file`).
+fn exeLink(windows: bool, caller: []const []const u8) ?bool {
     var input = false;
     var debug = false;
     var i: usize = 0;
@@ -278,9 +330,9 @@ fn strippedExeLink(windows: bool, caller: []const []const u8) bool {
             continue;
         }
         const no_exe = [_][]const u8{ "-c", "-S", "-E", "-M", "-MM", "-fsyntax-only", "-r", "-dynamiclib", "-bundle" };
-        for (no_exe) |n| if (mem.eql(u8, x, n)) return false;
-        if (!windows and mem.eql(u8, x, "-shared")) return false;
-        if (x.len > 0 and x[0] == '@') return false;
+        for (no_exe) |n| if (mem.eql(u8, x, n)) return null;
+        if (!windows and mem.eql(u8, x, "-shared")) return null;
+        if (x.len > 0 and x[0] == '@') return null;
         if (mem.eql(u8, x, "-o")) {
             i += 1;
         } else if (debugFlag(x)) |d| {
@@ -289,7 +341,36 @@ fn strippedExeLink(windows: bool, caller: []const []const u8) bool {
             input = true;
         }
     }
-    return input and !debug;
+    return if (input) debug else null;
+}
+
+/// Whether the command gets the setjmp shim object (register M-3, D248):
+/// an x86_64 Windows executable or DLL link, with or without debug info.
+/// conda-forge's zig compiles setjmp to `_setjmp` (its libmingw32),
+/// upstream zig to the CRT import `__imp__setjmp`; when conda-forge's
+/// zig links objects of both, lld stops with "__intrinsic_setjmp was
+/// replaced" (slice8 S8-F21, S8-F32). The shim (zig-toolchain-core's
+/// src/shim/setjmp.zig) defines `__imp__setjmp` as `__intrinsic_setjmp`,
+/// which links and runs with either zig and any mix of objects. aarch64
+/// Windows needs nothing (both zigs use `__imp__setjmpex`). A link given
+/// through an `@file` does not get it (the file is not read), nor does one
+/// with -nostdlib, -nodefaultlibs or -nolibc: the shim always references
+/// `__intrinsic_setjmp`, which such a link (libtool's C++ DLL links name
+/// their own libraries so) may not provide.
+/// The words that add the shim object `path` at the end of a link:
+/// `-x none` first when the caller set a language with -x (`-x c`,
+/// `-xc`), which would otherwise apply to every file after it, the shim
+/// object too (zig would compile it as C source: a configure probe's
+/// `cc -x c - -o conftest.exe` would then fail).
+pub fn shimWords(a: mem.Allocator, caller: []const []const u8, path: []const u8) ![]const []const u8 {
+    for (caller) |x| if (mem.startsWith(u8, x, "-x")) return try a.dupe([]const u8, &.{ "-x", "none", path });
+    return try a.dupe([]const u8, &.{path});
+}
+
+pub fn wantsSetjmpShim(t: target.Target, caller: []const []const u8) bool {
+    if (t.os != .windows or t.arch != .x86_64) return false;
+    for (caller) |x| for ([_][]const u8{ "-nostdlib", "-nodefaultlibs", "-nolibc" }) |n| if (mem.eql(u8, x, n)) return false;
+    return exeLink(true, caller) != null;
 }
 
 /// `zig cc|c++ -target <t> <defaults> <caller's, rewritten>` after zig's
@@ -306,8 +387,12 @@ pub fn compilerArgs(a: mem.Allocator, lang: []const u8, t: target.Target, caller
     var out: std.ArrayList([]const u8) = .empty;
     try out.appendSlice(a, &.{ lang, "-target", t.zig });
     try out.appendSlice(a, &defaults);
+    const added = try objOutput(a, caller);
     switch (t.os) {
-        .windows => if (!hasPlainAsm(caller)) try out.appendSlice(a, &objname),
+        .windows => if (!hasPlainAsm(caller)) {
+            const name = (try objectFileName(a, caller, added)) orelse objname[1];
+            try out.appendSlice(a, &.{ objname[0], name });
+        },
         .linux => try out.appendSlice(a, &linux_pic),
         .macos => if (mem.eql(u8, lang, "c++")) try out.appendSlice(a, &macos_cxx_float),
     }
@@ -338,7 +423,7 @@ pub fn compilerArgs(a: mem.Allocator, lang: []const u8, t: target.Target, caller
             i += 1;
             continue;
         }
-        if (isNative(x)) continue;
+        if (droppedCpuFlag(x)) continue;
         if (flagValue(x, "-march=")) |v| {
             if (try armMcpu(a, v)) |m| {
                 try out.append(a, m);
@@ -349,7 +434,7 @@ pub fn compilerArgs(a: mem.Allocator, lang: []const u8, t: target.Target, caller
             try out.append(a, (try clangCpu(a, t.arch, "-mcpu=", v)) orelse x);
         } else try out.append(a, x);
     }
-    if (try objOutput(a, caller)) |o| try out.appendSlice(a, &o);
+    if (added) |o| try out.appendSlice(a, &o);
     if (strippedExeLink(t.os == .windows, caller)) try out.append(a, "-s");
     return out.items;
 }
@@ -417,7 +502,7 @@ test "cc: target and defaults first, the caller's after" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const t = target.fromGnu("x86_64-w64-mingw32").?;
-    try expectArgs(&.{ "cc", "-target", "x86_64-windows-gnu", "-mcpu=baseline", "-fno-sanitize=undefined", "-Wno-date-time", "-Xclang", "-object-file-name=zig-libs.obj", "-O2", "-c", "a.c", "-o", "a.o" }, try compilerArgs(arena.allocator(), "cc", t, &.{ "-O2", "-c", "a.c" }));
+    try expectArgs(&.{ "cc", "-target", "x86_64-windows-gnu", "-mcpu=baseline", "-fno-sanitize=undefined", "-Wno-date-time", "-Xclang", "-object-file-name=a.o", "-O2", "-c", "a.c", "-o", "a.o" }, try compilerArgs(arena.allocator(), "cc", t, &.{ "-O2", "-c", "a.c" }));
 }
 
 test "aarch64: -march=armv8-a+<any features> is -mcpu=generic+v8a+<features>" {
@@ -472,17 +557,50 @@ test "-c without an output: gcc's <stem>.o (S2-F29)" {
     defer arena.deinit();
     const a = arena.allocator();
     const t = target.fromGnu("x86_64-w64-mingw32").?;
-    const pre = [_][]const u8{ "cc", "-target", "x86_64-windows-gnu", "-mcpu=baseline", "-fno-sanitize=undefined", "-Wno-date-time", "-Xclang", "-object-file-name=zig-libs.obj" };
-    try expectArgs(&(pre ++ [_][]const u8{ "-O2", "-c", "blocksort.c", "-o", "blocksort.o" }), try compilerArgs(a, "cc", t, &.{ "-O2", "-c", "blocksort.c" }));
-    try expectArgs(&(pre ++ [_][]const u8{ "-c", "src\\sub/a.cpp", "-I", "x.c", "-include", "b.h", "-o", "a.o" }), try compilerArgs(a, "cc", t, &.{ "-c", "src\\sub/a.cpp", "-I", "x.c", "-include", "b.h" }));
-    // an output named, several sources, no -c, -E, -S, -M, -MM: unchanged
-    const same = [_][]const []const u8{
-        &.{ "-c", "a.c", "-o", "b.o" }, &.{ "-c", "a.c", "-ob.o" }, &.{ "-c", "a.c", "b.c" },
-        &.{ "a.c", "-o", "a", "-g" },   &.{ "-E", "-c", "a.c" },    &.{ "-M", "-c", "a.c" },
-        &.{ "-MM", "-c", "a.c" },       &.{ "-S", "-c", "a.c" },    &.{ "-c", "-" },
-        &.{ "-c", "a.o" },
+    const pre = [_][]const u8{ "cc", "-target", "x86_64-windows-gnu", "-mcpu=baseline", "-fno-sanitize=undefined", "-Wno-date-time", "-Xclang" };
+    try expectArgs(&(pre ++ [_][]const u8{ "-object-file-name=blocksort.o", "-O2", "-c", "blocksort.c", "-o", "blocksort.o" }), try compilerArgs(a, "cc", t, &.{ "-O2", "-c", "blocksort.c" }));
+    try expectArgs(&(pre ++ [_][]const u8{ "-object-file-name=a.o", "-c", "src\\sub/a.cpp", "-I", "x.c", "-include", "b.h", "-o", "a.o" }), try compilerArgs(a, "cc", t, &.{ "-c", "src\\sub/a.cpp", "-I", "x.c", "-include", "b.h" }));
+    // an output named, several sources, no -c, -E, -S, -M, -MM: no -o added
+    // (the S_OBJNAME: the named object's basename, else the fixed name)
+    const same = [_]struct { []const u8, []const []const u8 }{
+        .{ "b.o", &.{ "-c", "a.c", "-o", "b.o" } },        .{ "b.o", &.{ "-c", "a.c", "-ob.o" } },
+        .{ "zig-libs.obj", &.{ "-c", "a.c", "b.c" } },     .{ "zig-libs.obj", &.{ "a.c", "-o", "a", "-g" } },
+        .{ "zig-libs.obj", &.{ "-E", "-c", "a.c" } },      .{ "zig-libs.obj", &.{ "-M", "-c", "a.c" } },
+        .{ "zig-libs.obj", &.{ "-MM", "-c", "a.c" } },     .{ "zig-libs.obj", &.{ "-S", "-c", "a.c" } },
+        .{ "zig-libs.obj", &.{ "-c", "-" } },              .{ "zig-libs.obj", &.{ "-c", "a.o" } },
     };
-    for (same) |args| try expectArgs(try mem.concat(a, []const u8, &.{ &pre, args }), try compilerArgs(a, "cc", t, args));
+    for (same) |c| {
+        const name = try std.fmt.allocPrint(a, "-object-file-name={s}", .{c[0]});
+        try expectArgs(try mem.concat(a, []const u8, &.{ &pre, &.{name}, c[1] }), try compilerArgs(a, "cc", t, c[1]));
+    }
+}
+
+test "Windows S_OBJNAME: the compiled object's basename (M-7), the fixed name otherwise" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const cases = [_]struct { []const u8, []const []const u8 }{
+        // CMake's object paths, both separators, -o before or after -c
+        .{ "a.c.obj", &.{ "-O2", "-o", "CMakeFiles/z.dir/src/a.c.obj", "-c", "/w/src/a.c" } },
+        .{ "a.c.obj", &.{ "-c", "D:\\w\\b\\a.c", "-oD:\\w\\b\\CMakeFiles\\a.c.obj" } },
+        // the last -o wins, as in clang; -MD/-MF dependency output is not it
+        .{ "c.o", &.{ "-MD", "-MF", "d/x.o.d", "-c", "x.c", "-o", "b.o", "-o", "sub/c.o" } },
+        // -o - (stdout), a link, a preprocess: the fixed name
+        .{ "zig-libs.obj", &.{ "-c", "a.c", "-o", "-" } },
+        .{ "zig-libs.obj", &.{ "a.o", "b.o", "-o", "a.exe" } },
+        .{ "zig-libs.obj", &.{ "-shared", "a.o", "-o", "sub/a.dll" } },
+        .{ "zig-libs.obj", &.{ "-E", "a.c", "-o", "a.i" } },
+    };
+    for ([_][]const u8{ "x86_64-w64-mingw32", "aarch64-w64-mingw32" }) |g| for (cases) |c| {
+        const got = try compilerArgs(a, "cc", target.fromGnu(g).?, c[1]);
+        try testing.expectEqualStrings("-Xclang", got[6]);
+        try testing.expectEqualStrings(try std.fmt.allocPrint(a, "-object-file-name={s}", .{c[0]}), got[7]);
+    };
+    // linux and macOS: none
+    for ([_][]const u8{ "x86_64-linux-gnu", "aarch64-apple-darwin" }) |g| {
+        const got = try compilerArgs(a, "cc", target.fromGnu(g).?, &.{ "-c", "a.c", "-o", "a.o" });
+        for (got) |x| try testing.expect(!mem.startsWith(u8, x, "-object-file-name"));
+    }
 }
 
 test "--exclude-libs is dropped in every spelling, with its value (S7-F28)" {
@@ -535,7 +653,7 @@ test "-Xarch_<arch> <arg>: <arg> for the target's arch (clang's names), else not
     // aarch64 linux and Windows: clang's name there is aarch64, not arm64
     try expectArgs(&.{ "-fPIC", "-c", "a.cc", "-o", "a.o" }, tail(try compilerArgs(a, "c++", target.fromGnu("aarch64-linux-gnu").?, &absl), 5));
     try expectArgs(&.{ "-fPIC", "-DA", "-c", "a.cc", "-o", "a.o" }, tail(try compilerArgs(a, "c++", target.fromGnu("aarch64-linux-gnu").?, &.{ "-Xarch_aarch64", "-DA", "-Xarch_arm64", "-DB", "-c", "a.cc", "-o", "a.o" }), 6));
-    try expectArgs(&.{ "-object-file-name=zig-libs.obj", "-DA", "-c", "a.cc", "-o", "a.o" }, tail(try compilerArgs(a, "c++", target.fromGnu("aarch64-w64-mingw32").?, &.{ "-Xarch_aarch64", "-DA", "-Xarch_x86_64h", "-DH", "-Xarch_arm64e", "-DE", "-c", "a.cc", "-o", "a.o" }), 6));
+    try expectArgs(&.{ "-object-file-name=a.o", "-DA", "-c", "a.cc", "-o", "a.o" }, tail(try compilerArgs(a, "c++", target.fromGnu("aarch64-w64-mingw32").?, &.{ "-Xarch_aarch64", "-DA", "-Xarch_x86_64h", "-DH", "-Xarch_arm64e", "-DE", "-c", "a.cc", "-o", "a.o" }), 6));
     // aarch64 on macOS matches nothing (clang binds arm64)
     try expectArgs(&.{ "-D__need_float_float=", "-c", "a.cc", "-o", "a.o" }, tail(try compilerArgs(a, "c++", target.fromGnu("aarch64-apple-darwin").?, &.{ "-Xarch_aarch64", "-DA", "-c", "a.cc", "-o", "a.o" }), 5));
     // the value of a raw -X option stays, -Xarch_host/-Xarch_device too
@@ -583,4 +701,68 @@ test "executable links (and Windows DLLs) without debug info get -s; compiles, -
         const d = try compilerArgs(a, "cc", target.fromGnu(g).?, &.{ "-shared", "a.o", "-o", "a.so" });
         try testing.expectEqualStrings("a.so", d[d.len - 1]);
     }
+}
+
+test "setjmp shim: x86_64 Windows executable and DLL links only, with or without -g" {
+    const w64 = target.fromGnu("x86_64-w64-mingw32").?;
+    const yes = [_][]const []const u8{
+        &.{ "a.c", "-o", "a.exe" },
+        &.{ "a.o", "b.o", "-o", "a.exe", "-g" },
+        &.{ "-shared", "a.o", "-o", "a.dll", "-Wl,--out-implib,liba.dll.a" },
+        &.{ "-O2", "-", "-o", "a.exe" },
+    };
+    for (yes) |args| try testing.expect(wantsSetjmpShim(w64, args));
+    const no = [_][]const []const u8{
+        &.{ "-c", "a.c", "-o", "a.o" },
+        &.{ "-E", "a.c" },
+        &.{ "-r", "a.o", "b.o", "-o", "ab.o" },
+        &.{ "@link.rsp", "-o", "a.exe" },
+        &.{"--version"},
+        &.{ "-o", "a.exe" },
+        &.{ "-nostdlib", "a.o", "-o", "a.exe" },
+        &.{ "-shared", "-nodefaultlibs", "a.o", "-lmingw32", "-o", "a.dll" },
+        &.{ "-nolibc", "a.o", "-o", "a.exe" },
+    };
+    for (no) |args| try testing.expect(!wantsSetjmpShim(w64, args));
+    for ([_][]const u8{ "aarch64-w64-mingw32", "x86_64-linux-gnu", "x86_64-apple-darwin" }) |g|
+        try testing.expect(!wantsSetjmpShim(target.fromGnu(g).?, &.{ "a.c", "-o", "a" }));
+}
+
+test "every -mtune= is dropped on every target (M-19); -Xclang's stays, other CPU flags stay" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    for (target.all) |t| {
+        const got = try compilerArgs(a, "cc", t, &.{ "-mtune=generic", "-O2", "-mtune=haswell", "-mtune=cortex-a76", "-mtune=native", "-Xclang", "-mtune=keep", "-Xarch_arm64", "-mtune=apple-m1", "-Xarch_x86_64", "-mtune=skylake", "-c", "a.c" });
+        var kept: usize = 0;
+        for (got, 0..) |x, i| {
+            if (!mem.startsWith(u8, x, "-mtune")) continue;
+            // only the value after -Xclang
+            try testing.expect(i > 0 and mem.eql(u8, got[i - 1], "-Xclang"));
+            try testing.expectEqualStrings("-mtune=keep", x);
+            kept += 1;
+        }
+        try testing.expectEqual(@as(usize, 1), kept);
+        // the rest of the caller's arguments, in order, after the defaults
+        const tail = got[got.len - 7 ..];
+        try expectArgs(&.{ "-O2", "-Xclang", "-mtune=keep", "-c", "a.c", "-o", "a.o" }, tail);
+    }
+    // -march/-mcpu other than native stay
+    const w = target.fromGnu("x86_64-w64-mingw32").?;
+    const m = try compilerArgs(a, "cc", w, &.{ "-march=haswell", "-mtune=haswell", "-c", "a.c" });
+    for (m) |x| try testing.expect(!mem.startsWith(u8, x, "-mtune"));
+    var has = false;
+    for (m) |x| has = has or mem.eql(u8, x, "-march=haswell");
+    try testing.expect(has);
+}
+
+test "shimWords: -x none before the shim when the caller set a language" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try expectArgs(&.{"s.o"}, try shimWords(a, &.{ "a.o", "-o", "a.exe" }, "s.o"));
+    try expectArgs(&.{ "-x", "none", "s.o" }, try shimWords(a, &.{ "-x", "c", "-", "-o", "a.exe" }, "s.o"));
+    try expectArgs(&.{ "-x", "none", "s.o" }, try shimWords(a, &.{ "-xc++", "a.cc", "-o", "a.exe" }, "s.o"));
+    // -Xlinker is not -x
+    try expectArgs(&.{"s.o"}, try shimWords(a, &.{ "-Xlinker", "--as-needed", "a.o" }, "s.o"));
 }

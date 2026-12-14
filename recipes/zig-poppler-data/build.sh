@@ -5,7 +5,8 @@
 # zig-toolchain's activation script set CMAKE_ARGS, ZIG_LIBS_PREFIX, ...
 set -euo pipefail
 : "${ZIG_LIBS_PREFIX:?zig-toolchain activation did not run}"
-# both zigs (D11): $ZIG_BIN when the upstream-zig leg sets it; either way
+# both zigs (D11, slice8 D250): $ZIG_BIN, upstream zig, when the default
+# leg sets it, else the build env's conda-forge zig; either way
 # the zig the wrappers run must be the variant's version (nothing is
 # compiled here; the check keeps the CI which-zig line for every package)
 zig_bin="${ZIG_BIN:-}"; v=$("${zig_bin:-zig}" version)
@@ -40,3 +41,6 @@ done
 # COPYING says which licence covers which files; COPYING.gpl3, which it
 # names, is not in the tarball (the GPL part is GPL-2.0 or GPL-3.0)
 install -Dm644 -t "$z/licenses/poppler-data" COPYING COPYING.adobe COPYING.gpl2
+
+# which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
+zig-toolchain provenance

@@ -133,7 +133,10 @@ they differ from this summary.
   library); `share/proj` (`proj.db`, `proj.ini` and
   PROJ's other resource files),
   `share/gdal` and `share/poppler` (zig-poppler-data's encoding files,
-  which pdftools copies into itself at install time); `licenses/<pkg>/`.
+  which pdftools copies into itself at install time); `licenses/<pkg>/`;
+  `provenance/zig-<pkg>.txt`: the zig that built the package (version,
+  the zig binary's sha256, the ziglang.org archive and its sha256, the
+  zig-toolchain and zig-toolchain-core versions; slice8 D250).
 - No file is shared with a conda-forge package, and no header name
   collides with one zig ships (CONVENTIONS.md, DESIGN.md 5.4).
 - PROJ and GDAL embed their resource files, so they work without
@@ -291,9 +294,10 @@ Written by `zig-toolchain close-pc` (toolchain/src/closepc.zig):
   than 2.17, no Mach-O load command above macOS 13.0. C++ is zig's
   libc++ on these too (D170; r-zig makes libc++ its linux default in the
   wave that takes the first linux C++ zig-* libraries, with libstdc++ as
-  an opt-in). Every linux object is position-independent (`-fPIC`, D176),
-  so the archives link into R packages' shared objects; macOS archives
-  are in the BSD format with a `__.SYMDEF` table.
+  an opt-in: `R_ZIG_ENV_LIBS`, section 6). Every linux object is
+  position-independent (`-fPIC`, D176), so the archives link into R
+  packages' shared objects; macOS archives are in the BSD format with
+  a `__.SYMDEF` table.
 - `-mcpu=baseline`, no `-march=native` (toolchain/src/flags.zig). One
   exception: zig-arrow on win-64 compiles with Arrow's default
   ARROW_SIMD_LEVEL SSE4_2 (`-msse4.2 -mxsave`), as CRAN's libarrow does,
@@ -346,7 +350,11 @@ and drops Rtools' curl link list where zig-libs does not have it (below).
 Build 15 (2026-12-07, r-zig-pixi run 47829411011; win-64 r-zig-slim
 `hb04b5bb_15`, r-zig-toolchain `h36bc318_15`; win-arm64 `he73fba8_15`,
 `h53de3ed_15`) carries r-zig's SEC-1 fix; build 14 leaves universe.
-This repo's r-consumer pins `*_15` (slice7 D216).
+Build 17 (2026-12-12, r-zig-pixi run 48990738855; win-64 r-zig-slim
+`hb04b5bb_17`, r-zig-toolchain `h1dde4a1_17`; win-arm64 `he73fba8_17`,
+`h148761a_17`) adds zig-toolchain-core's setjmp shim to rzig's x86_64
+Windows links (register M-3), which zig-* archives built with upstream
+zig need (slice8 D250). This repo's r-consumer pins `*_17` (slice8 D251).
 
 - rzig (`zigbuild/tools/rzig/environment.zig`), environment order: R's
   own env's `zig-libs/<triple>` (when it exists), R's env, the
@@ -419,9 +427,9 @@ archive is a link error (lld: unable to find library -lregex).
 
 ### Unix (linux, macOS), from r-zig build 16 (T9; build 17 if slice 7 is not on universe by then)
 
-Text from r-zig-pixi-ed (2026-12-06); four items are its implementer's
-defaults pending its user's menu (the switch, its name, -lc++ on C
-links, R_ZIG_SYSTEM_LIBS implying it).
+Text from r-zig-pixi-ed (2026-12-06). Its user confirmed the switch,
+its name and -lc++ on C links, and removed R_ZIG_SYSTEM_LIBS
+(r-zig-pixi ENV-1, 2026-12-14).
 - Location: `<env>/zig-libs/<triple>` (x86_64-linux-gnu,
   aarch64-linux-gnu, x86_64-macos, aarch64-macos). rzig searches it right
   before that env's own include and lib directories, as plain `-I`/`-L`
@@ -438,9 +446,13 @@ links, R_ZIG_SYSTEM_LIBS implying it).
   using the C++ API of a libstdc++-built library outside zig-libs gets a
   warning; libc++ packages carry a marker symbol (`R_zig_cxx_stdlib`) and
   R warns when both runtimes are loaded in one session.
-- Switch `R_ZIG_ENV_LIBS=1` (unix): builds as through build 15 (no
-  zig-libs, no iconv archive, linux C++ with libstdc++);
-  `R_ZIG_SYSTEM_LIBS=1` implies it on linux.
+- Switch `R_ZIG_ENV_LIBS=1` (unix). On linux it builds as through
+  build 15 (no zig-libs, no iconv archive, C++ with libstdc++): the
+  opt-in for packages that need a libstdc++-built library zig-* does
+  not provide (magick, V8; sf with conda-forge's GDAL). On macOS it
+  only puts the env's libraries before zig-libs. Otherwise libc++ is
+  rzig's only linux C++ runtime (no build option). From r-zig build
+  18 `R_ZIG_SYSTEM_LIBS` is gone (rzig warns when it is set).
 - Not in build 16: R itself (libR, its modules) still links its
   conda-forge/vendored libraries; moving R's own build to zig-*
   (readline with `-lncursesw`) is wave 17.

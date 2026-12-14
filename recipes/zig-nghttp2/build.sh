@@ -4,7 +4,8 @@
 # ZIG_LIBS_PREFIX, CC, ...
 set -euo pipefail
 : "${ZIG_LIBS_PREFIX:?zig-toolchain activation did not run}"
-# both zigs (D11): $ZIG_BIN when the upstream-zig leg sets it; either way
+# both zigs (D11, slice8 D250): $ZIG_BIN, upstream zig, when the default
+# leg sets it, else the build env's conda-forge zig; either way
 # the zig the wrappers run must be the variant's version
 zig_bin="${ZIG_BIN:-}"; v=$("${zig_bin:-zig}" version)
 echo "zig-nghttp2: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:-zig}"))"
@@ -45,3 +46,6 @@ grep -E '^Cflags:.* -DNGHTTP2_STATICLIB$' "$pcf" >/dev/null \
   || { echo "zig-nghttp2: no -DNGHTTP2_STATICLIB in libnghttp2.pc:" >&2; cat "$pcf" >&2; exit 1; }
 zig-toolchain close-pc "$pcf"
 install -Dm644 COPYING "$z/licenses/nghttp2/COPYING"
+
+# which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
+zig-toolchain provenance

@@ -6,7 +6,8 @@
 # ZIG_LIBS_PREFIX, PKG_CONFIG_LIBDIR, CC, ...
 set -euo pipefail
 : "${ZIG_LIBS_PREFIX:?zig-toolchain activation did not run}"
-# both zigs (D11): $ZIG_BIN when the upstream-zig leg sets it; either way
+# both zigs (D11, slice8 D250): $ZIG_BIN, upstream zig, when the default
+# leg sets it, else the build env's conda-forge zig; either way
 # the zig the wrappers run must be the variant's version
 zig_bin="${ZIG_BIN:-}"; v=$("${zig_bin:-zig}" version)
 echo "zig-freetype: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:-zig}"))"
@@ -38,3 +39,6 @@ rmdir "$z/lib/cmake" 2>/dev/null || true
 # relocatable and checks no absolute path is left.
 zig-toolchain close-pc "$z/lib/pkgconfig/freetype2.pc"
 install -Dm644 -t "$z/licenses/freetype" LICENSE.TXT docs/FTL.TXT docs/GPLv2.TXT
+
+# which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
+zig-toolchain provenance

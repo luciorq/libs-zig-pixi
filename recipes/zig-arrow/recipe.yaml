@@ -65,13 +65,14 @@ source:
 
 build:
   # 1: ARROW_MIMALLOC on, zig-mimalloc (slice5 D150)
-  number: 2
+  number: 3
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
     env:
-      # both zigs (D11): the upstream-zig leg sets ZIG_BIN to PyPI
-      # ziglang's zig; empty means the build env's conda-forge zig
+      # both zigs (D11, slice8 D250): the default leg sets ZIG_BIN to
+      # upstream zig (the ziglang.org archive, D242); empty (the
+      # conda-forge-zig leg) means the build env's conda-forge zig
       ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
       ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
       # zig's global cache shared across recipes (CI; slice2 D115); empty
@@ -165,7 +166,12 @@ tests:
   # dataset. tests/smoke/arrow-pool.cpp (default pool is mimalloc) is
   # linked outside the recipe test, with -std=c++20.
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -DARROW_STATIC --require -DARROW_COMPUTE_STATIC --require -DPARQUET_STATIC --require -DARROW_DS_STATIC --require -DARROW_ACERO_STATIC --require -larrow --require -lparquet --require -larrow_compute --require -larrow_acero --require -larrow_dataset --require -lthrift --require -lre2 --require -lutf8proc --require -lsnappy --require -llz4 --require -lsimdjson --require -luriparser --require -lmimalloc ${{ winreq }}${{ zt }} arrow,parquet,arrow-compute,arrow-acero,arrow-dataset
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -DARROW_STATIC --require -DARROW_COMPUTE_STATIC --require -DPARQUET_STATIC --require -DARROW_DS_STATIC --require -DARROW_ACERO_STATIC --require -larrow --require -lparquet --require -larrow_compute --require -larrow_acero --require -larrow_dataset --require -lthrift --require -lre2 --require -lutf8proc --require -lsnappy --require -llz4 --require -lsimdjson --require -luriparser --require -lmimalloc ${{ winreq }}${{ zt }} arrow,parquet,arrow-compute,arrow-acero,arrow-dataset
+      # the zig that built the package, for the smoke links (slice8
+      # D250): rattler-build test passes no other caller variable
+      secrets:
+        - ZIG_BIN
     files:
       source:
         - zig-libs-tests/pkgtest2.zig

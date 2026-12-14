@@ -11,8 +11,15 @@ the code path crashes there. zig-glib (pipe2) and zig-libidn2
 
 Usage: macos-weak.py <llvm-nm> <package.conda>...
 For every lib*.a in each package's payload, `llvm-nm -m` lists its
-symbols; a line "(undefined) weak external <name>" is a weak import. Prints
-each one and exits 1 if any; stdlib only plus `zstd` on PATH.
+members' symbols; a line "(undefined) weak external <name>" is a weak
+import. Prints each one and exits 1 if any outside ALLOWED; stdlib only
+plus `zstd` on PATH.
+
+ALLOWED (slice8 D254): exact (archive, member, symbol) entries that are
+weak on purpose. oneTBB's ittnotify (x86 only) declares the dl and
+pthread calls `#pragma weak` and checks them for NULL before use
+(PTHREAD_SYMBOLS, DL_SYMBOLS in ittnotify_static.c); libSystem has all
+of them far below the 13.0 floor.
 """
 import io
 import os
@@ -21,6 +28,18 @@ import sys
 import tarfile
 import tempfile
 import zipfile
+
+ITT = "itt_notify.cpp.o"
+ALLOWED = {
+    ("libtbb.a", ITT, s)
+    for s in (
+        "_dlclose", "_dlerror", "_dlopen", "_dlsym",
+        "_pthread_mutex_destroy", "_pthread_mutex_init",
+        "_pthread_mutex_lock", "_pthread_mutex_unlock",
+        "_pthread_mutexattr_destroy", "_pthread_mutexattr_init",
+        "_pthread_mutexattr_settype", "_pthread_self",
+    )
+}
 
 
 def archives(conda):
@@ -38,19 +57,31 @@ def main():
     nm, packages = sys.argv[1], sys.argv[2:]
     if not packages:
         sys.exit("macos-weak.py: no packages")
-    found = 0
+    found = allowed = 0
     with tempfile.TemporaryDirectory() as d:
         for conda in packages:
             for name, data in archives(conda):
                 path = os.path.join(d, "a.a")
                 with open(path, "wb") as f:
                     f.write(data)
-                out = subprocess.run([nm, "-m", path], capture_output=True, text=True, check=True).stdout
-                weak = sorted({line.split()[-1] for line in out.splitlines() if "(undefined) weak external" in line})
-                for w in weak:
-                    print(f"{os.path.basename(conda)}: {name}: weak import {w}")
-                found += len(weak)
-    print(f"macos-weak: {len(packages)} package(s), {found} weak import(s)")
+                out = subprocess.run([nm, "-m", "-A", path], capture_output=True, text=True, check=True).stdout
+                # -A: "<archive>:<member>: <address> (undefined) weak external <name>"
+                weak = set()
+                for line in out.splitlines():
+                    if "(undefined) weak external" not in line:
+                        continue
+                    head = line.split(": ", 1)[0]
+                    member = head[len(path) + 1:] if head.startswith(path + ":") else head
+                    weak.add((member, line.split()[-1]))
+                for member, w in sorted(weak):
+                    where = f"{os.path.basename(conda)}: {name}({member})"
+                    if (os.path.basename(name), member, w) in ALLOWED:
+                        print(f"{where}: weak import {w} (allowed, D254)")
+                        allowed += 1
+                    else:
+                        print(f"{where}: weak import {w}")
+                        found += 1
+    print(f"macos-weak: {len(packages)} package(s), {found} weak import(s), {allowed} allowed")
     return 1 if found else 0
 
 

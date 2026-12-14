@@ -47,7 +47,7 @@ source:
 
 build:
   # 2: the Windows executables linked with -s too (no PDB record; slice8 D233)
-  number: 2
+  number: 3
   string: zig_${{ hash }}_${{ build_number }}
   # the executables need no relinking: they load only the C library (no
   # run path, build.sh), and rattler-build's Mach-O relinking needs
@@ -58,8 +58,9 @@ build:
   script:
     file: build.sh
     env:
-      # both zigs (D11): the upstream-zig leg sets ZIG_BIN to PyPI
-      # ziglang's zig; empty means the build env's conda-forge zig
+      # both zigs (D11, slice8 D250): the default leg sets ZIG_BIN to
+      # upstream zig (the ziglang.org archive, D242); empty (the
+      # conda-forge-zig leg) means the build env's conda-forge zig
       ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
       ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
       # zig's global cache shared across recipes (CI; slice2 D115); empty
@@ -143,8 +144,13 @@ tests:
   # line checks protobuf-lite.pc's closure the same way, without a smoke
   # source. One plain command for bash (linux) and cmd.exe (Windows).
   - script:
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -lprotobuf --require -lutf8_validity --require -lutf8_range --require -labsl_base ${{ winreq }}--forbid -DPROTOBUF_USE_DLLS --forbid /W3 --forbid /bigobj ${{ zt }} protobuf zig-libs-tests/smoke/protobuf-v2.cpp
-      - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -lprotobuf-lite --require -lutf8_range --forbid -DPROTOBUF_USE_DLLS ${{ zt }} protobuf-lite
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -lprotobuf --require -lutf8_validity --require -lutf8_range --require -labsl_base ${{ winreq }}--forbid -DPROTOBUF_USE_DLLS --forbid /W3 --forbid /bigobj ${{ zt }} protobuf zig-libs-tests/smoke/protobuf-v2.cpp
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -lprotobuf-lite --require -lutf8_range --forbid -DPROTOBUF_USE_DLLS ${{ zt }} protobuf-lite
+      # the zig that built the package, for the smoke links (slice8
+      # D250): rattler-build test passes no other caller variable
+      secrets:
+        - ZIG_BIN
     files:
       source:
         - zig-libs-tests/pkgtest2.zig

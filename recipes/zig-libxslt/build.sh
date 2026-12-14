@@ -8,7 +8,8 @@
 # off by default), no plugins (they need a shared build).
 set -euo pipefail
 : "${ZIG_LIBS_PREFIX:?zig-toolchain activation did not run}"
-# both zigs (D11): $ZIG_BIN when the upstream-zig leg sets it; either way
+# both zigs (D11, slice8 D250): $ZIG_BIN, upstream zig, when the default
+# leg sets it, else the build env's conda-forge zig; either way
 # the zig the wrappers run must be the variant's version
 zig_bin="${ZIG_BIN:-}"; v=$("${zig_bin:-zig}" version)
 echo "zig-libxslt: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:-zig}"))"
@@ -51,10 +52,11 @@ cd ..
 # lib<n>.a only: no libtool archive (no shared library is built, the
 # .so/.dylib removal is a guard)
 rm -f "$z"/lib/*.la "$z"/lib/*.so* "$z"/lib/*.dylib
-# (lib/cmake/ is there: zig-xz's, from the host env; the recipe test
-# checks this package has none)
-[ ! -e "$z/bin" ] && [ ! -e "$z/share" ] \
-  || { echo "zig-libxslt: unexpected bin/ or share/ in the sub-prefix" >&2; ls -R "$z/bin" "$z/share" >&2 || true; exit 1; }
+# (lib/cmake/ and bin/xz are there: zig-xz's, from the host env, since
+# zig-xz build 2 ships the xz tool (slice8 D233); the recipe test checks
+# this package has neither bin/ nor share/ files, slice8 D253)
+[ ! -e "$z/share" ] \
+  || { echo "zig-libxslt: unexpected share/ in the sub-prefix" >&2; ls -R "$z/share" >&2 || true; exit 1; }
 
 # libxslt.pc and libexslt.pc: Requires libxml-2.0 (libexslt.pc also
 # libxslt), on Windows -DLIBXSLT_STATIC / -DLIBEXSLT_STATIC in Cflags
@@ -74,3 +76,6 @@ for m in libxslt libexslt; do
 done
 zig-toolchain close-pc "$z/lib/pkgconfig/libxslt.pc" "$z/lib/pkgconfig/libexslt.pc"
 install -Dm644 Copyright "$z/licenses/libxslt/Copyright"
+
+# which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
+zig-toolchain provenance

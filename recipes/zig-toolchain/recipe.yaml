@@ -21,19 +21,27 @@ source:
   - path: ../../LICENSE
 
 build:
-  # 4: the wrappers drop --exclude-libs (both zigs reject it), resolve
-  # -Xarch_<arch> <arg> for the target's arch, add -D__need_float_float=
-  # to macOS C++ compiles (C++20 <cmath> then <cfloat>) and -s to
-  # executable links (and Windows DLL links, D233) without debug info;
-  # the activation sets SOURCE_DATE_EPOCH=1700000000 over rattler-build's
-  # build-time value (D232) (slice8 tc4)
-  number: 4
+  # 0.3.0 _0: the wrappers add zig-toolchain-core's setjmp shim to every
+  # x86_64 Windows executable and DLL link (register M-3, slice8 D248),
+  # built from the checked-in release toolchain/vendor/zig-toolchain-core
+  # (build.sh checks its tree hash); every -mtune= is dropped, not only
+  # -mtune=native (register M-19); a Windows compile's CodeView object
+  # name is the object's basename, not the fixed zig-libs.obj (M-7); zig
+  # runs without ZIG_LIBCXX (M-16); zig-toolchain-core's shared rules run
+  # first (v0.3.0, D256): its linker table (--exclude-libs among the
+  # dropped options), the -l words (`-l <n>` as `-l<n>`; on Windows
+  # -lsynchronization as the API set's import library, M-5, D255), strip
+  # on linux/macOS links without debug info, /OPT:NOICF and -Wl,-Brepro
+  # on Windows image links (M-6, D249);
+  # every package records the zig that built it (provenance, M-17, D250)
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
     env:
-      # both zigs (D11): the upstream-zig leg builds this binary with PyPI
-      # ziglang's zig too; empty means the build env's conda-forge zig
+      # both zigs (D11, slice8 D250): the default leg builds this binary
+      # with upstream zig (the ziglang.org archive, D242); empty (the
+      # conda-forge-zig leg) means the build env's conda-forge zig
       ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
       ZIG_VERSION: ${{ zig }}
 
@@ -66,6 +74,8 @@ tests:
         - share/zig-toolchain/x86_64-apple-darwin.cmake
         - share/zig-toolchain/aarch64-apple-darwin.ini
         - etc/conda/activate.d/zig-toolchain_activate.sh
+        - lib/zig-toolchain/x86_64-windows-gnu/setjmp-shim.o
+        - share/zig-toolchain/provenance.txt
   - script:
       # both triples compile and link a C and a C++ program into PE images
       # of the right machine (checked by the PE header's machine field)
@@ -92,14 +102,47 @@ tests:
       - test "$(grep -c 'aarch64$' marm.txt)" = 3
       - ZIG_TOOLCHAIN_TRACE=1 x86_64-w64-mingw32-cc --version 2>&1 | grep -q 'zig-toolchain.  *using '
       - test "$(zig-toolchain version 2>&1)" = "zig-toolchain ${{ version }}"
+      # provenance (D250): what the zig at $ZIG_BIN is (a stand-in that
+      # says 0.17.1), with fetch-zig's .complete beside it, and without one
+      # (the conda-forge-zig leg); the default path is under the sub-prefix
+      - |
+        grep -qx 'zig version: ${{ zig }}' "$PREFIX/share/zig-toolchain/provenance.txt"
+        mkdir -p fz cz && printf '#!/bin/sh\necho 0.17.1\n' > fz/zig && chmod +x fz/zig && cp fz/zig cz/zig
+        printf 'url: https://e/z.tar.xz\nsha256: abc\nsource sha256: def\n' > fz/.complete
+        PKG_NAME=zig-demo ZIG_BIN=$PWD/fz/zig zig-toolchain provenance --out prov.txt
+        grep -qx 'package: zig-demo' prov.txt && grep -qx 'zig version: 0.17.1' prov.txt && grep -qx 'zig archive: https://e/z.tar.xz' prov.txt && grep -qx 'zig archive sha256: abc' prov.txt
+        grep -qx "zig binary sha256: $(sha256sum fz/zig | cut -d' ' -f1)" prov.txt
+        grep -qx 'zig-toolchain: ${{ version }}' prov.txt && grep -q '^zig-toolchain-core: [^ ]* tree [0-9a-f]\{64\}$' prov.txt
+        if grep -e "$PWD" prov.txt; then exit 1; fi
+        PKG_NAME=zig-demo ZIG_LIBS_PREFIX=$PWD/sp ZIG_BIN=$PWD/cz/zig zig-toolchain provenance
+        grep -qx 'zig archive: none (not a fetch-zig archive)' sp/provenance/zig-demo.txt
+        if env -u PKG_NAME ZIG_BIN=$PWD/cz/zig zig-toolchain provenance --out x.txt; then exit 1; fi
+      # zig runs without ZIG_LIBCXX (M-16), the rest of the environment
+      # kept: a stand-in zig (ZIG_BIN) prints both
+      - printf '#!/bin/sh\necho "libcxx=${ZIG_LIBCXX-unset} keep=${KEEP_ME-unset}"\n' > envzig && chmod +x envzig
+      - test "$(ZIG_BIN=$PWD/envzig ZIG_LIBCXX=shared KEEP_ME=1 aarch64-apple-darwin-c++ -c hello.c)" = "libcxx=unset keep=1"
+      - test "$(ZIG_BIN=$PWD/envzig KEEP_ME=1 x86_64-w64-mingw32-cc -c hello.c)" = "libcxx=unset keep=1"
       # -march=native is dropped (never the build machine's CPU)
       - printf 'int x;\n' > m.c
       - if x86_64-w64-mingw32-cc -march=native -E -dM m.c | grep '__AVX2__ 1'; then exit 1; fi
+      # every -mtune= is dropped (M-19): zig would take it as the CPU, so
+      # -mtune=haswell gave AVX2 code and -mtune=generic failed "unknown
+      # target CPU"
+      - if x86_64-w64-mingw32-cc -mtune=haswell -E -dM m.c | grep '__AVX2__ 1'; then exit 1; fi
+      - x86_64-w64-mingw32-cc -mtune=generic -c m.c -o mt1.o
+      - aarch64-linux-gnu-cc -mtune=cortex-a76 -c m.c -o mt2.o
+      - x86_64-linux-gnu-cc -mtune=generic -O2 hello.c -o hello-mt
       # with the activation's -g0 the object names no build path (the
       # wrapper's constant CodeView S_OBJNAME; without -g0, LF_BUILDINFO
       # still records the cwd and the cc1 command line)
       - x86_64-w64-mingw32-cc -g0 -c hello.c -o hello.obj
       - if grep -a -o -e "$PWD" -e zig-local-cache hello.obj; then exit 1; fi
+      # M-7: the S_OBJNAME is the object's own basename, no directory; the
+      # same compile in two directories gives the same bytes
+      - mkdir -p o1/CMakeFiles o2/CMakeFiles && for d in o1 o2; do (cd $d && x86_64-w64-mingw32-cc -g0 -O2 -c ../hello.c -o CMakeFiles/hello-m7.c.obj); done
+      - grep -a -q 'hello-m7\.c\.obj' o1/CMakeFiles/hello-m7.c.obj
+      - if grep -a -o -e "$PWD" -e CMakeFiles -e zig-libs.obj o1/CMakeFiles/hello-m7.c.obj; then exit 1; fi
+      - cmp o1/CMakeFiles/hello-m7.c.obj o2/CMakeFiles/hello-m7.c.obj
       # strip is a no-op, nm fails instead of running the host's ELF nm
       - x86_64-w64-mingw32-strip hello-x86_64.exe
       - if aarch64-w64-mingw32-nm h.o; then exit 1; fi
@@ -148,6 +191,32 @@ tests:
       - test -z "$(ls *.pdb 2>/dev/null)"
       - mkdir -p r1 r2 && for d in r1 r2; do (cd $d && x86_64-w64-mingw32-cc -O2 ../hello.c -o h.exe && x86_64-w64-mingw32-cc -shared -O2 ../m.c -o m.dll); done
       - cmp r1/h.exe r2/h.exe && cmp r1/m.dll r2/m.dll && test -z "$(ls r1/*.pdb 2>/dev/null)"
+      # the setjmp shim (D248): on x86_64 Windows executable and DLL links,
+      # with or without -g; not on a compile, not on aarch64 Windows. A
+      # setjmp/longjmp program links on both Windows arches.
+      - printf '#include <setjmp.h>\n#include <stdio.h>\nstatic jmp_buf jb;\nint main(void){if(setjmp(jb)){puts("ok");return 0;}longjmp(jb,1);}\n' > sj.c
+      - ZIG_TOOLCHAIN_TRACE=1 x86_64-w64-mingw32-cc -O2 sj.c -o sj-x86_64.exe 2>&1 | grep -q 'x86_64-windows-gnu/setjmp-shim\.o'
+      - ZIG_TOOLCHAIN_TRACE=1 x86_64-w64-mingw32-cc -g -shared m.c -o sjd.dll 2>&1 | grep -q 'setjmp-shim\.o'
+      - if ZIG_TOOLCHAIN_TRACE=1 x86_64-w64-mingw32-cc -c sj.c -o sj.o 2>&1 | grep 'setjmp-shim'; then exit 1; fi
+      - if ZIG_TOOLCHAIN_TRACE=1 aarch64-w64-mingw32-cc -O2 sj.c -o sj-aarch64.exe 2>&1 | grep 'setjmp-shim'; then exit 1; fi
+      - zig-toolchain pe-machine sj-x86_64.exe sj-aarch64.exe
+      # a configure probe's stdin link with -x c: the shim object after it
+      # is not read as C (-x none before it)
+      - printf 'int main(void){return 0;}\n' | x86_64-w64-mingw32-cc -x c - -o stdin-x86_64.exe
+      - zig-toolchain pe-machine stdin-x86_64.exe
+      # zig-toolchain-core's shared rules (D249): a Windows image link gets
+      # -Wl,-Brepro and /OPT:NOICF in _LINK_ (the caller's _LINK_ after);
+      # a linux link strips (-Wl,--strip-debug) only when no input object
+      # has debug info (M-6)
+      - |
+        ZIG_TOOLCHAIN_TRACE=1 _LINK_=/VERBOSE x86_64-w64-mingw32-cc -O2 hello.c -o hb.exe 2> t1.txt
+        grep -q -- '-Wl,-Brepro' t1.txt && grep -q 'env _LINK_=/OPT:NOICF /VERBOSE' t1.txt
+        x86_64-linux-gnu-cc -g -c hello.c -o hg.o && x86_64-linux-gnu-cc -g0 -c hello.c -o hn.o
+        ZIG_TOOLCHAIN_TRACE=1 x86_64-linux-gnu-cc hg.o -o hg 2> t2.txt
+        if grep -q -- '--strip-debug' t2.txt; then exit 1; fi
+        ZIG_TOOLCHAIN_TRACE=1 x86_64-linux-gnu-cc hn.o -o hn 2> t3.txt
+        grep -q -- '-Wl,--strip-debug' t3.txt
+        test "$(./hn)" = hello && test "$(./hg)" = hello
       # --exclude-libs is dropped (both zigs reject it), in each spelling
       - x86_64-linux-gnu-cc -O2 hello.c -o hello-xl -Wl,--exclude-libs,ALL -Wl,--exclude-libs=libz.a -Xlinker --exclude-libs -Xlinker ALL
       # macOS C++20: <cmath> then <cfloat> still defines DBL_MAX

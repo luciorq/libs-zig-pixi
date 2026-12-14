@@ -3,7 +3,8 @@
 # zig-toolchain's activation script set CMAKE_ARGS, ZIG_LIBS_PREFIX, CC, ...
 set -euo pipefail
 : "${ZIG_LIBS_PREFIX:?zig-toolchain activation did not run}"
-# both zigs (D11): $ZIG_BIN when the upstream-zig leg sets it; either way
+# both zigs (D11, slice8 D250): $ZIG_BIN, upstream zig, when the default
+# leg sets it, else the build env's conda-forge zig; either way
 # the zig the wrappers run must be the variant's version
 zig_bin="${ZIG_BIN:-}"; v=$("${zig_bin:-zig}" version)
 echo "zig-pcre2: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:-zig}"))"
@@ -55,3 +56,6 @@ done
 grep -E '^Requires: *libpcre2-8 *$' "$z/lib/pkgconfig/libpcre2-posix.pc" >/dev/null \
   || { echo "zig-pcre2: libpcre2-posix.pc does not require libpcre2-8" >&2; cat "$z/lib/pkgconfig/libpcre2-posix.pc" >&2; exit 1; }
 install -Dm644 LICENCE.md "$z/licenses/pcre2/LICENCE.md"
+
+# which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
+zig-toolchain provenance

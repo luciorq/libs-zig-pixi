@@ -8,7 +8,8 @@
 # zig-toolchain's activation script set CMAKE_ARGS, ZIG_LIBS_PREFIX, CXX, ...
 set -euo pipefail
 : "${ZIG_LIBS_PREFIX:?zig-toolchain activation did not run}"
-# both zigs (D11): $ZIG_BIN when the upstream-zig leg sets it; either way
+# both zigs (D11, slice8 D250): $ZIG_BIN, upstream zig, when the default
+# leg sets it, else the build env's conda-forge zig; either way
 # the zig the wrappers run must be the variant's version
 zig_bin="${ZIG_BIN:-}"; v=$("${zig_bin:-zig}" version)
 echo "zig-protobuf: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:-zig}"))"
@@ -111,3 +112,6 @@ zig-toolchain close-pc "$pcd/protobuf.pc" "$pcd/protobuf-lite.pc" "$pcd/utf8_ran
 install -Dm644 LICENSE "$z/licenses/protobuf/LICENSE"
 # libutf8_range.a and libutf8_validity.a: utf8_range's own MIT licence
 install -Dm644 third_party/utf8_range/LICENSE "$z/licenses/protobuf/utf8_range-LICENSE"
+
+# which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
+zig-toolchain provenance
