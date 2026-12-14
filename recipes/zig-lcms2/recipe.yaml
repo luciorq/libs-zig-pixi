@@ -39,7 +39,7 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 1
+  number: 2
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

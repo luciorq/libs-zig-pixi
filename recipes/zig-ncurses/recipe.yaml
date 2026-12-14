@@ -53,7 +53,7 @@ build:
   # 1: compiled-in terminal entries (slice7 D200); build 0 (system
   # databases only) is in r-zig's local channel
   # 2: the term-driver fallback fix (0001 patch; slice7 S7-F47)
-  number: 2
+  number: 3
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

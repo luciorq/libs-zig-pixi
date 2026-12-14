@@ -107,6 +107,8 @@ Tags: **V** verified, **I** inferred, **A** assumption.
 | D255 | zig-libuv's Windows package test fails with upstream zig (D250's test zig): libuv.pc names -lsynchronization, whose .def only conda-forge's zig ships (S8-F51) | a ★ build.sh writes -lapi-ms-win-core-synch-l1-2-0 in libuv.pc (rzig's D6 rename; only zig-libuv changes); b register M-5 in libs: zig-toolchain's cc wrapper (flags.zig mingw_names: `-lsynchronization` and `-l synchronization` on Windows targets) and pkgtest2's smoke link (linkWord) rename it; pkgtest2's change reaches every package's test files; c keep it, test Windows with conda-forge zig | b, user 2026-12-13 | one rule for both zigs in every libs link, as rzig; the .pc keeps the name MinGW gcc and conda-forge zig use | user |
 | D256 | zig-toolchain-core v0.3.0 is tagged (de1ab7b: the canonicalizer port, core PR 3; M-5's lib_words, core PR 7; the --exclude-libs drop). Where libs adopts it | a ★ in PR #33, before zig-toolchain 0.3.0 is published: vendor v0.3.0, drop flags.zig's mingw_names (core's lib_words renames -lsynchronization first), unignore core's canonicalizer fixture in.conda (.gitignore's *.conda hid it; without it the tree hash differs); b a separate PR after #33, as zig-toolchain 0.3.1; c wait until run 49103437114 is read | a, user 2026-12-13 | one release on the tagged core, no 0.3.1 right after; the libraries' links do not change (core's -l join and --exclude-libs drop give what the wrapper gave) | user |
 | D257 | pkgtest2's smoke link calls zig directly, so core's M-5 rule does not reach it | a ★ keep linkWord as a copy of core v0.3.0's lib_words rule (pkgtest2.zig unchanged: every recipe ships it as a test file); b pkgtest2 imports core's lib_words (core's source in every recipe's test files, zig run module flags); c the smoke link goes through the zig-toolchain cc wrapper (its defaults and a test dependency; no longer a plain-zig consumer's link) | a, user 2026-12-13 | the test stays what a plain-zig consumer links; no package's test files change | user |
+| D258 | The full rebuild on zig-toolchain 0.3.0 (S8-F53): 82 rebuilt packages reuse a published build number with another hash, so build-number alignment fails (zig-toolchain 0.3.0 is new; zig-font-ttf-liberation, noarch, is not rebuilt) | a ★ build.number + 1 in all 82 recipes; b publish zig-toolchain only, the libraries later with their own changes; c bump only the packages whose payload differs (a payload diff of all 82 first) | a, user 2026-12-13 | D250's full rebuild: every package republished on upstream zig with provenance; each new number is above every published build of its version (universe repodata, all six subdirs) | user |
+| D259 | test win-arm64 (conda-forge-zig) 1/2 timed out (180 min step) after 25 of 41 packages: each package's test env downloads zig and llvm-tools again (S8-F53) | a ★ raise the test timeouts (step 300, job 320); b three parts per leg; c leave it. User: keep a cache instead, no repeated downloads. Done: before the loop, `pixi exec` puts zig (variants.yaml's version), pkgconf and llvm-tools into the global package cache, which rattler-build test reads as its fallback layer; a failure there is a warning | the user's answer (cache), 2026-12-13 | rattler-build 0.80.2's test writes to a new temp package cache per package and only reads the global cache (run_test.rs: PackageCache::new_layered([temp, global])); gamma, strace: without the pre-cache zig_impl is extracted under /tmp/.tmpXXXX each run, with it only the package under test | user |
 
 ## Findings and notes
 
@@ -903,3 +905,23 @@ libs' own --exclude-libs drop stays (core drops the same words first;
 removing it is cleanup for later). Omega ~/libs/b8-core030, both zigs
 0.17.1: libs unit tests 51/51; core's own build test 11/11 steps 32/32
 tests, rows exclude-libs 11, lib-words 14, link 50, linker 75, all ok.
+
+**S8-F53 V. PR #33's run 49117443868 (4081261, 2026-12-13).** 55 job
+rows, each read: toolchain 2/2, cross-a 12/12, cross 12/12 (cross win-64
+conda-forge-zig 3 h 12 min), test 23/24, r-consumer 2/2, build-number
+failed, publish skipped. The zig-toolchain build found core v0.3.0 at
+tree d5f6c636... on both legs (in.conda kept, D256). zig-libuv's package
+test passes on all four Windows test legs (smoke ran OK; S8-F51, D255).
+r-consumer against r-zig build 17 (r-zig-build-tools 4.6.2 *_17):
+win-64 85 rows PASS, win-arm64 83 PASS, 0 FAIL, ALL_PASS TRUE. test
+win-arm64 (conda-forge-zig) 1/2: step timeout at 180 min after 25 of 41
+packages, no test failed; every package's test env downloaded
+zig_impl_win-arm64 (110 MiB) again, each time with one "error decoding
+response body" retry from conda.anaconda.org (2-6 min per package);
+its win-64 sibling needed 2 h 33 min without retries, the default legs
+under 1 h. Cause: rattler-build 0.80.2 test installs into a new temp
+package cache per package, the global cache is a read-only fallback
+(D259). build-number alignment: the 84-package, 7-subdir table aligns
+(OK), but 82 packages reuse a published build number with another hash
+("bump build.number"; D258); zig-toolchain 0.3.0 new, the noarch font
+skipped.

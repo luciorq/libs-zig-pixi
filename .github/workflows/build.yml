@@ -562,6 +562,16 @@ jobs:
           else
             chan="file://$PWD/channel"
           fi
+          # The test tools once into the global package cache: rattler-build
+          # test downloads into a new temp cache per package and reads the
+          # global one only as a fallback (v0.80.2 run_test.rs), so without
+          # this every package downloads zig and llvm-tools again (2-6 min
+          # each on windows-11-arm with conda.anaconda.org retries; slice8
+          # S8-F53, D259). An optimization only: a failure here is a warning.
+          zv=$(sed -n '/^zig:/{n;s/.*"\(.*\)".*/\1/p;}' variants.yaml)
+          pixi exec -c https://prefix.dev/universe -c conda-forge \
+            --spec "zig==$zv" --spec pkgconf --spec llvm-tools -- pkgconf --version \
+            || echo "::warning::test tools not pre-cached; each package downloads them"
           failed=() n=0 i=0
           for f in channel/"$SUBDIR"/*.conda; do
             i=$((i + 1))

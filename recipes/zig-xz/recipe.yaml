@@ -33,7 +33,7 @@ source:
 
 build:
   # 2: the xz tool in bin/ (slice8 D236)
-  number: 2
+  number: 3
   string: zig_${{ hash }}_${{ build_number }}
   # bin/xz is static with no run path (build.sh), and rattler-build's
   # Mach-O relinking needs install_name_tool, which the linux build machine

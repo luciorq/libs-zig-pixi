@@ -49,7 +49,7 @@ source:
 
 build:
   # 3: a second source URL (slice8 S8-F10, D237)
-  number: 3
+  number: 4
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

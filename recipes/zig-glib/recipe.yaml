@@ -52,7 +52,7 @@ source:
 
 build:
   # 1: no pipe2 on macOS (0002 patch; slice8 D240)
-  number: 1
+  number: 2
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
