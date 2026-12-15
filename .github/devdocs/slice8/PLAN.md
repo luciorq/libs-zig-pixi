@@ -116,6 +116,7 @@ Tags: **V** verified, **I** inferred, **A** assumption.
 | D264 | the main release run 49387827418 stuck pending with no jobs for 4 h, while a leftover PR run (docs commit 6b47f84; a PR's paths-ignore sees the whole PR diff) held runners and failed cross win-arm64 (conda-forge-zig) with a truncated log | a * cancel both, re-run main (attempt 2, the same push event and CONDA_PUBLISH gate); b cancel the PR run and wait; c user handles it | a, user 2026-12-15 | a run without jobs after 4 h does not start by itself | user |
 | D265 | the release publish (run 49387827418 attempt 2) failed after 16 min of uploading 489 files with HTTP 401; 366 reached universe, 123 osx did not; storage ruled out (8.70 GB of the 100 GiB public quota, prefix.dev GraphQL billingAccount.usage) | a * re-run only the failed publish job (fresh token; the 366 count as published with the same recipe); b batch the upload first; c user | a, user 2026-12-15 | the largest earlier publish (259 files) uploaded in 11 min; a token lifetime near 15 min fits | user |
 | D266 | after the release: what next | a * one branch (feat-core031-batch-upload): the publish upload in batches of 100 files, one rattler-build call and so one OIDC token each (the D265 401), and zig-toolchain on zig-toolchain-core v0.3.1 as 0.3.0 build 1 (a build number, not a version: zig_toolchain is in every package's hash, so no library rebuilds); b core v0.3.1 only; c the conda-forge-zig Windows test speed first; d the zig-openblas CONTRACT entry | a, user 2026-12-15 | the 401 recurs on any release over about 250 files; v0.3.1 is ready | user |
+| D267 | flang-pixi and r-zig-pixi move CI to the newest GitHub runners and pixi 0.87.0 (already on every build host); libs' rule was pixi.lock only with pixi 0.84.2 | a * move on branch ci-runners-2026-12: ubuntu-latest and ubuntu-24.04-arm to ubuntu-26.04 and ubuntu-26.04-arm, macos-15-intel and macos-15 to macos-26-intel and macos-26, setup-pixi's pixi-version v0.84.2 to v0.87.0 (windows-latest and windows-11-arm are already the newest); `pixi lock --check` under 0.87.0 passes with pixi.lock unchanged; gate: a `full-ci` run on the new runners whose packages have payloads byte-identical to the published ones (paths.json sha256s, D234) before anything publishes; b wait for flang-pixi's byte check and merge; c stay on 0.84.2 | a, user 2026-12-15 | one runner and pixi set across the three repos; the gate shows the runner image does not reach the payload | user |
 
 ## Findings and notes
 
@@ -995,3 +996,18 @@ zigs 0.17.1: libs unit tests 52/52 (new: "D-23: -E with -c preprocesses
 on every target; a plain -c still compiles"); core's build test 11/11
 steps, 36/36 tests, rows exclude-libs 11, lib-words 14, link 50, linker
 75, mode-words 8, all ok.
+
+
+**S8-F57 V. zig-toolchain 0.3.0 build 1 published (PR #35 merged as
+db6e3d4, main run 49559039928, 2026-12-15).** All jobs green: plan,
+toolchain linux-64; cross, test, r-consumer and alignment skipped (no
+library recipe changed, D129). The D96 check: zig-toolchain-0.3.0-
+zig_8f473e0_1.conda (linux-64) new, zig-font-ttf-liberation (noarch)
+published with the same recipe, 1 of 2 to upload. Upload: "batch 1 of 1:
+1 file(s)"; verify: 1 of 1 on universe, the file URL answers 200. The
+batch loop ran with one file; a release of more than 100 files is still
+its first full test. PR #34's merge run 49558730088 published nothing.
+In PR #35's toolchain job, the "failed command: .../test" line under
+"run test stderr" is zig's report of a passing test run that wrote
+stderr (the expected-error tests); #33's green run (job 151593040139)
+shows it too, and the step continues under set -e.
