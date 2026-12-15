@@ -3,6 +3,9 @@
 //! D249): its `rewrite`, applied to the caller's words of a `cc` or
 //! `c++` wrapper before flags.zig's compilerArgs adds the target, the
 //! defaults and libs' own rules. The shared rule groups so far:
+//!   - -E with -c (D-23, v0.3.1): every -c dropped, so the words
+//!     preprocess, as gcc and clang let -E win; zig would otherwise
+//!     compile an object;
 //!   - linker options zig cc cannot take (register M-2), out of -Wl, and
 //!     -Xlinker (since v0.3.0 also --exclude-libs);
 //!   - the driver's -l words (M-5, v0.3.0): `-l <n>` as `-l<n>` on every
@@ -123,6 +126,25 @@ test "M-5: -lsynchronization is the API set's import library on Windows, in ever
     try testing.expect(has(s.words, "-lsynchronization"));
     try testing.expect(has(s.words, "-lm"));
     try testing.expect(!has(s.words, api));
+}
+
+test "D-23: -E with -c preprocesses on every target; a plain -c still compiles" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const flags = @import("flags.zig");
+    for ([_][]const u8{ "x86_64-w64-mingw32", "aarch64-w64-mingw32", "x86_64-linux-gnu", "aarch64-apple-darwin" }) |g| {
+        const t = target.fromGnu(g).?;
+        const s = try rewrite(a, "cc", t, null, null, &.{ "-E", "-c", "a.c", "-c" });
+        try testing.expect(!has(s.words, "-c"));
+        try testing.expect(has(s.words, "-E"));
+        const out = try flags.compilerArgs(a, "cc", t, s.words);
+        try testing.expect(!has(out, "-c"));
+        try testing.expect(!has(out, "-o"));
+        const c = try flags.compilerArgs(a, "cc", t, (try rewrite(a, "cc", t, null, null, &.{ "-c", "a.c" })).words);
+        try testing.expect(has(c, "-c"));
+        try testing.expect(has(c, "-o"));
+    }
 }
 
 test canReadInputs {
