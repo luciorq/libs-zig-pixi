@@ -113,6 +113,9 @@ Tags: **V** verified, **I** inferred, **A** assumption.
 | D261 | zig-imagemagick (r-zig request: magick is the main linux package still on the libstdc++ opt-in) | a * queue for a later slice, after #33 is published and the zig-openblas CONTRACT entry; first version on the delegates libs has (jpeg, png, tiff, webp, lcms2, openjpeg, freetype, fontconfig, xml2, zlib, bzip2, xz, zstd, fftw), not heif/raw/rsvg/jxl/lqr; b start now; c out of scope | a, user 2026-12-14 | keeps #33 focused | user |
 | D262 | CP65001 in zig-libiconv (Windows R's default UTF-8 locale asks iconv for it; libiconv 1.18 leaves CP65001, CP1200/1201, CP12000/12001 commented out in lib/encodings.def; r-zig WIN-1 maps "", CP65001 and utf8 to UTF-8 in an R patch) | a * keep r-zig's R patch, zig-libiconv stays upstream + UTF-8-MAC (672 names on every OS, conda-forge parity); b alias on Windows only; c alias on all six | a, user 2026-12-14 | upstream leaves the Windows names out on purpose; one count everywhere | user |
 | D263 | PR #33 after run 49271664854 (all green, S8-F54) | a * release now: docs commit, CONDA_PUBLISH=true, merge, the main run publishes; the conda-forge-zig Windows test speed on its own branch afterwards; b fix the speed first (one more ~7 h run); c hold | a, user 2026-12-14 | the slow legs pass within the timeout; the speed is a CI cost, not a package defect | user |
+| D264 | the main release run 49387827418 stuck pending with no jobs for 4 h, while a leftover PR run (docs commit 6b47f84; a PR's paths-ignore sees the whole PR diff) held runners and failed cross win-arm64 (conda-forge-zig) with a truncated log | a * cancel both, re-run main (attempt 2, the same push event and CONDA_PUBLISH gate); b cancel the PR run and wait; c user handles it | a, user 2026-12-15 | a run without jobs after 4 h does not start by itself | user |
+| D265 | the release publish (run 49387827418 attempt 2) failed after 16 min of uploading 489 files with HTTP 401; 366 reached universe, 123 osx did not; storage ruled out (8.70 GB of the 100 GiB public quota, prefix.dev GraphQL billingAccount.usage) | a * re-run only the failed publish job (fresh token; the 366 count as published with the same recipe); b batch the upload first; c user | a, user 2026-12-15 | the largest earlier publish (259 files) uploaded in 11 min; a token lifetime near 15 min fits | user |
+| D266 | after the release: what next | a * one branch (feat-core031-batch-upload): the publish upload in batches of 100 files, one rattler-build call and so one OIDC token each (the D265 401), and zig-toolchain on zig-toolchain-core v0.3.1 as 0.3.0 build 1 (a build number, not a version: zig_toolchain is in every package's hash, so no library rebuilds); b core v0.3.1 only; c the conda-forge-zig Windows test speed first; d the zig-openblas CONTRACT entry | a, user 2026-12-15 | the 401 recurs on any release over about 250 files; v0.3.1 is ready | user |
 
 ## Findings and notes
 
@@ -959,3 +962,36 @@ openssl.cnf path and zig-onetbb's dlopen are by design (non-existent
 neutral OPENSSLDIR, slice7 D181/D187; static oneTBB has
 __TBB_DYNAMIC_LOAD_ENABLED=0, only RTLD_NOLOAD lookups); core v0.3.1
 tagged (5e37a94, tree c9b7f1db...95940 checked), adopted after #33.
+
+**S8-F55 V. Slice-8 core release published (PR #33 merged as f4f29c4,
+2026-12-14/15).** The main run 49387827418 stayed "pending" with no jobs
+for 4 h; a PR run on the docs commit had started next to it (a PR's
+paths-ignore sees the whole PR diff) and failed cross win-arm64
+(conda-forge-zig) with a log cut 27 min before the step ended (D264).
+Attempt 2: plan, toolchain, cross-a 6/6, cross 6/6, test 12/12,
+r-consumer 2/2, build-number alignment OK; publish uploaded for 16 min
+and failed with "authentication failed (HTTP 401)": 366 of 489 files on
+universe (linux and Windows complete, osx-64 39/81, osx-arm64 0/81).
+Storage ruled out: 8,702,602,326 of 107,374,182,400 public bytes (plan
+Free (Legacy), prefix.dev GraphQL billingAccount.usage). The largest
+earlier publish (259 files) uploaded in about 11 min, so the OIDC upload
+token likely lives about 15 min (inferred). Attempt 3 re-ran only
+publish (D265): to upload 123 of 490, 4.5 min, verified 123 of 123. All
+489 new files (488 library builds: 82 on each Windows subdir, 81 on each
+linux and macOS subdir; plus zig-toolchain 0.3.0 on linux-64) answer HTTP 200 and were in repodata at 11:53Z;
+zig-font-ttf-liberation was already published with the same recipe.
+manifest/universe.tsv regenerated (12:35Z): 488 rows, every row the new
+build. r-zig-pixi told.
+
+**S8-F56 V. zig-toolchain-core v0.3.1 in libs (D266; omega
+~/libs/b8-core031, 2026-12-15).** The tag (annotated, signed) is on
+5e37a94: v0.3.0 plus D-23 (-E wins over -c, mode_words.zig, table
+mode-words.zon 8 rows), pyjson.zig formatted, canonicalize-conda's
+sorted dependency lists (M-10; libs vendors the tool and does not run
+it). `git archive v0.3.1` tree hash c9b7f1db...95940, as r-zig-pixi
+reported. libs' flags.zig needs no change: its object-name rule already
+stands aside for -E, and after core drops -c it sees no compile. Both
+zigs 0.17.1: libs unit tests 52/52 (new: "D-23: -E with -c preprocesses
+on every target; a plain -c still compiles"); core's build test 11/11
+steps, 36/36 tests, rows exclude-libs 11, lib-words 14, link 50, linker
+75, mode-words 8, all ok.
