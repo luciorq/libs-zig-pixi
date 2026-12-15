@@ -1093,6 +1093,11 @@ jobs:
       # skipped here appeared on universe after the step above (a parallel
       # upload); the verify step fails if its content differs from this
       # run's.
+      # In batches of 100 files, one rattler-build call each: every call
+      # exchanges a new GitHub OIDC token for a prefix.dev one, which
+      # expires after about 15 min (489 files in one call failed with HTTP
+      # 401 after 16 min, the largest earlier publish took 11 min for 259;
+      # slice8 S8-F55, D266). A batch takes about 4 min.
       - name: Upload (OIDC trusted publishing)
         run: |
           mapfile -t files < upload.txt
@@ -1100,8 +1105,14 @@ jobs:
             echo "nothing new to upload"
             exit 0
           fi
-          pixi exec --spec "rattler-build==$RATTLER_BUILD_VERSION" -- \
-            rattler-build -v upload prefix --channel universe --skip-existing "${files[@]}" 2>&1 | tee upload.log
+          : > upload.log
+          n=${#files[@]} size=100
+          for ((i = 0; i < n; i += size)); do
+            batch=("${files[@]:i:size}")
+            echo "batch $((i / size + 1)) of $(((n + size - 1) / size)): ${#batch[@]} file(s)"
+            pixi exec --spec "rattler-build==$RATTLER_BUILD_VERSION" -- \
+              rattler-build -v upload prefix --channel universe --skip-existing "${batch[@]}" 2>&1 | tee -a upload.log
+          done
           if grep -i 'already exists' upload.log > skipped.log; then
             while IFS= read -r line; do
               echo "::warning::skipped (--skip-existing): $line"
