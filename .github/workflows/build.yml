@@ -551,7 +551,16 @@ jobs:
         if: matrix.env == 'conda-forge-zig'
         run: |
           zv=$(sed -n '/^zig:/{n;s/.*"\(.*\)".*/\1/p;}' variants.yaml)
-          p=$(pixi exec -c conda-forge --spec "zig==$zv" -- sh -c 'echo "$CONDA_PREFIX"')
+          # two retries after a pause: a conda-forge download that times out
+          # (run 49871781113, osx-64: "error reading a body from connection")
+          # would otherwise fail the job before any test ran
+          p=
+          for attempt in 1 2 3; do
+            p=$(pixi exec -c conda-forge --spec "zig==$zv" -- sh -c 'echo "$CONDA_PREFIX"') && break
+            p=
+            [ "$attempt" = 3 ] || { echo "::warning::conda-forge zig $zv not installed (attempt $attempt), retrying in 60 s"; sleep 60; }
+          done
+          [ -n "$p" ] || { echo "::error::conda-forge zig $zv could not be installed"; exit 1; }
           if [ "$RUNNER_OS" = Windows ]; then
             p=$(cygpath -u "$p")
             set -- "$p"/Library/bin/*-w64-mingw32-zig.exe
