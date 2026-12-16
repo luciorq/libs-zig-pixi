@@ -1073,8 +1073,11 @@ both zigs. The kex.c command through the new wrapper, ASLR on, 30
 parallel compiles: with SOURCE_DATE_EPOCH set 30 x one object, unset 22
 and 8. zig-toolchain 0.3.0 _2's recipe tests pass, including the new
 persona check (a stand-in ZIG_BIN that prints /proc/self/personality:
-00040000 with SOURCE_DATE_EPOCH, unchanged without). The vendored tree
-with the three core files has tree hash 4774bfaa...9e25, which `git
-archive v0.3.2` must reproduce. Pre-existing, not changed here:
+00040000 with SOURCE_DATE_EPOCH, unchanged without). The release is
+v0.3.3 (D271), tag on e6c5c75 (PR #11's merge), signature good; `git
+archive v0.3.3` has tree hash 3536cd04...0388, and libs' vendored copy
+gives the same. (An earlier estimate, 4774bfaa...9e25, came from v0.3.1
+plus the three files and missed v0.3.2's ci.yml; the tested tree
+differs from v0.3.3 only in that inert vendored ci.yml.) Pre-existing, not changed here:
 `zig fmt --check` flags toolchain/src/flags.zig on main (a test table's
 column alignment).
