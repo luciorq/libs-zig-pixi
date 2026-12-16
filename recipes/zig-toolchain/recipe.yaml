@@ -39,7 +39,10 @@ build:
   # tool (sorted dependency lists) is vendored, not used. A build number,
   # not a version: zig_toolchain is in every package's hash, and no
   # library needs a rebuild for it.
-  number: 1
+  # 0.3.0 _2 (slice8 D270): zig-toolchain-core's address_space: ASLR off
+  # for zig on a linux host when SOURCE_DATE_EPOCH is set (S8-F59: zig
+  # 0.17.1's register choice depends on addresses for some inputs).
+  number: 2
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -240,6 +243,12 @@ tests:
       # PIC for linux (D176)
       - x86_64-linux-gnu-cc -E -dM m.c | grep -q '__PIC__ 2'
       - aarch64-linux-gnu-cc -E -dM m.c | grep -q '__PIC__ 2'
+      # ASLR off for zig when SOURCE_DATE_EPOCH is set (slice8 S8-F59,
+      # D270): a stand-in zig prints its persona (00040000 is
+      # ADDR_NO_RANDOMIZE); without SOURCE_DATE_EPOCH it stays as it was
+      - printf '#!/bin/sh\ncat /proc/self/personality\n' > persona.sh && chmod +x persona.sh
+      - test "$(SOURCE_DATE_EPOCH=1 ZIG_BIN=$PWD/persona.sh x86_64-linux-gnu-cc -c hello.c)" = 00040000
+      - test "$(env -u SOURCE_DATE_EPOCH ZIG_BIN=$PWD/persona.sh x86_64-linux-gnu-cc -c hello.c)" = "$(cat /proc/self/personality)"
       # a macOS archive is in the BSD (darwin) format with a __.SYMDEF
       # symbol table, which Apple's ld64 needs; a linux one is GNU
       - aarch64-apple-darwin-cc -c hello.c -o hm.o && aarch64-apple-darwin-ar rcs libhm.a hm.o && grep -a -q '__.SYMDEF' libhm.a

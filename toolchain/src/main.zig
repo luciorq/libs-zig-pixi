@@ -64,7 +64,12 @@
 //! ZIG_TOOLCHAIN_TRACE=1 prints `zig-toolchain: using <zig>` and the
 //! command to stderr before running it. On posix the wrapper replaces
 //! itself with zig (execve); elsewhere it runs zig and passes on its exit
-//! code. zig runs without ZIG_LIBCXX in its environment (register M-16):
+//! code. When SOURCE_DATE_EPOCH is set and not empty (the activation sets
+//! it in recipe builds, slice8 D232), the wrapper turns ASLR off for zig
+//! on a linux host first (zig-toolchain-core's address_space, slice8
+//! S8-F59, D270): zig 0.17.1's register choice depends on addresses for
+//! some inputs; a refusal (seccomp) leaves ASLR on.
+//! zig runs without ZIG_LIBCXX in its environment (register M-16):
 //! conda-forge's macOS-host zig links the env's shared libc++
 //! (@rpath/libc++.1.dylib) for a darwin target when it is exactly
 //! `shared`, which conda-forge's zig activation sets under CONDA_BUILD
@@ -285,6 +290,10 @@ fn runTool(init: std.process.Init, c: Call, rest: []const []const u8) !u8 {
         &.{};
     const argv = try mem.concat(a, []const u8, &.{ &.{zig}, tail, shim });
 
+    // ASLR off for zig and what it runs when the build asks for a
+    // reproducible result (S8-F59, D270); the flag takes effect at execve
+    const address_space = shared.core.address_space.apply(env.get("SOURCE_DATE_EPOCH"));
+
     if (env.get("ZIG_TOOLCHAIN_TRACE")) |v| if (v.len > 0 and !mem.eql(u8, v, "0")) {
         var line: std.ArrayList(u8) = .empty;
         for (argv, 0..) |x, i| {
@@ -293,6 +302,7 @@ fn runTool(init: std.process.Init, c: Call, rest: []const []const u8) !u8 {
         }
         std.debug.print("zig-toolchain: using {s}\nzig-toolchain: {s}\n", .{ which(io, a, env, zig), line.items });
         for (zig_env) |kv| std.debug.print("zig-toolchain: env {s}={s}\n", .{ kv[0], kv[1] });
+        std.debug.print("zig-toolchain: address space: {s}\n", .{@tagName(address_space)});
     };
 
     // without ZIG_LIBCXX (M-16), with the shared rules' variables (_LINK_);
