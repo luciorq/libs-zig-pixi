@@ -121,6 +121,7 @@ Tags: **V** verified, **I** inferred, **A** assumption.
 | D269 | PR #36 (D267) merged by mistake as 97d4f29 at 16:35Z, before its byte gate (the full-ci run 49567417782 still running; CONDA_PUBLISH unset, so nothing published; main's run 49591259571 builds nothing new) | a * keep it; finish the gate on the running full-ci run's packages; on any payload difference revert #36 by PR; no CONDA_PUBLISH until the gate passes; b revert now and redo with the gate first | a, user 2026-12-15 | the gate needs only the PR run's artifacts, and nothing can publish meanwhile | user |
 | D270 | S8-F59: zig 0.17.1's clang picks registers by memory address for some inputs (kex.c) | a * opt-in ASLR off: zig-toolchain-core's address_space.apply (personality ADDR_NO_RANDOMIZE, linux hosts, a refusal ignored) right before the wrapper execs zig, only when SOURCE_DATE_EPOCH is set and not empty (libs' activation sets it, D232; everyday r-zig use does not), plus a reduced reproducer for a zig/LLVM report; b record and report only; c ASLR off on every linux compile; d wait for r-zig's numbers | a, user 2026-12-16 | one host gives one result; never touches end users' everyday builds; limits: linux only, Docker's seccomp refuses it, another host's layout can still pick the other variant | user |
 | D271 | zig-toolchain-core's v0.3.2 tag was pushed on be6d68c (the PR #10 merge), before PR #11 (address_space) merged; its tree has no address_space.zig although its message names it | a * keep v0.3.2 (CI-only over v0.3.1) and tag v0.3.3 on #11's merge; libs and r-zig vendor v0.3.3; b delete and re-tag v0.3.2 (clones that fetched it keep the old tag) | a, user 2026-12-16 | a published tag is never moved | user |
+| D272 | Housekeeping after the v0.3.3 release: merged worktrees and branches, omega's and gamma's old trees | a * remove merged worktrees and branches (drafts saved to gamma's attic/ first), omega's old b8-/b7-/b- trees (keep b8-upzig, b8-cairogdi, the caches), gamma's old slice dirs after a check for unlanded work (none: every zig recipe there is on main); keep demand/ (the CRAN demand survey, S8-F62), s5/, s8/, attic/; record the demand gaps (S8-F62) | a, user 2026-12-16 | 560 GB free on omega afterwards; evidence paths in slice2's and slice4's PLAN and S8-F8's omega logs no longer resolve, their findings are written in the PLANs | user |
 
 ## Findings and notes
 
@@ -1081,3 +1082,36 @@ plus the three files and missed v0.3.2's ci.yml; the tested tree
 differs from v0.3.3 only in that inert vendored ci.yml.) Pre-existing, not changed here:
 `zig fmt --check` flags toolchain/src/flags.zig on main (a test table's
 column alignment).
+
+**S8-F61 V. zig-toolchain 0.3.0 build 2 published (PR #38 merged as
+f3cfec9 without CONDA_PUBLISH; dispatch run 49805595010 with it,
+2026-12-16).** PR #38's run 49780635290: plan and toolchain linux-64
+green, the vendored core checked as v0.3.3 tree 3536cd04...0388, the
+persona test 00040000 on the runner. The dispatch: zig-toolchain-0.3.0-
+zig_8f473e0_2.conda (linux-64) new, liberation published with the same
+recipe; "batch 1 of 1: 1 file(s)"; verified 1 of 1; universe's linux-64
+repodata lists builds _0, _1 and _2. CONDA_PUBLISH deleted afterwards.
+Core main's run for e6c5c75 (49779358922) waited about 3 h for a macos-26
+runner on two attempts, then passed all 4 jobs; the v0.3.3 tag run had
+passed them already. A GitHub release page v0.3.3 exists (only v0.1.0 had
+one before).
+
+**S8-F62 V. Libraries CRAN packages ask for that libs does not build
+(gamma demand/, the slice-5 survey: CRAN SystemRequirements counts,
+Rtools library and .pc lists, Windows link lines; compared with the 84
+recipes on main, 2026-12-16).** Decided already: JAGS (14 packages,
+D231 no-go now), OpenBLAS/BLAS/LAPACK (10, D241, r-zig wave 18),
+ImageMagick (3, D261 queued). GDAL's optional format libraries, linked
+through GDAL by sf, terra and rgdal on Windows (8-9 packages each):
+giflib, geotiff, spatialite, freexl, kea, gta, lerc, json-c, minizip,
+blosc, cfitsio, the HDF5 C++ library. Optimisation: COIN-OR
+Clp/CoinUtils (3), lp_solve (2). Media and graphics: ffmpeg (5),
+librsvg/gdk-pixbuf (2), sox (2), libsndfile, tesseract/leptonica (1
+each). Other: unixODBC (3), libSBML (8 on Windows), librtmp (12, through
+Rtools' curl), PortableXDR (9; zig-hdf4 has its own XDR), MPI, OpenCL,
+tcl/tk, htslib (2). Out of scope: language toolchains and runtimes
+(rust, java, python, pandoc), GPU stacks (CUDA, torch, tensorflow),
+header-only C++ (armadillo, boost, eigen). None is planned yet. The
+old trees were checked for unlanded work before D272's cleanup: every
+zig recipe in them is on main; the rest are conda-forge packages in
+download caches and split-package experiments.
