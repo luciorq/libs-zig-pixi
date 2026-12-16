@@ -17,3 +17,5 @@ dist/
 !toolchain/vendor/zig-toolchain-core/tools/canonicalize-conda/fixture/in.conda
 # upstream zig, fetched by .github/scripts/fetch-zig.sh
 .zig-upstream/
+# zig-toolchain-core's canonicalize-conda, built by .github/scripts/canonicalize.sh
+.canonicalize-conda/
