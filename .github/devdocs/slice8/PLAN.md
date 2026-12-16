@@ -117,6 +117,10 @@ Tags: **V** verified, **I** inferred, **A** assumption.
 | D265 | the release publish (run 49387827418 attempt 2) failed after 16 min of uploading 489 files with HTTP 401; 366 reached universe, 123 osx did not; storage ruled out (8.70 GB of the 100 GiB public quota, prefix.dev GraphQL billingAccount.usage) | a * re-run only the failed publish job (fresh token; the 366 count as published with the same recipe); b batch the upload first; c user | a, user 2026-12-15 | the largest earlier publish (259 files) uploaded in 11 min; a token lifetime near 15 min fits | user |
 | D266 | after the release: what next | a * one branch (feat-core031-batch-upload): the publish upload in batches of 100 files, one rattler-build call and so one OIDC token each (the D265 401), and zig-toolchain on zig-toolchain-core v0.3.1 as 0.3.0 build 1 (a build number, not a version: zig_toolchain is in every package's hash, so no library rebuilds); b core v0.3.1 only; c the conda-forge-zig Windows test speed first; d the zig-openblas CONTRACT entry | a, user 2026-12-15 | the 401 recurs on any release over about 250 files; v0.3.1 is ready | user |
 | D267 | flang-pixi and r-zig-pixi move CI to the newest GitHub runners and pixi 0.87.0 (already on every build host); libs' rule was pixi.lock only with pixi 0.84.2 | a * move on branch ci-runners-2026-12: ubuntu-latest and ubuntu-24.04-arm to ubuntu-26.04 and ubuntu-26.04-arm, macos-15-intel and macos-15 to macos-26-intel and macos-26, setup-pixi's pixi-version v0.84.2 to v0.87.0 (windows-latest and windows-11-arm are already the newest); `pixi lock --check` under 0.87.0 passes with pixi.lock unchanged; gate: a `full-ci` run on the new runners whose packages have payloads byte-identical to the published ones (paths.json sha256s, D234) before anything publishes; b wait for flang-pixi's byte check and merge; c stay on 0.84.2 | a, user 2026-12-15 | one runner and pixi set across the three repos; the gate shows the runner image does not reach the payload | user |
+| D268 | zig-toolchain-core's CI (ci.yml on 5e37a94) still on ubuntu-latest, macos-latest, windows-latest and pixi 0.84.2 | a * a CI-only core PR (branch ci/runners-2026-12): ubuntu-26.04, macos-26 (arm64, as the aarch64-macos zig it fetches), windows-2025, pixi-version v0.87.0; no tag, so libs and r-zig keep v0.3.1 and their vendored trees (GitHub runs no workflow from vendor/); gate: core CI green, with its expected.sha256 byte check; r-zig-pixi told first, no clash; b leave it to r-zig-pixi; c tag v0.3.2 and revendor | a, user 2026-12-15 | the same runners and pixi in all repos without a toolchain rebuild | user |
+| D269 | PR #36 (D267) merged by mistake as 97d4f29 at 16:35Z, before its byte gate (the full-ci run 49567417782 still running; CONDA_PUBLISH unset, so nothing published; main's run 49591259571 builds nothing new) | a * keep it; finish the gate on the running full-ci run's packages; on any payload difference revert #36 by PR; no CONDA_PUBLISH until the gate passes; b revert now and redo with the gate first | a, user 2026-12-15 | the gate needs only the PR run's artifacts, and nothing can publish meanwhile | user |
+| D270 | S8-F59: zig 0.17.1's clang picks registers by memory address for some inputs (kex.c) | a * opt-in ASLR off: zig-toolchain-core's address_space.apply (personality ADDR_NO_RANDOMIZE, linux hosts, a refusal ignored) right before the wrapper execs zig, only when SOURCE_DATE_EPOCH is set and not empty (libs' activation sets it, D232; everyday r-zig use does not), plus a reduced reproducer for a zig/LLVM report; b record and report only; c ASLR off on every linux compile; d wait for r-zig's numbers | a, user 2026-12-16 | one host gives one result; never touches end users' everyday builds; limits: linux only, Docker's seccomp refuses it, another host's layout can still pick the other variant | user |
+| D271 | zig-toolchain-core's v0.3.2 tag was pushed on be6d68c (the PR #10 merge), before PR #11 (address_space) merged; its tree has no address_space.zig although its message names it | a * keep v0.3.2 (CI-only over v0.3.1) and tag v0.3.3 on #11's merge; libs and r-zig vendor v0.3.3; b delete and re-tag v0.3.2 (clones that fetched it keep the old tag) | a, user 2026-12-16 | a published tag is never moved | user |
 
 ## Findings and notes
 
@@ -1011,3 +1015,69 @@ In PR #35's toolchain job, the "failed command: .../test" line under
 "run test stderr" is zig's report of a passing test run that wrote
 stderr (the expected-error tests); #33's green run (job 151593040139)
 shows it too, and the step continues under set -e.
+
+**S8-F58 V. The D267 byte gate (PR #36's full-ci run 49567417782,
+2026-12-15; omega ~/libs/b8-runners, payload_cmp: paths.json path,
+sha256 and size per file against the same file name on universe).** The
+default leg (the published one) has 490 unique files. zig-toolchain 0.3.0
+_1 and zig-font-ttf-liberation: same. This toolchain build on
+ubuntu-26.04 with pixi 0.87.0 equals the one built at 14:08Z on
+ubuntu-24.04 with pixi 0.84.2. 486 libraries differ only in their
+provenance file, whose one changed line is "zig-toolchain-core: v0.3.0"
+-> "v0.3.1" (they were built with toolchain _1; universe's were built
+with _0). zig-libssh on linux-64 and win-64 also differs in libssh.a: one
+member, kex.c.o / kex.c.obj, same size, 11 / 15 bytes, the same SSE
+sequence with xmm registers swapped (plus a 4-byte COFF checksum). This
+predates the runner move. #33's PR run 49271664854 (ubuntu-24.04, pixi
+0.84.2) gave a win-64 libssh.a byte-identical to #36's (sha256
+a79cb5531cf1...), and universe's (#33's main run, the same runners)
+differs from both (c4f99d3552c5...). For linux-64, #33's PR run equals
+universe and #36 has the other variant. So kex.c compiles to one of two
+register allocations on x86_64 from run to run, whatever the runner
+image. Verdict: the runner image and pixi version do not reach the
+payload. The conda-forge-zig leg (never published, D29) has the same
+file names as universe and different libraries throughout, as expected
+for a different zig (M-17).
+The run itself: 55 jobs, all success (publish skipped on a pull request):
+plan, both toolchains, 12 cross-a and 12 cross legs, alignment, 24 test
+jobs on ubuntu-26.04, ubuntu-26.04-arm, macos-26-intel, macos-26,
+windows-latest and windows-11-arm, both r-consumer jobs. The conda-forge
+zig Windows test jobs took 69-104 min (89-154 min in #33's run).
+
+**S8-F59 V. The kex.c variants come from address-dependent codegen in
+zig 0.17.1's clang (omega ~/libs/b8-kex, 2026-12-15).** zig-libssh
+linux-64 built from main with --keep-build, then kex.c's command from
+compile_commands.json (the x86_64-linux-gnu-cc wrapper, upstream zig
+0.17.1, -O3 -fPIC -fstack-protector-strong -fstack-clash-protection) run
+with a fresh zig global and local cache each time. With ASLR: 20
+sequential compiles gave 18 x one object and 2 x the other, 20 parallel
+gave 15 and 5. The two objects differ in the same 11 bytes at the same
+offsets (0x21eb-0x221b) as CI's two variants: the same SSE sequence with
+xmm registers swapped. With ASLR off (setarch -R): 30 of 30 identical. So
+the register choice depends on memory addresses inside the compiler, in
+about 1 compile of 6 for this input; the runner, the cache and
+parallelism do not matter. Of the 490 default-leg packages, only libssh
+on linux-64 and win-64 showed it in S8-F58.
+
+**S8-F60 V. D270's opt-in works (omega ~/libs/b8-aslr, 2026-12-16).**
+zig-toolchain-core branch feat/fixed-address-space adds
+src/address_space.zig: `apply(SOURCE_DATE_EPOCH's value)` sets
+personality ADDR_NO_RANDOMIZE on a linux host when the value is set and
+not empty, and reports not_wanted, unsupported, set or refused. Core's
+tests with both zigs: 11/11 steps, 39/39 tests, every table row ok; the
+module compiles for aarch64-linux, x86_64 and aarch64 macOS and Windows;
+a program that applies it and execs cat prints persona 00040000 (00000000
+without). libs' wrapper (main.zig) calls it right before it execs zig,
+and ZIG_TOOLCHAIN_TRACE prints the outcome. libs unit tests 52/52 with
+both zigs. The kex.c command through the new wrapper, ASLR on, 30
+parallel compiles: with SOURCE_DATE_EPOCH set 30 x one object, unset 22
+and 8. zig-toolchain 0.3.0 _2's recipe tests pass, including the new
+persona check (a stand-in ZIG_BIN that prints /proc/self/personality:
+00040000 with SOURCE_DATE_EPOCH, unchanged without). The release is
+v0.3.3 (D271), tag on e6c5c75 (PR #11's merge), signature good; `git
+archive v0.3.3` has tree hash 3536cd04...0388, and libs' vendored copy
+gives the same. (An earlier estimate, 4774bfaa...9e25, came from v0.3.1
+plus the three files and missed v0.3.2's ci.yml; the tested tree
+differs from v0.3.3 only in that inert vendored ci.yml.) Pre-existing, not changed here:
+`zig fmt --check` flags toolchain/src/flags.zig on main (a test table's
+column alignment).
