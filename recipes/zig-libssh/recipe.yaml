@@ -33,7 +33,10 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 2
+  # 2 -> 3 (slice8 D273, user B4): rebuilt with zig-toolchain's fixed
+  # address space (D270), so kex.c gets one register allocation per host
+  # (S8-F59: the published _2 has one of two)
+  number: 3
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

@@ -520,8 +520,8 @@ jobs:
       # uses setjmp does not link with conda-forge zig, slice8 S8-F21),
       # the archive for this runner's OS and arch, sha256 pinned. The
       # recipes pass ZIG_BIN to pkgtest2 as a test secret (rattler-build
-      # test passes no other caller variable). The conda-forge-zig leg
-      # leaves it unset: pkgtest2 then links with the test env's zig.
+      # test passes no other caller variable). The conda-forge-zig leg sets
+      # it to one conda-forge zig per job (the next step but one).
       - uses: actions/cache@v6.1.0
         if: matrix.env == 'default'
         with:
@@ -538,6 +538,41 @@ jobs:
           t=$RUNNER_TEMP
           [ "$RUNNER_OS" = Windows ] && t=$(cygpath -u "$t")
           z=$(ZIG_UPSTREAM_DIR="$t/zig-upstream" bash .github/scripts/fetch-zig.sh "$p")
+          echo "ZIG_BIN=$z" >> "$GITHUB_ENV"
+      # The conda-forge-zig leg: the same conda-forge zig (variants.yaml)
+      # installed once per job, at one path, for the smoke links. zig's
+      # global cache hits only for a zig at the same path, and the test
+      # env's zig is at a new path in every package's fresh test env, so
+      # each smoke link rebuilt the C runtime: about 78 s per package on
+      # windows-latest (delta win2025 VM, 2026-12-16: two envs sharing one
+      # cache, 23.1 s and 26.5 s cold, 0.2 s warm; slice8 S8-F63, D274).
+      # Test-only: no package bytes come from this zig.
+      - name: conda-forge zig for the package tests
+        if: matrix.env == 'conda-forge-zig'
+        run: |
+          zv=$(sed -n '/^zig:/{n;s/.*"\(.*\)".*/\1/p;}' variants.yaml)
+          # two retries after a pause: a conda-forge download that times out
+          # (run 49871781113, osx-64: "error reading a body from connection")
+          # would otherwise fail the job before any test ran
+          p=
+          for attempt in 1 2 3; do
+            p=$(pixi exec -c conda-forge --spec "zig==$zv" -- sh -c 'echo "$CONDA_PREFIX"') && break
+            p=
+            [ "$attempt" = 3 ] || { echo "::warning::conda-forge zig $zv not installed (attempt $attempt), retrying in 60 s"; sleep 60; }
+          done
+          [ -n "$p" ] || { echo "::error::conda-forge zig $zv could not be installed"; exit 1; }
+          if [ "$RUNNER_OS" = Windows ]; then
+            p=$(cygpath -u "$p")
+            set -- "$p"/Library/bin/*-w64-mingw32-zig.exe
+          else
+            set -- "$p"/bin/zig
+          fi
+          [ "$#" = 1 ] && [ -f "$1" ] || { echo "::error::no single conda-forge zig in $p: $*"; exit 1; }
+          v=$("$1" version)
+          [ "$v" = "$zv" ] || { echo "::error::$1 says $v, not $zv"; exit 1; }
+          z=$1
+          [ "$RUNNER_OS" = Windows ] && z=$(cygpath -m "$z")
+          echo "conda-forge zig $v: $z"
           echo "ZIG_BIN=$z" >> "$GITHUB_ENV"
       # Each package's stored tests (recipes/*/recipe.yaml `tests:`): for a
       # library, tests/pkgtest2.zig (zig-libgnurx: tests/pkgtest.zig), run
