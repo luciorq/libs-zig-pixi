@@ -154,3 +154,16 @@ win11-arm VM): cmake.exe (ARM64 PE) `--version` 4.4.5, the C project
 built and run (ARM64), the HTTPS download with TLS_VERIFY ON
 (Schannel). zig-cmake is now checked natively on all six subdirs.
 
+
+**S10-F5 V. zig-libgnurx missed by the D284 build-number bumps (release
+dispatch 50117904117 on main 72e15ce, 2026-12-17).** The
+build-number alignment job failed with 4 problems: zig-libgnurx 2.6.1
+on win-64 and win-arm64 rebuilt as zig_<new hash>_1 while
+zig_<old hash>_1 is published (DESIGN R15: one build string per
+number). Cause: zig-toolchain 0.4.0 changes every variant hash, but
+D284's 80 bumps came from the planner's DIFFERS list, which compares
+the published test files; zig-libgnurx has no pkgtest2 test (the
+Windows-only regex library is tested through its consumers), so it
+was never listed. Fix: build.number 1 -> 2. Every other recipe of
+the run is new (build number above the published one). Publish
+needs the alignment job, so the dispatch published nothing.
