@@ -1,0 +1,57 @@
+--- a/source/CMakeLists.txt
++++ b/source/CMakeLists.txt
+@@ -887,6 +887,9 @@
+                 DEPENDS ${ASM_SRC})
+         endforeach()
+ 	elseif(ARM64 OR CROSS_COMPILE_ARM64)
++    # the C++ flags (-g0, -ffile-prefix-map, ...) also for the assembly,
++    # which the custom commands below would otherwise build without them
++    separate_arguments(X265_CXX_FLAGS_LIST UNIX_COMMAND "${CMAKE_CXX_FLAGS}")
+     # compile ARM64 arch asm files here
+         enable_language(ASM)
+         foreach(ASM ${ARM_ASMS})
+@@ -896,7 +899,7 @@
+             add_custom_command(
+                 OUTPUT ${ASM}.${SUFFIX}
+                 COMMAND ${CMAKE_CXX_COMPILER}
+-                ARGS ${ARM_ARGS} ${ASM_FLAGS} ${AARCH64_NEON_FLAG} -c ${ASM_SRC} -o ${ASM}.${SUFFIX}
++                ARGS ${X265_CXX_FLAGS_LIST} ${ARM_ARGS} ${ASM_FLAGS} ${AARCH64_NEON_FLAG} -c ${ASM_SRC} -o ${ASM}.${SUFFIX}
+                 DEPENDS ${ASM_SRC})
+         endforeach()
+         if(CPU_HAS_NEON_DOTPROD)
+@@ -907,7 +910,7 @@
+                 add_custom_command(
+                     OUTPUT ${ASM}.${SUFFIX}
+                     COMMAND ${CMAKE_CXX_COMPILER}
+-                    ARGS ${ARM_ARGS} ${ASM_FLAGS} ${AARCH64_NEON_DOTPROD_FLAG} -c ${ASM_SRC} -o ${ASM}.${SUFFIX}
++                    ARGS ${X265_CXX_FLAGS_LIST} ${ARM_ARGS} ${ASM_FLAGS} ${AARCH64_NEON_DOTPROD_FLAG} -c ${ASM_SRC} -o ${ASM}.${SUFFIX}
+                     DEPENDS ${ASM_SRC})
+             endforeach()
+         endif()
+@@ -919,7 +922,7 @@
+                 add_custom_command(
+                     OUTPUT ${ASM}.${SUFFIX}
+                     COMMAND ${CMAKE_CXX_COMPILER}
+-                    ARGS ${ARM_ARGS} ${ASM_FLAGS} ${AARCH64_SVE_FLAG} -c ${ASM_SRC} -o ${ASM}.${SUFFIX}
++                    ARGS ${X265_CXX_FLAGS_LIST} ${ARM_ARGS} ${ASM_FLAGS} ${AARCH64_SVE_FLAG} -c ${ASM_SRC} -o ${ASM}.${SUFFIX}
+                     DEPENDS ${ASM_SRC})
+             endforeach()
+         endif()
+@@ -931,7 +934,7 @@
+                 add_custom_command(
+                     OUTPUT ${ASM}.${SUFFIX}
+                     COMMAND ${CMAKE_CXX_COMPILER}
+-                    ARGS ${ARM_ARGS} ${ASM_FLAGS} ${AARCH64_SVE2_FLAG} -c ${ASM_SRC} -o ${ASM}.${SUFFIX}
++                    ARGS ${X265_CXX_FLAGS_LIST} ${ARM_ARGS} ${ASM_FLAGS} ${AARCH64_SVE2_FLAG} -c ${ASM_SRC} -o ${ASM}.${SUFFIX}
+                     DEPENDS ${ASM_SRC})
+             endforeach()
+         endif()
+@@ -943,7 +946,7 @@
+                 add_custom_command(
+                     OUTPUT ${ASM}.${SUFFIX}
+                     COMMAND ${CMAKE_CXX_COMPILER}
+-                    ARGS ${ARM_ARGS} ${ASM_FLAGS} ${AARCH64_SVE2_BITPERM_FLAG} -c ${ASM_SRC} -o ${ASM}.${SUFFIX}
++                    ARGS ${X265_CXX_FLAGS_LIST} ${ARM_ARGS} ${ASM_FLAGS} ${AARCH64_SVE2_BITPERM_FLAG} -c ${ASM_SRC} -o ${ASM}.${SUFFIX}
+                     DEPENDS ${ASM_SRC})
+             endforeach()
+         endif()

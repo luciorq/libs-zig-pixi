@@ -181,6 +181,13 @@ depends-on = [
   { task = "build", args = ["zig-gpgme", "{{ subdir }}"] },
   # libuv (CRAN fs, slice8 D239): no zig-* dependency
   { task = "build", args = ["zig-libuv", "{{ subdir }}"] },
+  # slice 9 (D278): ImageMagick's HEIC delegate stack
+  { task = "build", args = ["zig-libde265", "{{ subdir }}"] },
+  { task = "build", args = ["zig-x265", "{{ subdir }}"] },
+  { task = "build", args = ["zig-aom", "{{ subdir }}"] },
+  { task = "build", args = ["zig-libheif", "{{ subdir }}"] },
+  # slice 9 (D278): ImageMagick's RAW delegate
+  { task = "build", args = ["zig-libraw", "{{ subdir }}"] },
 ]
 
 # One build number per package across subdirs (D17, CONVENTIONS.md).
