@@ -42,7 +42,10 @@ build:
   # 0.3.0 _2 (slice8 D270): zig-toolchain-core's address_space: ASLR off
   # for zig on a linux host when SOURCE_DATE_EPOCH is set (S8-F59: zig
   # 0.17.1's register choice depends on addresses for some inputs).
-  number: 2
+  # 0.3.0 _3 (slice8 D273): -Xarch_ pairs resolve before core's rules (a
+  # dropped linker option no longer leaves its -Xarch_ to take the next
+  # word); libs' own copy of core's dropped-linker-option filter removed.
+  number: 3
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

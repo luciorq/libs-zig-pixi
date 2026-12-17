@@ -127,58 +127,11 @@ fn takesRawValue(x: []const u8) bool {
     return false;
 }
 
-/// Linker options zig's frontend rejects ("unsupported linker arg") that
-/// change nothing in a link that succeeds, dropped in every spelling (in a
-/// `-Wl,` list, after `-Xlinker`):
-///   --allow-multiple-definition, -z muldefs: as rzig (r-zig-pixi
-///     fix-stress-round1 S8, linker_args.zig); PostgreSQL's MinGW template
-///   --disable-auto-import: a safety flag (the link fails where MinGW
-///     auto-import would be needed; lld's MinGW driver auto-imports by
-///     default). PostgreSQL's MinGW template (slice2 PLAN.md S2-F26, D120)
-///   --exclude-libs <libs> and --exclude-libs=<libs>: lld's "do not
-///     export the symbols of these archives" from a shared object. Both
-///     zig 0.17.1 builds (conda-forge's and upstream's) reject it on every
-///     target ("unsupported linker arg: --exclude-libs"; slice8 tc4 notes,
-///     r-zig b16-t9 T9-F6), so a build that passes it cannot link at all.
-///     Dropped, the shared object may export those symbols too; static
-///     archives and executables are not affected (slice7 S7-F28, D194)
-fn droppedLinkerOpt(x: []const u8) bool {
-    const names = [_][]const u8{ "--allow-multiple-definition", "-allow-multiple-definition", "-zmuldefs", "--disable-auto-import", "-disable-auto-import" };
-    for (names) |n| if (mem.eql(u8, x, n)) return true;
-    for ([_][]const u8{ "--exclude-libs=", "-exclude-libs=" }) |p| if (mem.startsWith(u8, x, p)) return true;
-    return false;
-}
-
-/// A dropped linker option whose value is the next linker argument.
-fn droppedLinkerOptWithValue(x: []const u8) bool {
-    return mem.eql(u8, x, "--exclude-libs") or mem.eql(u8, x, "-exclude-libs");
-}
-
-/// A `-Wl,` list without the dropped options (an empty list: null).
-fn filterWl(a: mem.Allocator, list: []const u8) !?[]const u8 {
-    var kept: std.ArrayList([]const u8) = .empty;
-    var items: std.ArrayList([]const u8) = .empty;
-    var it = mem.splitScalar(u8, list, ',');
-    while (it.next()) |x| try items.append(a, x);
-    var i: usize = 0;
-    while (i < items.items.len) : (i += 1) {
-        const x = items.items[i];
-        if (droppedLinkerOpt(x)) continue;
-        if (droppedLinkerOptWithValue(x)) {
-            i += 1;
-            continue;
-        }
-        if (mem.eql(u8, x, "-z") and i + 1 < items.items.len and mem.eql(u8, items.items[i + 1], "muldefs")) {
-            i += 1;
-            continue;
-        }
-        try kept.append(a, x);
-    }
-    if (kept.items.len == 0) return null;
-    if (kept.items.len == items.items.len) return list;
-    return try mem.join(a, ",", kept.items);
-}
-
+/// Linker options zig's frontend rejects (--allow-multiple-definition,
+/// -z muldefs, --disable-auto-import, --exclude-libs, in every spelling)
+/// are dropped by zig-toolchain-core's linker table (linker_args.zig,
+/// register M-2), which runs before compilerArgs (shared.zig); libs' own
+/// copy of that filter is gone (slice8 D273).
 /// Options that read the next argument as their value, so that it is no
 /// input file (the C family's subset of rzig's cmdline.zig takes_value,
 /// r-zig-pixi origin/main).
@@ -260,7 +213,7 @@ fn xarchName(t: target.Target) []const u8 {
 /// pair that does not match also costs clang's "argument unused during
 /// compilation" warning, an error under -Werror. -Xarch_host and
 /// -Xarch_device (offloading) stay as they are.
-fn resolveXarch(a: mem.Allocator, t: target.Target, caller: []const []const u8) ![]const []const u8 {
+pub fn resolveXarch(a: mem.Allocator, t: target.Target, caller: []const []const u8) ![]const []const u8 {
     var out: std.ArrayList([]const u8) = .empty;
     var changed = false;
     var i: usize = 0;
@@ -399,25 +352,6 @@ pub fn compilerArgs(a: mem.Allocator, lang: []const u8, t: target.Target, caller
     var i: usize = 0;
     while (i < caller.len) : (i += 1) {
         const x = caller[i];
-        if (mem.eql(u8, x, "-Xlinker") and i + 1 < caller.len) {
-            const n = caller[i + 1];
-            if (droppedLinkerOpt(n)) {
-                i += 1;
-                continue;
-            }
-            if (droppedLinkerOptWithValue(n)) {
-                i += if (i + 3 < caller.len and mem.eql(u8, caller[i + 2], "-Xlinker")) 3 else 1;
-                continue;
-            }
-            if (mem.eql(u8, n, "-z") and i + 3 < caller.len and mem.eql(u8, caller[i + 2], "-Xlinker") and mem.eql(u8, caller[i + 3], "muldefs")) {
-                i += 3;
-                continue;
-            }
-        }
-        if (flagValue(x, "-Wl,")) |list| {
-            if (try filterWl(a, list)) |l| try out.append(a, if (l.ptr == list.ptr) x else try mem.concat(a, u8, &.{ "-Wl,", l }));
-            continue;
-        }
         if (takesRawValue(x) and i + 1 < caller.len) {
             try out.appendSlice(a, &.{ x, caller[i + 1] });
             i += 1;
@@ -533,17 +467,6 @@ test "-march/-mcpu/-mtune=native are dropped; .s inputs get no -object-file-name
     try expectArgs(&.{ "cc", "-target", "x86_64-windows-gnu", "-mcpu=baseline", "-fno-sanitize=undefined", "-Wno-date-time", "-c", "a.s", "-o", "a.o" }, try compilerArgs(arena.allocator(), "cc", t, &.{ "-march=native", "-mcpu=native", "-mtune=native", "-c", "a.s" }));
 }
 
-test "linker options zig rejects are dropped, in every spelling (D120)" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const t = target.fromGnu("x86_64-w64-mingw32").?;
-    const pre = [_][]const u8{ "cc", "-target", "x86_64-windows-gnu", "-mcpu=baseline", "-fno-sanitize=undefined", "-Wno-date-time", "-Xclang", "-object-file-name=zig-libs.obj" };
-    // PostgreSQL's src/template/win32 and meson.build
-    try expectArgs(&(pre ++ [_][]const u8{ "-o", "a.exe", "a.c", "-s" }), try compilerArgs(arena.allocator(), "cc", t, &.{ "-o", "a.exe", "-Wl,--allow-multiple-definition", "-Wl,--disable-auto-import", "a.c" }));
-    try expectArgs(&(pre ++ [_][]const u8{ "-Wl,-z,now", "-Wl,--as-needed" }), try compilerArgs(arena.allocator(), "cc", t, &.{ "-Wl,-allow-multiple-definition,-z,muldefs,-z,now,-zmuldefs", "-Wl,--as-needed" }));
-    try expectArgs(&(pre ++ [_][]const u8{ "-Xlinker", "--as-needed", "a.o", "-s" }), try compilerArgs(arena.allocator(), "cc", t, &.{ "-Xlinker", "--disable-auto-import", "-Xlinker", "-z", "-Xlinker", "muldefs", "-Xlinker", "--as-needed", "a.o" }));
-}
-
 test "linux: the floor in -target and -fPIC; macOS: the floor only; no CodeView name off Windows" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
@@ -563,11 +486,11 @@ test "-c without an output: gcc's <stem>.o (S2-F29)" {
     // an output named, several sources, no -c, -E, -S, -M, -MM: no -o added
     // (the S_OBJNAME: the named object's basename, else the fixed name)
     const same = [_]struct { []const u8, []const []const u8 }{
-        .{ "b.o", &.{ "-c", "a.c", "-o", "b.o" } },        .{ "b.o", &.{ "-c", "a.c", "-ob.o" } },
-        .{ "zig-libs.obj", &.{ "-c", "a.c", "b.c" } },     .{ "zig-libs.obj", &.{ "a.c", "-o", "a", "-g" } },
-        .{ "zig-libs.obj", &.{ "-E", "-c", "a.c" } },      .{ "zig-libs.obj", &.{ "-M", "-c", "a.c" } },
-        .{ "zig-libs.obj", &.{ "-MM", "-c", "a.c" } },     .{ "zig-libs.obj", &.{ "-S", "-c", "a.c" } },
-        .{ "zig-libs.obj", &.{ "-c", "-" } },              .{ "zig-libs.obj", &.{ "-c", "a.o" } },
+        .{ "b.o", &.{ "-c", "a.c", "-o", "b.o" } },    .{ "b.o", &.{ "-c", "a.c", "-ob.o" } },
+        .{ "zig-libs.obj", &.{ "-c", "a.c", "b.c" } }, .{ "zig-libs.obj", &.{ "a.c", "-o", "a", "-g" } },
+        .{ "zig-libs.obj", &.{ "-E", "-c", "a.c" } },  .{ "zig-libs.obj", &.{ "-M", "-c", "a.c" } },
+        .{ "zig-libs.obj", &.{ "-MM", "-c", "a.c" } }, .{ "zig-libs.obj", &.{ "-S", "-c", "a.c" } },
+        .{ "zig-libs.obj", &.{ "-c", "-" } },          .{ "zig-libs.obj", &.{ "-c", "a.o" } },
     };
     for (same) |c| {
         const name = try std.fmt.allocPrint(a, "-object-file-name={s}", .{c[0]});
@@ -601,20 +524,6 @@ test "Windows S_OBJNAME: the compiled object's basename (M-7), the fixed name ot
         const got = try compilerArgs(a, "cc", target.fromGnu(g).?, &.{ "-c", "a.c", "-o", "a.o" });
         for (got) |x| try testing.expect(!mem.startsWith(u8, x, "-object-file-name"));
     }
-}
-
-test "--exclude-libs is dropped in every spelling, with its value (S7-F28)" {
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const t = target.fromGnu("x86_64-linux-gnu").?;
-    const pre = [_][]const u8{ "cc", "-target", "x86_64-linux-gnu.2.17", "-mcpu=baseline", "-fno-sanitize=undefined", "-Wno-date-time", "-fPIC" };
-    // CMake's LINKER:--exclude-libs,ALL, the joined form, a lone -Wl list
-    try expectArgs(&(pre ++ [_][]const u8{ "-shared", "-Wl,--as-needed,-z,now", "a.o" }), try compilerArgs(a, "cc", t, &.{ "-shared", "-Wl,--exclude-libs,ALL", "-Wl,--as-needed,--exclude-libs=libz.a:libm.a,-z,now,-exclude-libs,ALL", "a.o" }));
-    // after -Xlinker: the value in the next -Xlinker, or joined
-    try expectArgs(&(pre ++ [_][]const u8{ "-shared", "-Xlinker", "--as-needed", "a.o" }), try compilerArgs(a, "cc", t, &.{ "-shared", "-Xlinker", "--exclude-libs", "-Xlinker", "ALL", "-Xlinker", "--exclude-libs=ALL", "-Xlinker", "--as-needed", "a.o" }));
-    // other options with that prefix stay; so does an -l of that name
-    try expectArgs(&(pre ++ [_][]const u8{ "-shared", "-Wl,--exclude-libsx", "-lexclude-libs", "a.o" }), try compilerArgs(a, "cc", t, &.{ "-shared", "-Wl,--exclude-libsx", "-lexclude-libs", "a.o" }));
 }
 
 test "macOS C++: -D__need_float_float= after the defaults; not for C, not off macOS (S7-F37)" {
@@ -658,8 +567,6 @@ test "-Xarch_<arch> <arg>: <arg> for the target's arch (clang's names), else not
     try expectArgs(&.{ "-D__need_float_float=", "-c", "a.cc", "-o", "a.o" }, tail(try compilerArgs(a, "c++", target.fromGnu("aarch64-apple-darwin").?, &.{ "-Xarch_aarch64", "-DA", "-c", "a.cc", "-o", "a.o" }), 5));
     // the value of a raw -X option stays, -Xarch_host/-Xarch_device too
     try expectArgs(&.{ "-fPIC", "-Xclang", "-Xarch_arm64", "-Xarch_host", "-march=armv8-a", "-c", "a.cc", "-o", "a.o" }, tail(try compilerArgs(a, "c++", target.fromGnu("x86_64-linux-gnu").?, &.{ "-Xclang", "-Xarch_arm64", "-Xarch_host", "-march=armv8-a", "-c", "a.cc", "-o", "a.o" }), 9));
-    // a resolved linker option is filtered like any other
-    try expectArgs(&.{ "-fPIC", "-shared", "a.o" }, tail(try compilerArgs(a, "cc", target.fromGnu("x86_64-linux-gnu").?, &.{ "-Xarch_x86_64", "-Wl,--exclude-libs,ALL", "-shared", "a.o" }), 3));
 }
 
 test "executable links (and Windows DLLs) without debug info get -s; compiles, -r, -g and unix shared links do not (S7-F43, D233)" {

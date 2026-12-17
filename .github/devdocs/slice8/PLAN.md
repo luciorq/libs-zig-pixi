@@ -122,6 +122,8 @@ Tags: **V** verified, **I** inferred, **A** assumption.
 | D270 | S8-F59: zig 0.17.1's clang picks registers by memory address for some inputs (kex.c) | a * opt-in ASLR off: zig-toolchain-core's address_space.apply (personality ADDR_NO_RANDOMIZE, linux hosts, a refusal ignored) right before the wrapper execs zig, only when SOURCE_DATE_EPOCH is set and not empty (libs' activation sets it, D232; everyday r-zig use does not), plus a reduced reproducer for a zig/LLVM report; b record and report only; c ASLR off on every linux compile; d wait for r-zig's numbers | a, user 2026-12-16 | one host gives one result; never touches end users' everyday builds; limits: linux only, Docker's seccomp refuses it, another host's layout can still pick the other variant | user |
 | D271 | zig-toolchain-core's v0.3.2 tag was pushed on be6d68c (the PR #10 merge), before PR #11 (address_space) merged; its tree has no address_space.zig although its message names it | a * keep v0.3.2 (CI-only over v0.3.1) and tag v0.3.3 on #11's merge; libs and r-zig vendor v0.3.3; b delete and re-tag v0.3.2 (clones that fetched it keep the old tag) | a, user 2026-12-16 | a published tag is never moved | user |
 | D272 | Housekeeping after the v0.3.3 release: merged worktrees and branches, omega's and gamma's old trees | a * remove merged worktrees and branches (drafts saved to gamma's attic/ first), omega's old b8-/b7-/b- trees (keep b8-upzig, b8-cairogdi, the caches), gamma's old slice dirs after a check for unlanded work (none: every zig recipe there is on main); keep demand/ (the CRAN demand survey, S8-F62), s5/, s8/, attic/; record the demand gaps (S8-F62) | a, user 2026-12-16 | 560 GB free on omega afterwards; evidence paths in slice2's and slice4's PLAN and S8-F8's omega logs no longer resolve, their findings are written in the PLANs | user |
+| D273 | The open items after the v0.3.3 release (user's answers to the list, 2026-12-16) | B3 a: zig-toolchain-core's canonicalize-conda in the build, proven on a pull request first (its own branch); B4 b: zig-libssh build 3 with the fixed address space (D270); B5 a: the next release of more than 100 files tests the batched upload; B6 a: zig-imagemagick is the next slice; B7 a: GDAL's optional format libraries first among S8-F62; B8: zig-cairo-gdi dropped (r-zig-pixi: no value, their W18-U1 a; the draft is in gamma's attic/); C9: no upstream report; C10 a: the conda-forge-zig test time (D274); C11: the zig-openblas CONTRACT entry is wanted (r-zig-pixi waits on it); C12 a: libs' copy of core's dropped-linker-option filter removed, and -Xarch_ pairs resolve before core's rules (a dropped -Wl word left its -Xarch_ to take the next word; a new test failed before the fix); C13 a: no zig-fontconfig package ships a fontconfig cache file (S8-F64); C14 a: zig fmt and zig ast-check clean on every libs Zig file; zig-toolchain 0.3.0 build 3 | as listed, user 2026-12-16 | | user |
+| D274 | The conda-forge-zig leg's package tests take 69-154 min on Windows (S8-F63: zig's global cache misses for a zig at a new path; every rattler-build test env is new) | a * the smoke links use one conda-forge zig per job at a fixed path (pixi exec of variants.yaml's zig; ZIG_BIN, as the default leg's upstream zig), test-only; b a pre-warmed shared cache (still misses: the key holds the path); c accept the time | a, libs default after C10 a, 2026-12-16 | the same zig package, installed once; no package bytes change | user |
 
 ## Findings and notes
 
@@ -1115,3 +1117,26 @@ header-only C++ (armadillo, boost, eigen). None is planned yet. The
 old trees were checked for unlanded work before D272's cleanup: every
 zig recipe in them is on main; the rest are conda-forge packages in
 download caches and split-package experiments.
+
+**S8-F63 V. Why the conda-forge-zig Windows tests are slow (delta win2025
+VM, 2026-12-16).** In run 49567417782's test win-64 (conda-forge-zig)
+1/2, every package test spends about 78 s in its smoke link (`zig cc
+-target x86_64-windows-gnu`, a small C file), one package after
+another, while `zig run pkgtest2.zig` takes 3 s. On the VM: conda-forge
+zig 0.17.1 installed in two pixi envs (two paths), one
+ZIG_GLOBAL_CACHE_DIR, hello.c for x86_64-windows-gnu at -O2: env 1
+23.1 s, again 0.2 s; env 2 26.5 s, again 0.2 s. zig's cache hits only
+for a zig at the same path, and rattler-build installs a fresh test env
+(a new path) for every package, so each smoke link rebuilt the MinGW C
+runtime. The default leg's upstream zig sits at one path per job
+(ZIG_BIN), so its links hit. conda-forge's win-64 zig has no activation
+script (zig.bat calls x86_64-w64-mingw32-zig.exe from zig_impl_win-64).
+flang-pixi's caution applies to the fix: a shared cache only for
+test-only links, never for anything that produces package bytes (their
+compiler_rt case). r-zig-pixi's stress runs use one zig at one path and
+never saw it.
+
+**S8-F64 V. No fontconfig cache file ships (2026-12-16).** zig-fontconfig
+2.17.1 _2 on linux-64, win-64 and osx-arm64 holds 11 paths, none a
+cache file (`.cache-9.NEW` or other); the recipe builds no tools and runs
+no fc-cache.
