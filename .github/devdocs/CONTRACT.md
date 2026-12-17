@@ -124,7 +124,8 @@ they differ from this summary.
   toolchain/src/target.zig).
 - `include/`; `lib/lib<n>.a` only: every recipe test asserts no `.dll`,
   `.dll.a` or `.lib` (a ported recipe also no `.so*` or `.dylib`); build scripts remove `.exe` (except zig-protobuf's
-  protoc, below), `bin/` (except the config scripts, below) and GDAL's
+  protoc and zig-cmake's cmake, below), `bin/` (except the config scripts
+  and cmake, below) and GDAL's
   plugin directory, asserted in zig-gdal (all), zig-proj (`.exe`) and
   zig-openssl (`.exe`, `bin/`); `lib/pkgconfig/*.pc`;
   `lib/cmake/` where upstream installs one (abseil, expat, GEOS, oneTBB,
@@ -183,6 +184,22 @@ they differ from this summary.
   otherwise it runs `$CC` (`cc` when unset) with the flags. Consumers
   put `<envdir>/zig-libs/<triple>/bin` on PATH, as for protoc. Windows
   packages have no `bin/` (their R packages configure through Makevars).
+- zig-cmake ships the cmake program (slice10 D287): `bin/cmake`
+  (`.exe` on Windows) and `share/cmake-<maj>.<min>/{Modules,Templates}`
+  (CMake finds them as its CMAKE_ROOT next to bin/), licenses/cmake/; not
+  ctest, cpack, ccmake, cmake-gui or the Help pages. Static (zig's libc++
+  and the zig-* libraries linked in), so it loads system libraries only:
+  linux libc, libm, libpthread, libdl and the loader, nothing newer than
+  GLIBC_2.17; Windows system DLLs and the UCRT's api-ms-win-* sets;
+  macOS /usr/lib/libSystem.B.dylib, minimum 13.0. file(DOWNLOAD) and
+  file(UPLOAD) use zig-libcurl: OpenSSL on linux and macOS (CA:
+  SSL_CERT_FILE, else zig-openssl's default paths, as above), Schannel
+  and the Windows store on Windows. On macOS it is built without
+  CoreFoundation (patch 0001): find_program reads an app bundle's
+  executable from its XML Info.plist (else Contents/MacOS/<name>),
+  `cmake --open` reports that it cannot open the project, Xcode
+  projects get random object ids. Consumers put
+  `<envdir>/zig-libs/<triple>/bin` on PATH or call it by path.
 - zig-libgnurx ships MXE's GNU regex as Rtools45 does: `include/regex.h`,
   `lib/libregex.a` and the same archive as `lib/libgnurx.a`, `regex.pc`
   (slice3/PLAN.md D131).

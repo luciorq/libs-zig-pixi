@@ -315,3 +315,7 @@ libraw_version:
 # slice 9 (D277): ImageMagick 6 Q16; ImageMagick6 tag 6.9.13-63
 imagemagick_version:
   - "6.9.13.63"
+# slice 10 (D287): CMake for r-zig-pixi's standalone toolchain (the
+# program; `cmake` above is the build tool from conda-forge)
+zig_cmake_version:
+  - "4.4.5"

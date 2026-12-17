@@ -1,0 +1,118 @@
+# zig-cmake (slice10 D287): Kitware's CMake, the cmake program only,
+# cross-built with zig-toolchain for all six subdirs through CMake's own
+# build: static (zig's libc++ and the zig-* libraries linked in: curl with
+# OpenSSL on linux and macOS and Schannel on Windows, libarchive, libuv,
+# expat, zlib, zstd, xz, bzip2, nghttp2; CMake's bundled jsoncpp, librhash,
+# cppdap, kwiml), system libraries only at run time, the linux floor glibc
+# 2.17, macOS 13.0 without CoreFoundation (patch 0001). For r-zig-pixi's
+# standalone toolchain (in place of Kitware's archives). Installed under the
+# private sub-prefix zig-libs/<dir>/ (Library/zig-libs/ on Windows):
+# bin/cmake, share/cmake-<maj>.<min>/{Modules,Templates}, licenses/cmake/.
+# Not ctest, cpack, ccmake, cmake-gui, the Help pages or the docs.
+context:
+  version: ${{ zig_cmake_version }}
+  # the host (uname -s, -m) that runs this subdir's programs (the run test
+  # below runs cmake only there)
+  native: '${{ {"win-64": "", "win-arm64": "", "linux-64": "Linux-x86_64", "linux-aarch64": "Linux-aarch64", "osx-64": "Darwin-x86_64", "osx-arm64": "Darwin-arm64"}[target_platform] }}'
+
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  exe: ${{ ".exe" if target_platform in ["win-64", "win-arm64"] else "" }}
+
+package:
+  name: zig-cmake
+  version: ${{ version }}
+
+source:
+  - url: https://github.com/Kitware/CMake/releases/download/v${{ version }}/cmake-${{ version }}.tar.gz
+    sha256: a0c54c88abb8078dd8eccadb717fc6bb194bf18e7d44c86309910288886e04e2
+    patches:
+      # macOS: CMake_NO_COREFOUNDATION (build.sh sets it on osx-* only):
+      # find_program's app-bundle executable from Info.plist, Xcode object
+      # ids without CFUUID, `cmake --open` unsupported, no -framework links
+      - patches/0001-macos-without-corefoundation.patch
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  # bin/cmake links no library of the env (static libc++ and zig-*
+  # libraries; system libraries only), so nothing to relocate, and the
+  # relink would break it: patchelf moves the program headers into a new
+  # LOAD below the image, which with aarch64's 64K alignment leaves the old
+  # base, lld's __dso_handle, unmapped (glibc's pthread_atfork stub faults
+  # at 0x1000000; r-zig-pixi's b13 F1/D1); on macOS it would need
+  # install_name_tool, which the linux build host lacks
+  dynamic_linking:
+    binary_relocation: false
+  script:
+    file: build.sh
+    env:
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    - cmake ==${{ cmake }}
+    - ninja ==${{ ninja }}
+    - pkgconf ==${{ pkgconf }}
+  host:
+    - zig-libcurl
+    - zig-libarchive
+    - zig-libuv
+    - zig-expat
+    - zig-zlib
+    - zig-zstd
+    - zig-xz
+    - zig-bzip2
+    - zig-nghttp2
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/bin/cmake${{ exe }}
+          - ${{ sub }}/share/cmake-4.4/Modules/FindZLIB.cmake
+          - ${{ sub }}/share/cmake-4.4/Templates/**
+          - ${{ sub }}/licenses/cmake/LICENSE.rst
+        not_exists:
+          - ${{ sub }}/bin/ctest*
+          - ${{ sub }}/bin/cpack*
+          - "**/*.dll"
+          - "**/*.so*"
+          - "**/*.dylib"
+  # cmake runs where the host is the subdir's OS and arch (CI's test job
+  # on the native runners): its version, then a C project configured with
+  # Ninja and zig cc, built and run. Elsewhere (the cross build's own
+  # test) only the package contents above. Windows: the contents only (a
+  # cmd test line runs on the linux build host too, where cmake.exe
+  # cannot; win-64 and win-arm64 were run natively, S10-F3, S10-F4).
+  - if: not win
+    then:
+      script:
+        interpreter: bash
+        content: |
+          set -euo pipefail
+          c="$PREFIX/${{ sub }}/bin/cmake"
+          if [ "$(uname -s)-$(uname -m)" != "${{ native }}" ]; then echo "cmake: not run on $(uname -s)-$(uname -m)"; exit 0; fi
+          "$c" --version | grep -qx "cmake version ${{ version }}"
+          mkdir -p h && printf 'cmake_minimum_required(VERSION 3.20)\nproject(h C)\nadd_executable(h h.c)\n' > h/CMakeLists.txt
+          printf '#include <stdio.h>\nint main(void){puts("OK");return 0;}\n' > h/h.c
+          "$c" -S h -B h/b -G Ninja -DCMAKE_C_COMPILER="$(command -v zig)" -DCMAKE_C_COMPILER_ARG1=cc
+          "$c" --build h/b
+          h/b/h | grep -qx OK
+      requirements:
+        build:
+          - zig ==${{ zig }}
+          - ninja
+
+about:
+  homepage: https://cmake.org/
+  license: BSD-3-Clause
+  license_file: LICENSE.rst
+  summary: CMake (the cmake program and its modules) built with zig, static, system libraries only (private zig-libs sub-prefix)
+  repository: https://gitlab.kitware.com/cmake/cmake
