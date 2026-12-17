@@ -107,6 +107,7 @@ Scope and order: a menu when slice 9's first part is published.
 | D278 | Delegates in the first build | a * the ones libs builds now; b also HEIC (libheif with libde265, x265, aom) and RAW (libraw), as new recipes first; c also SVG (librsvg, Rust) | b, user 2026-12-16 | closer to CRAN's Windows magick (rwinlib's links libraw, libheif, libde265, x265, aom); SVG stays out (a Rust cross toolchain) and is named in CONTRACT | user |
 | D279 | OpenMP inside ImageMagick | a * off (`--disable-openmp`); b llvm-openmp `zig_*` | a, user 2026-12-16 | no OpenMP runtime added to R's process by magick | user |
 | D280 | Subdirs | a * all six at once; b linux first | a, user 2026-12-16 | one release; r-zig-pixi can fix magick on every OS | user |
+| D282 | zig-x265 bit depths (S9-F7) | a * multilib 8+10+12 in one libx265.a; b 8-bit, HEIC output needs depth 8 (CONTRACT); c 8-bit now, multilib later | a, user 2026-12-17 | ImageMagick writes HEIC from an image deeper than 8 bits at 10 or 12 bits, and Q16's new images are 16-bit; conda-forge's x265 is multilib too | user |
 
 ## Findings
 
@@ -210,3 +211,18 @@ symbol is defined twice in the closure; natively on linux-64: "libraw
 All five delegate recipes of D278 now build and pass pkgtest2 on all six
 subdirs: zig-libde265, zig-x265, zig-aom, zig-libheif, zig-libraw.
 
+**S9-F7 V. ImageMagick's HEIC writer needs 10- and 12-bit x265
+(zig-imagemagick's first linux-64 smoke, omega ~/libs/b9-im,
+2026-12-17).** coders/heic.c encodes an image of depth > 8 as 10- or
+12-bit HEVC (`depth=image->depth > 10 ? 12 : 10`), and Q16's generated
+images (`gradient:`, a blank canvas) have depth 16, so with the 8-bit
+zig-x265 the write failed: "Encoder plugin generated an error:
+Unsupported bit depth: Bit depth not supported by x265". AVIF passed at
+the same depth (aom has high bit depth built in). zig-x265 is now
+upstream's multilib layout (build/linux/multilib.sh; D282): 12-bit and
+10-bit builds without the C API (EXPORT_C_API=OFF, their symbols in the
+x265_12bit and x265_10bit namespaces), the 8-bit build with
+LINKED_10BIT and LINKED_12BIT, the three archives merged into one
+libx265.a (an `ar -M` script). tests/smoke/x265.c encodes at 8, 10 and
+12 bits through `x265_api_get(depth)`. Still build 0: zig-x265 is not
+published yet.

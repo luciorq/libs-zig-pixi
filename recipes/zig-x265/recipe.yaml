@@ -1,4 +1,5 @@
-# zig-x265: x265 (H.265/HEVC encoder, C++ with a C interface), 8-bit,
+# zig-x265: x265 (H.265/HEVC encoder, C++ with a C interface), 8-, 10-
+# and 12-bit in one library (multilib, slice9 D282),
 # static only, for Windows (win-64, win-arm64), linux (linux-64,
 # linux-aarch64) and macOS (osx-64, osx-arm64), cross-built on linux with
 # zig-toolchain (libc++ on every OS, slice7 D170) through x265's own
@@ -91,7 +92,8 @@ tests:
   # libx265.a, libc++ symbols only (--libcxx), no C symbol defined twice,
   # no dllexport directive, and tests/smoke/x265.c links (and runs where
   # the host has the target's OS and arch: encodes 4 small frames, which
-  # runs the CPU detection and the assembly primitives). One plain command
+  # runs the CPU detection and the assembly primitives) at 8, 10 and 12
+  # bits through x265_api_get. One plain command
   # for bash (linux) and cmd.exe (Windows).
   - script:
       content:
@@ -115,5 +117,5 @@ about:
   license: GPL-2.0-or-later
   license_file:
     - COPYING
-  summary: x265 H.265/HEVC encoder (8-bit), static library built with zig (private zig-libs sub-prefix)
+  summary: x265 H.265/HEVC encoder (8-, 10- and 12-bit), static library built with zig (private zig-libs sub-prefix)
   repository: https://bitbucket.org/multicoreware/x265_git
