@@ -125,6 +125,7 @@ Tags: **V** verified, **I** inferred, **A** assumption.
 | D273 | The open items after the v0.3.3 release (user's answers to the list, 2026-12-16) | B3 a: zig-toolchain-core's canonicalize-conda in the build, proven on a pull request first (its own branch); B4 b: zig-libssh build 3 with the fixed address space (D270); B5 a: the next release of more than 100 files tests the batched upload; B6 a: zig-imagemagick is the next slice; B7 a: GDAL's optional format libraries first among S8-F62; B8: zig-cairo-gdi dropped (r-zig-pixi: no value, their W18-U1 a; the draft is in gamma's attic/); C9: no upstream report; C10 a: the conda-forge-zig test time (D274); C11: the zig-openblas CONTRACT entry is wanted (r-zig-pixi waits on it); C12 a: libs' copy of core's dropped-linker-option filter removed, and -Xarch_ pairs resolve before core's rules (a dropped -Wl word left its -Xarch_ to take the next word; a new test failed before the fix); C13 a: no zig-fontconfig package ships a fontconfig cache file (S8-F64); C14 a: zig fmt and zig ast-check clean on every libs Zig file; zig-toolchain 0.3.0 build 3 | as listed, user 2026-12-16 | | user |
 | D274 | The conda-forge-zig leg's package tests take 69-154 min on Windows (S8-F63: zig's global cache misses for a zig at a new path; every rattler-build test env is new) | a * the smoke links use one conda-forge zig per job at a fixed path (pixi exec of variants.yaml's zig; ZIG_BIN, as the default leg's upstream zig), test-only; b a pre-warmed shared cache (still misses: the key holds the path); c accept the time | a, libs default after C10 a, 2026-12-16 | the same zig package, installed once; no package bytes change | user |
 | D275 | zig-openblas's CONTRACT entry (D241; r-zig-pixi waits on it, 2026-12-16) | files: a * a uniquely named shared library libopenblas_zig.{so.0,0.dylib,dll} (OpenBLAS's LIBNAMESUFFIX) for R's dispatcher plus the static lib/libopenblas.a for link-time users, all in lib/ on every OS; b the unique shared library only; c plain names, shared only (the first draft). flang-rt: a * linked into the shared library statically, hidden, with a recipe test and an r-zig stress case for two flang-rt copies in one process; b depend on flang-rt-zig. Variants: a * one name, pthreads by default (track_features on openmp) | files a, flang-rt a, variants a; user 2026-12-16 | linux reuses a loaded library with the same soname and Windows resolves an import by module name, so plain names could mix conda-forge's OpenBLAS in (reticulate with conda-forge numpy); 10 CRAN Windows packages link -lopenblas statically through Rtools (demand/ win_link_rows.csv: bigPLSR, fastPLS, sf, terra, lwgeom, vapour, gdalcubes, gdalraster, rlas, ICESat2VegR) | user |
+| D276 | B3 (D273): where canonicalize-conda runs (register M-10, superseding D234 a) | a * after every package build, in pixi.toml's build tasks (.github/scripts/canonicalize.sh): that recipe's new files, then the local channel re-indexed (rattler-index 0.34.12 --force), so a later package records final sha256s of its in-run zig-* dependencies; maps $LIBS_ZIG_OUT=/out and the checkout=/libs-zig-pixi; epoch 1700000000 (D232); the tool built once per checkout from the vendored core against zig-zstd 1.5.7; b only in the publish step (later packages would record pre-canonical dependency sha256s, which vary per run); c not at all (D234 a) | a, libs default after the user's B3 a, 2026-12-16 | proven on omega before a pull request (S8-F65) | user |
 
 ## Findings and notes
 
@@ -1141,3 +1142,16 @@ never saw it.
 2.17.1 _2 on linux-64, win-64 and osx-arm64 holds 11 paths, none a
 cache file (`.cache-9.NEW` or other); the recipe builds no tools and runs
 no fc-cache.
+
+**S8-F65 V. canonicalize.sh makes builds byte-identical across checkouts
+(omega ~/libs/b8-canon, 2026-12-16).** zig-zlib then zig-libpng
+(which depends on it, from the local channel) built for linux-64 by
+`pixi run build` in two checkouts at different paths, each with its own
+LIBS_ZIG_OUT: both .conda files byte-identical between the two (zig-zlib
+87ea69a3..., zig-libpng c2353b71...). Two fixes on the way: the
+rendered recipe records ZIG_BIN under the checkout's .zig-upstream/, so
+the checkout is mapped too (first run: only that line differed); and
+rattler-index keeps the entry of a file name it has indexed, so the
+next build resolved zig-zlib's pre-canonical sha256 and failed with a
+hash mismatch until --force. The published packages stay as they are;
+each one becomes canonical at its next build.
