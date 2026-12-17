@@ -269,6 +269,120 @@ slice 7's.
 - No `-lm`/`-ldl`/`-pthread` is added where an upstream build system
   leaves it out (D199): consumers that link with zig need none.
 
+### zig-openblas: the one shared library (slice8 D241, D275; DRAFT for r-zig-pixi's review)
+
+zig-openblas is the exception to "`lib/lib<n>.a` only" above: shared by
+design (next to a static archive), because R's BLAS dispatcher (r-zig-pixi's libRblas,
+`R_ZIG_BLAS`) loads a BLAS when R runs. Everything else in this section
+holds for it (zig-libs layout, provenance, no prefix compiled in, no
+file shared with conda-forge). Not built yet: this entry fixes the
+interface first (D241: "the exception is named in CONTRACT when built";
+r-zig-pixi asked for it before the build).
+
+- Package `zig-openblas`, one per subdir (all six), OpenBLAS's release
+  version (variants.yaml `openblas`).
+- Two variants per subdir, by build string:
+  `zig_<hash>_pthreads_<number>` (OpenBLAS's own threads, the default)
+  and `zig_<hash>_openmp_<number>` (OpenMP from flang-pixi's
+  `llvm-openmp` `zig_*`, a run dependency; the one OpenMP runtime a
+  process may hold). The openmp variant carries a `track_features`
+  entry, so a solver picks pthreads unless asked:
+  `zig-openblas=*=*openmp*`. One build number for both variants.
+- Files, in `zig-libs/<dir>/lib/` on every OS (D275): `$PREFIX/zig-libs/<dir>/lib` on linux and macOS, `%PREFIX%\Library\zig-libs\<dir>\lib` on Windows:
+
+  | OS | shared library (R's dispatcher) | its name for the loader |
+  |---|---|---|
+  | linux | `lib/libopenblas_zig.so.0` (and `lib/libopenblas_zig.so` -> it) | soname `libopenblas_zig.so.0`, RUNPATH `$ORIGIN` only |
+  | macOS | `lib/libopenblas_zig.0.dylib` (and `lib/libopenblas_zig.dylib` -> it) | install name `@rpath/libopenblas_zig.0.dylib` |
+  | Windows | `Library\zig-libs\<dir>\lib\libopenblas_zig.dll`, import library `libopenblas_zig.dll.a` beside it | `libopenblas_zig.dll` |
+
+  and, for link-time users, the static archive `lib/libopenblas.a`
+  (the same build, both variants). The shared library's name comes from
+  OpenBLAS's `LIBNAMESUFFIX=zig`, so it can never be taken for
+  conda-forge's `libopenblas.so.0` / `libopenblas.dll` or another
+  OpenBLAS: the linux loader reuses a loaded library with the same
+  soname, and the Windows loader resolves an import by module name to a
+  loaded DLL, which in a process with conda-forge numpy or scipy
+  (reticulate) would mix two OpenBLAS builds. Python wheels name theirs
+  `libscipy_openblas*` and do not collide either way. The static
+  `libopenblas.a` keeps the plain name because 10 CRAN Windows packages
+  link `-lopenblas` themselves against Rtools' static OpenBLAS (gamma
+  demand/ win_link_rows.csv: bigPLSR directly, fastPLS through
+  pkg-config, and sf, terra, lwgeom, vapour, gdalcubes, gdalraster, rlas,
+  ICESat2VegR through Rtools' GDAL link lines; S8-F62): with an archive
+  they link as on CRAN and need no DLL at run time. Headers:
+  `include/cblas.h`, `include/openblas_config.h`, `include/lapack.h`,
+  `include/lapacke*.h`. `lib/pkgconfig/openblas.pc` gives the static
+  archive (`-lopenblas` and its private libraries);
+  `lib/pkgconfig/openblas_zig.pc` the shared library (`-lopenblas_zig`).
+  `lib/cmake/OpenBLAS/` as upstream installs it.
+- Exports: the BLAS and CBLAS names, LAPACK and LAPACKE, and OpenBLAS's
+  `openblas_*` controls (`openblas_set_num_threads`,
+  `openblas_get_config`, ...); nothing else (a version script on linux,
+  an exported-symbols list on macOS, a .def on Windows), checked by the
+  recipe test. LP64 (32-bit integers), gfortran's calling convention
+  (flang follows it): hidden string lengths as `size_t` after the
+  arguments; `zdotc_`/`zdotu_` return the complex value (R's dispatcher
+  already handles the convention per provider).
+- LAPACK is Fortran Reference LAPACK built with flang-zig, never
+  OpenBLAS's C translation (`C_LAPACK`; D241, the user's 2026-12-04
+  decision). flang-rt's runtime is linked into the shared library
+  statically, its symbols hidden, so the shared library needs no other
+  file and r-zig-pixi can ship it in any layout (how it reaches the
+  standalone tree and the wheel is r-zig-pixi's packaging decision, not
+  part of this contract); the static archive leaves flang-rt to its user's link
+  (`openblas.pc`'s private libraries). A process may then hold two
+  flang-rt copies (this one and an R package's own, R's `FLIBS`): safe
+  while no runtime object (I/O unit, allocatable, STOP) crosses between
+  them, and the BLAS/LAPACK interface passes none; OpenBLAS's xerbla is
+  C. The two may be different builds (R's `FLIBS` is flang-pixi's
+  flang-rt-zig); with the copy inside hidden, a version difference does
+  not matter. Measured, not assumed: the recipe test and an r-zig-pixi stress
+  case (a package with its own Fortran code calling LAPACK through
+  zig-openblas next to R's flang-rt). R itself uses its own Rlapack;
+  LAPACK is for other users.
+- Kernels: `DYNAMIC_ARCH=1` (the CPU's kernels chosen at load time),
+  with a baseline target per arch (x86_64 the zig baseline, aarch64
+  ARMV8). The win-64 Zen 4/5 crash conda-forge's 0.3.34 shows
+  (r-zig-pixi b14-openblas) is a release gate: the recipe test runs the
+  dgemm/dgesv smoke on each subdir's runner, and the Zen 4/5 case is
+  checked on such a CPU before the first publish.
+- Link-time users of `libopenblas.a`: r-zig-pixi's sf, terra,
+  gdalraster and lwgeom build through `pkg-config gdal geos proj`
+  (zig-gdal's closure names no OpenBLAS), so Rtools' hard-coded
+  `-lopenblas` is never reached; the likely first users are bigPLSR
+  (`-lopenblas`) and fastPLS (`pkg-config openblas`), an inference, not
+  in r-zig-pixi's stress set (r-zig-pixi, 2026-12-16).
+- Where the dispatcher finds it (r-zig-pixi's side, named here so both
+  agree): `R_ZIG_BLAS=openblas` looks for `libopenblas_zig.*` in
+  `$PREFIX/zig-libs/<dir>/lib` (`%PREFIX%\Library\zig-libs\<dir>\lib`
+  on Windows) before its current places (beside R's
+  libraries, the prefix's `lib`, `$CONDA_PREFIX`, the system's), and
+  loads it by full path (Windows: never PATH or the current
+  directory). A variant is chosen by which package is installed, never
+  by a variable. When that lands is r-zig-pixi's call (not in its wave
+  19 plan).
+- Threads: `OPENBLAS_NUM_THREADS` / `OMP_NUM_THREADS` as upstream; no
+  default is compiled in beyond `NUM_THREADS=64` (the most a pool may
+  hold). r-zig-pixi's benchmark (their b18-wheel-blas section 2) decides
+  which variant its envs install by default.
+- Tests (recipe): the shared library loads by full path and runs a
+  dgemm and a dgesv through the Fortran names and through CBLAS/LAPACKE;
+  the same smoke links statically against `libopenblas.a` (pkgtest2's
+  usual check); a Fortran caller with its own flang-rt calls dgesv
+  through the shared library (two runtimes, above); the exported-names
+  check; no undefined flang-rt or libc++ symbol in the shared library;
+  no file outside `zig-libs/<dir>/`; on the openmp variant,
+  `llvm-openmp`'s libomp is the only OpenMP library it needs, and on
+  Windows `libomp.dll` binds to the already loaded module, not a second
+  copy (load a libomp first, as R.dll does with OpenMP on, then the DLL,
+  and check the module list). The smoke runs natively on every subdir's
+  runner, windows-11-arm included: r-zig-pixi's dispatcher refuses
+  OpenBLAS on Windows ARM64 today (conda-forge's build cannot tell the
+  CPU there), and this entry will state whether `DYNAMIC_ARCH` picks
+  working kernels on win-arm64, so r-zig-pixi can decide to open it for
+  zig-openblas only.
+
 ## 3. pkg-config files
 
 Written by `zig-toolchain close-pc` (toolchain/src/closepc.zig):
