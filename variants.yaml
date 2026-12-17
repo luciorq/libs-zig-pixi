@@ -18,7 +18,7 @@ zig:
 # leaves the wrapper flags, activation script and CMake/meson files as they
 # were keeps the version (PLAN.md D37).
 zig_toolchain:
-  - "0.3.0"
+  - "0.4.0"
 
 # Build tools from conda-forge that shape a package's files: exact, and
 # each recipe that runs one requires `<tool> ==${{ <key> }}`, so the key is

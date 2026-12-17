@@ -47,7 +47,7 @@ source:
 
 build:
   # 2: the Windows executables linked with -s too (no PDB record; slice8 D233)
-  number: 3
+  number: 4
   string: zig_${{ hash }}_${{ build_number }}
   # the executables need no relinking: they load only the C library (no
   # run path, build.sh), and rattler-build's Mach-O relinking needs

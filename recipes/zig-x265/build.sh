@@ -30,27 +30,13 @@ echo "zig-x265: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:-z
 # libx265.a may not use against a preemptible symbol (lld: "recompile with
 # -fPIC"); every symbol still resolves within the consumer's own link
 # (X265_API is empty off Windows DLL imports).
-# nasm writes its input's name as given into an ELF object's file
-# symbol, and CMake's ASM_NASM rule passes the absolute source path (a
-# build path in libx265.a, pkgtest2 check 3, D22): this wrapper runs
-# nasm in the source's directory on its bare name, with -o (and -MD,
-# -MF: CMake 4's nasm rule writes a depfile) made absolute first (the -I
-# paths x265 passes are absolute). Without a .asm argument (FindNasm's
-# -version) it is plain nasm.
-cat > "$SRC_DIR/nasm-relative.sh" <<WRAP
-#!/usr/bin/env bash
-set -eu
-args=() src= prev=
-for a in "\$@"; do
-  case "\$prev" in -o|-MD|-MF) case "\$a" in /*) ;; *) a="\$PWD/\$a" ;; esac ;; esac
-  case "\$a" in *.asm) src=\$a; prev=\$a; continue ;; esac
-  args+=("\$a"); prev=\$a
-done
-[ -n "\$src" ] || exec "${BUILD_PREFIX}/bin/nasm" "\${args[@]}"
-case "\$src" in /*) ;; *) src="\$PWD/\$src" ;; esac
-cd "\$(dirname "\$src")" && exec "${BUILD_PREFIX}/bin/nasm" "\${args[@]}" "\$(basename "\$src")"
-WRAP
-chmod +x "$SRC_DIR/nasm-relative.sh"
+# nasm writes its input's name, as given, into the object, and CMake's
+# ASM_NASM rule passes the absolute source path (a build path in
+# libx265.a, pkgtest2 check 3, D22): zig-toolchain's nasm link runs nasm
+# in the source's directory on its bare name (slice10 D286, which replaced
+# this recipe's own wrapper, slice9 S9-F3).
+nasm_wrapper="${BUILD_PREFIX}/lib/zig-toolchain/nasm/nasm"
+[ -x "$nasm_wrapper" ] || { echo "zig-x265: no $nasm_wrapper (zig-toolchain 0.4.0 or later)" >&2; exit 1; }
 
 x265_cmake() {
   local dir=$1; shift
@@ -63,7 +49,7 @@ x265_cmake() {
     -DNATIVE_BUILD=OFF \
     -DSTATIC_LINK_CRT=OFF \
     -DENABLE_ASSEMBLY=ON \
-    -DNASM_EXECUTABLE="$SRC_DIR/nasm-relative.sh" \
+    -DNASM_EXECUTABLE="$nasm_wrapper" \
     -DCMAKE_CXX_VISIBILITY_PRESET=hidden "$@"
   grep -q 'ENABLE_ASSEMBLY:BOOL=ON' "$dir/CMakeCache.txt" || { echo "zig-x265: assembly is off in $dir" >&2; exit 1; }
   cmake --build "$dir"

@@ -124,7 +124,7 @@ they differ from this summary.
   toolchain/src/target.zig).
 - `include/`; `lib/lib<n>.a` only: every recipe test asserts no `.dll`,
   `.dll.a` or `.lib` (a ported recipe also no `.so*` or `.dylib`); build scripts remove `.exe` (except zig-protobuf's
-  protoc, below), `bin/` and GDAL's
+  protoc, below), `bin/` (except the config scripts, below) and GDAL's
   plugin directory, asserted in zig-gdal (all), zig-proj (`.exe`) and
   zig-openssl (`.exe`, `bin/`); `lib/pkgconfig/*.pc`;
   `lib/cmake/` where upstream installs one (abseil, expat, GEOS, oneTBB,
@@ -164,6 +164,25 @@ they differ from this summary.
   Consumers put `<envdir>/zig-libs/<triple>/bin` on PATH for it (r-zig
   build 14 and later do so for R CMD, section 6). Its CMake config also imports the
   `protoc-gen-upb*` plugins in the same `bin/`.
+- Config scripts on linux and macOS (slice10 D285): zig-gsl ships
+  `bin/gsl-config`, zig-netcdf `bin/nc-config`, zig-hdf5 `bin/h5cc`, the
+  only programs in those packages, for the CRAN packages that configure
+  only through them (gsl, ncdf4, hdf5r). Each is a POSIX sh script
+  written by the recipe (not upstream's, which compile in the build
+  machine's paths and compiler): it computes the sub-prefix from its own
+  location (`<dir>/..`) and answers with the flags of the package's
+  closed `.pc` files, so the paths are the installed ones and nothing is
+  compiled in. gsl-config: `--prefix`, `--exec-prefix`, `--version`,
+  `--cflags`, `--libs`, `--libs-without-cblas`. nc-config: `--all`,
+  `--cc` (`cc`), `--cflags`, `--libs`, `--static`, `--version` (`netCDF
+  4.9.2`), `--prefix`, `--includedir`, `--libdir`, `--plugindir` (empty),
+  `--has-<feature>` from the build's netcdf_meta.h (`--has-nc4` yes,
+  `--has-dap` yes, no Fortran or C++). h5cc: `-showconfig` (`HDF5
+  Version:`, `Installation point:`, the flags), `-show` (`-c` for the
+  compile line), `-shlib` and `-noshlib` accepted (static either way),
+  otherwise it runs `$CC` (`cc` when unset) with the flags. Consumers
+  put `<envdir>/zig-libs/<triple>/bin` on PATH, as for protoc. Windows
+  packages have no `bin/` (their R packages configure through Makevars).
 - zig-libgnurx ships MXE's GNU regex as Rtools45 does: `include/regex.h`,
   `lib/libregex.a` and the same archive as `lib/libgnurx.a`, `regex.pc`
   (slice3/PLAN.md D131).

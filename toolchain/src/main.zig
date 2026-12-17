@@ -28,6 +28,12 @@
 //!                               files can name them and CMake never falls
 //!                               back to the build machine's binutils.
 //!
+//!   nasm                        (the link <prefix>/lib/zig-toolchain/nasm/nasm, which a
+//!                               recipe puts first on PATH) the build env's nasm, the next
+//!                               `nasm` on PATH, run in the source's directory on its bare
+//!                               name, the -o/-MD/-MF/-I/-P paths made absolute first: no
+//!                               build path in the object (nasm.zig, slice10 D286)
+//!
 //! <triple> is one of target.zig's GNU triples: x86_64-w64-mingw32,
 //! aarch64-w64-mingw32, x86_64-linux-gnu, aarch64-linux-gnu,
 //! x86_64-apple-darwin, aarch64-apple-darwin (slice7 D173). For a real nm,
@@ -86,8 +92,9 @@ const alignment = @import("alignment.zig");
 const configure = @import("configure.zig");
 const provenance = @import("provenance.zig");
 const shared = @import("shared.zig");
+const nasm = @import("nasm.zig");
 
-pub const version = "0.3.0";
+pub const version = "0.4.0";
 
 const Tool = enum {
     cc,
@@ -155,6 +162,7 @@ fn baseName(arg: []const u8) []const u8 {
 
 const usage_text =
     \\usage: <triple>-{cc,c++,ar,ranlib,dlltool,windres,rc,strip} [args...]
+    \\       nasm [args...]   (as <prefix>/lib/zig-toolchain/nasm/nasm)
     \\       zig-toolchain <triple>-<tool> [args...]
     \\       zig-toolchain close-pc [--libs "<words>"] <file.pc>...
     \\       zig-toolchain configure <configure script> [args...]
@@ -179,6 +187,7 @@ pub fn main(init: std.process.Init) !u8 {
         return 2;
     }
     if (parseName(baseName(args[0]))) |c| return runTool(init, c, args[1..]);
+    if (mem.eql(u8, baseName(args[0]), "nasm")) return runNasm(io, a, init.environ_map, args[1..]);
     if (args.len < 2) {
         std.debug.print("{s}", .{usage_text});
         return 2;
@@ -327,6 +336,62 @@ fn runTool(init: std.process.Init, c: Call, rest: []const []const u8) !u8 {
     return cannotRun(zig, err);
 }
 
+/// `nasm` (nasm.zig): the next `nasm` on PATH that is not this binary
+/// (the link that called it comes first), in the source's directory.
+/// ZIG_TOOLCHAIN_TRACE prints the command and directory.
+fn runNasm(io: Io, a: mem.Allocator, env: *const std.process.Environ.Map, rest: []const []const u8) !u8 {
+    const real = realNasm(io, a, env) orelse {
+        std.debug.print("zig-toolchain: no nasm on PATH besides this wrapper (add nasm to the build env)\n", .{});
+        return 127;
+    };
+    const cwd = try std.process.currentPathAlloc(io, a);
+    const p = try nasm.plan(a, cwd, rest);
+    const argv = try mem.concat(a, []const u8, &.{ &.{real}, p.args });
+    if (env.get("ZIG_TOOLCHAIN_TRACE")) |v| if (v.len > 0 and !mem.eql(u8, v, "0")) {
+        std.debug.print("zig-toolchain: (in {s}) {s}\n", .{ p.dir orelse cwd, try mem.join(a, " ", argv) });
+    };
+    const cwd_opt: std.process.Child.Cwd = if (p.dir) |d| .{ .path = d } else .inherit;
+    if (builtin.os.tag == .windows) {
+        var child = std.process.spawn(io, .{ .argv = argv, .cwd = cwd_opt }) catch |err| return cannotRunNasm(err);
+        const term = child.wait(io) catch return 1;
+        return switch (term) {
+            .exited => |code| code,
+            else => 1,
+        };
+    }
+    // std.process.replace applies .cwd on macOS only (zig 0.17.1's
+    // processReplace): change directory here, then exec
+    if (p.dir) |d| std.process.setCurrentPath(io, d) catch |err| {
+        std.debug.print("zig-toolchain: cannot change to {s}: {t}\n", .{ d, err });
+        return 1;
+    };
+    const err = std.process.replace(io, .{ .argv = argv });
+    return cannotRunNasm(err);
+}
+
+/// The real path of the first executable `nasm` on PATH that is not this
+/// binary (the wrapper link resolves to zig-toolchain).
+fn realNasm(io: Io, a: mem.Allocator, env: *const std.process.Environ.Map) ?[]const u8 {
+    const self = std.process.executablePathAlloc(io, a) catch return null;
+    const path = env.get("PATH") orelse return null;
+    const exe = if (builtin.os.tag == .windows) "nasm.exe" else "nasm";
+    var it = mem.tokenizeScalar(u8, path, if (builtin.os.tag == .windows) ';' else ':');
+    while (it.next()) |dir| {
+        const p = std.fs.path.join(a, &.{ dir, exe }) catch return null;
+        Io.Dir.cwd().access(io, p, .{ .execute = true }) catch continue;
+        const r = Io.Dir.cwd().realPathFileAlloc(io, p, a) catch continue;
+        if (mem.eql(u8, r, self)) continue;
+        // absolute: nasm runs after the change of directory
+        return r;
+    }
+    return null;
+}
+
+fn cannotRunNasm(err: anyerror) u8 {
+    std.debug.print("zig-toolchain: cannot run nasm: {t} (add nasm to the build env)\n", .{err});
+    return if (err == error.FileNotFound) 127 else 126;
+}
+
 /// Where the build installs the setjmp shim, relative to the install
 /// prefix (build.zig); the wrapper is <prefix>/bin/zig-toolchain.
 pub const setjmp_shim_rel = "lib/zig-toolchain/x86_64-windows-gnu/setjmp-shim.o";
@@ -457,6 +522,7 @@ fn cannotRun(zig: []const u8, err: anyerror) u8 {
 
 test {
     _ = target;
+    _ = nasm;
     _ = flags;
     _ = binutils;
     _ = closepc;

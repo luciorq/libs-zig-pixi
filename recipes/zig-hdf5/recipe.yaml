@@ -18,6 +18,9 @@ context:
   zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
   zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
   sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # the host (uname -s, -m) that runs this subdir's programs (the Unix
+  # config-script test links everywhere and runs only there)
+  native: '${{ {"win-64": "", "win-arm64": "", "linux-64": "Linux-x86_64", "linux-aarch64": "Linux-aarch64", "osx-64": "Darwin-x86_64", "osx-arm64": "Darwin-arm64"}[target_platform] }}'
 
 package:
   name: zig-hdf5
@@ -37,7 +40,7 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 2
+  number: 3
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -81,9 +84,13 @@ tests:
           - ${{ sub }}/lib/pkgconfig/hdf5.pc
           - ${{ sub }}/lib/pkgconfig/hdf5_hl.pc
           - ${{ sub }}/licenses/hdf5/COPYING
+          - if: not win
+            then:
+              - ${{ sub }}/bin/h5cc
         # static only (D3): no DLL, no import library, no MSVC-named
-        # library; no tools, no h5cc, no C++/Fortran libraries, no CMake
-        # config, no libhdf5.settings, no examples or docs
+        # library; no tools, no C++/Fortran libraries, no CMake config, no
+        # libhdf5.settings, no examples or docs; bin/ holds only h5cc on
+        # linux and macOS
         not_exists:
           - "**/*.dll"
           - "**/*.dll.a"
@@ -94,8 +101,14 @@ tests:
           - "**/libhdf5_cpp*"
           - "**/libhdf5_fortran*"
           - "**/libhdf5.settings"
-          - ${{ sub }}/bin/**
+          - ${{ sub }}/bin/h5dump*
+          - ${{ sub }}/bin/h5ls*
+          - ${{ sub }}/bin/h5c++
+          - ${{ sub }}/bin/h5fc
           - ${{ sub }}/share/**
+          - if: win
+            then:
+              - ${{ sub }}/bin/**
           - ${{ sub }}/cmake/**
           - ${{ sub }}/lib/cmake/**
   # tests/pkgtest2.zig (its header says what it checks): hdf5_hl.pc pulls
@@ -126,6 +139,45 @@ tests:
         - zig ==${{ zig }}
         - pkgconf
         - llvm-tools
+  # bin/h5cc (linux and macOS, slice10 D285), as CRAN's hdf5r calls it:
+  # -showconfig gives "HDF5 Version: ${{ version }}" and the installation
+  # point, `-show -shlib` the link flags and `-show -c` the -I flags,
+  # every path existing under the installed sub-prefix; then h5cc itself
+  # compiles and links zig-libs-tests/smoke/hdf5-v2.c (CC is zig cc for the
+  # subdir's target) and the program runs (the test runs on the subdir's
+  # own OS and arch).
+  - if: not win
+    then:
+      script:
+        interpreter: bash
+        content: |
+          set -euo pipefail
+          c="$PREFIX/${{ sub }}/bin/h5cc"
+          "$c" -showconfig
+          [ "$("$c" -showconfig | grep 'HDF5 Version:' | awk '{print $3}')" = "${{ version }}" ]
+          [ "$("$c" -showconfig | grep 'Installation point:' | awk '{print $NF}')" = "$(cd "$PREFIX/${{ sub }}" && pwd -P)" ]
+          echo "h5cc -show -shlib: $("$c" -show -shlib)"
+          echo "h5cc -show -c x.c: $("$c" -show -c x.c)"
+          for w in $("$c" -show -shlib) $("$c" -show -c x.c); do
+            case "$w" in -I*|-L*) [ -d "${w:2}" ] || { echo "missing: $w"; exit 1; } ;; esac
+          done
+          "$c" -show -shlib | grep -q -- -lhdf5_hl
+          export CC="${ZIG_BIN:-zig} cc -target ${{ zt }}"
+          "$c" -O2 zig-libs-tests/smoke/hdf5-v2.c -o h5cc-smoke
+          if [ "$(uname -s)-$(uname -m)" = "${{ native }}" ]; then
+            ./h5cc-smoke | tee out.txt
+            grep -qx OK out.txt
+          else
+            echo "h5cc-smoke: linked; not run on $(uname -s)-$(uname -m)"
+          fi
+        secrets:
+          - ZIG_BIN
+      files:
+        source:
+          - zig-libs-tests/smoke/hdf5-v2.c
+      requirements:
+        build:
+          - zig ==${{ zig }}
 
 about:
   homepage: https://www.hdfgroup.org/solutions/hdf5/

@@ -45,7 +45,10 @@ build:
   # 0.3.0 _3 (slice8 D273): -Xarch_ pairs resolve before core's rules (a
   # dropped linker option no longer leaves its -Xarch_ to take the next
   # word); libs' own copy of core's dropped-linker-option filter removed.
-  number: 3
+  # 0.4.0 _0 (slice10 D286): nasm, the link lib/zig-toolchain/nasm/nasm
+  # (no build path in nasm's objects; zig-x265's and zig-aom's bash copies
+  # gone).
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -86,6 +89,7 @@ tests:
         - share/zig-toolchain/aarch64-apple-darwin.ini
         - etc/conda/activate.d/zig-toolchain_activate.sh
         - lib/zig-toolchain/x86_64-windows-gnu/setjmp-shim.o
+        - lib/zig-toolchain/nasm/nasm
         - share/zig-toolchain/provenance.txt
   - script:
       # both triples compile and link a C and a C++ program into PE images
@@ -279,6 +283,24 @@ tests:
         grep -q '^win-64 x86_64-w64-mingw32-cc /h/Library/zig-libs/x86_64-windows-gnu /h/Library x86_64-w64-mingw32-windres$' act.txt
         grep -q '^linux-aarch64 aarch64-linux-gnu-cc /h/zig-libs/aarch64-linux-gnu /h none$' act.txt
         grep -q '^osx-64 x86_64-apple-darwin-cc /h/zig-libs/x86_64-macos /h none$' act.txt
+
+  # nasm (slice10 D286): through the link first on PATH, an absolute
+  # source assembles in its own directory (no build path in the object),
+  # the output and depfile land where the caller said, and a probe without
+  # a source (-v) is the build env's nasm
+  - script:
+      interpreter: bash
+      content: |
+        set -euo pipefail
+        mkdir -p nt/src nt/build/out
+        printf 'section .text\nglobal f\nf: ret\n' > nt/src/f.asm
+        (cd nt/build && PATH="$PREFIX/lib/zig-toolchain/nasm:$PATH" nasm -f elf64 -MD dep.d -o out/f.o "$PWD/../src/f.asm")
+        test -s nt/build/out/f.o && test -s nt/build/dep.d
+        if grep -q "$PWD" nt/build/out/f.o; then echo "a build path in f.o"; exit 1; fi
+        PATH="$PREFIX/lib/zig-toolchain/nasm:$PATH" nasm -v | grep -q 'NASM version'
+    requirements:
+      run:
+        - nasm
 
 about:
   homepage: https://github.com/luciorq/libs-zig-pixi

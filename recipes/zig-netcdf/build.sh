@@ -114,8 +114,9 @@ cmake --build _build
 cmake --install _build
 
 rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib "$z"/lib/*.so* "$z"/lib/*.dylib
-# bin/nc-config: a shell script for the build machine with the build's
-# absolute paths; consumers read netcdf.pc. lib/cmake/netCDF goes:
+# bin/nc-config: upstream's is a shell script for the build machine with
+# the build's absolute paths (the recipe writes its own on linux and
+# macOS, below); consumers read netcdf.pc. lib/cmake/netCDF goes:
 # netCDFTargets.cmake links the build env's absolute archive paths (MXE
 # seds them out) and finds no HDF5 CMake config in zig-hdf5.
 rm -rf "$z/bin" "$z/share" "$z/lib/cmake/netCDF"
@@ -162,6 +163,94 @@ Cflags: -I\${includedir}
 PC
 zig-toolchain close-pc "${pc}/netcdf.pc"
 install -Dm644 COPYRIGHT "$z/licenses/netcdf/COPYRIGHT"
+
+# bin/nc-config on linux and macOS (slice10 D285): CRAN's ncdf4
+# configures only through it (`--all`, `--cc`, `--cflags`, `--libs`,
+# `--version`, `--has-nc4`). Not upstream's (the build machine's absolute
+# paths and compiler): the recipe's, with the flags of the closed
+# netcdf.pc relative to the script's own directory (zig-libs/<dir>/bin)
+# and the --has-* answers from this build's netcdf_meta.h. Windows
+# packages configure through Makevars and get none.
+case "${target_platform}" in
+  win-*) ;;
+  *)
+    # pkgconf spells out the relocated .pc's ${pcfiledir}/../..; both
+    # spellings of the sub-prefix become ${prefix}
+    rel() { sed -e "s|$z/lib/pkgconfig/\.\./\.\.|\${prefix}|g" -e "s|$z|\${prefix}|g"; }
+    cflags=$(pkg-config --cflags netcdf | rel)
+    libs=$(pkg-config --libs netcdf | rel)
+    case "$cflags $libs" in
+      *"${PREFIX}"*|*"${BUILD_PREFIX}"*|*"${SRC_DIR}"*) echo "zig-netcdf: a build path in nc-config's flags: $cflags $libs" >&2; exit 1 ;;
+    esac
+    # NC_HAS_<X> 1|0 -> has_<x>=yes|no, one line each
+    has=$(sed -n 's/^#define NC_HAS_\([A-Z0-9_]*\) *\([01]\).*/\1 \2/p' "$z/include/netcdf_meta.h" |
+      while read -r k v; do
+        k=$(echo "$k" | tr 'A-Z' 'a-z'); [ "$v" = 1 ] && v=yes || v=no; echo "has_$k=$v"
+      done)
+    echo "$has" | grep -qx 'has_nc4=yes' || { echo "zig-netcdf: netcdf_meta.h without NC_HAS_NC4 1" >&2; exit 1; }
+    mkdir -p "$z/bin"
+    {
+      echo '#!/bin/sh'
+      echo '# nc-config for zig-netcdf (slice10 D285): the flags of the static'
+      echo '# libnetcdf.a and its zig-* dependencies, relative to this script'
+      echo '# (zig-libs/<dir>/bin); the features of this build (netcdf_meta.h).'
+      echo 'prefix=$(cd "$(dirname "$0")/.." && pwd -P)'
+      printf 'version="%s"\n' "${PKG_VERSION}"
+      printf 'cflags="%s"\n' "$cflags"
+      printf 'libs="%s"\n' "$libs"
+      echo "$has"
+      cat <<'SCRIPT'
+# no Fortran or C++ interface in zig-netcdf; plugins are off
+has_fortran=no has_f77=no has_f90=no has_cxx=no has_cxx4=no
+usage() {
+  echo "Usage: nc-config [--all] [--cc] [--cflags] [--libs] [--static] [--version] [--prefix] [--includedir] [--libdir] [--plugindir] [--has-<feature>]"
+}
+yesno() { eval "v=\${has_$1:-no}"; echo "$v"; }
+all() {
+  echo "This netCDF $version has been built with the following features:"
+  echo
+  echo "  --cc            -> cc"
+  echo "  --cflags        -> $cflags"
+  echo "  --libs          -> $libs"
+  echo "  --static        -> $libs"
+  echo
+  for f in nc2 nc4 hdf4 hdf5 szip szip_write dap2 dap4 nczarr cdf5 diskless parallel parallel4 pnetcdf byterange s3 zstd blosc logging quantize benchmarks fortran cxx4; do
+    printf '  --has-%-12s -> %s\n' "$f" "$(yesno "$f")"
+  done
+  echo
+  echo "  --prefix        -> $prefix"
+  echo "  --includedir    -> $prefix/include"
+  echo "  --libdir        -> $prefix/lib"
+  echo "  --plugindir     -> "
+  echo "  --version       -> netCDF $version"
+}
+[ $# -gt 0 ] || { usage >&2; exit 1; }
+for a in "$@"; do
+  case "$a" in
+    --all) all ;;
+    --cc) echo "cc" ;;
+    --cflags) echo "$cflags" ;;
+    --libs|--static) echo "$libs" ;;
+    --version) echo "netCDF $version" ;;
+    --prefix) echo "$prefix" ;;
+    --includedir) echo "$prefix/include" ;;
+    --libdir) echo "$prefix/lib" ;;
+    --plugindir) echo "" ;;
+    --has-dap) yesno dap2 ;;
+    --has-szlib) yesno szip ;;
+    --has-c++) yesno cxx ;;
+    --has-c++4) yesno cxx4 ;;
+    --has-*) f=$(echo "${a#--has-}" | tr 'A-Z-' 'a-z_' | tr -cd 'a-z0-9_'); yesno "$f" ;;
+    --help) usage ;;
+    *) usage >&2; exit 1 ;;
+  esac
+done
+SCRIPT
+    } > "$z/bin/nc-config"
+    chmod 755 "$z/bin/nc-config"
+    echo "zig-netcdf: bin/nc-config:"; cat "$z/bin/nc-config"
+    ;;
+esac
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

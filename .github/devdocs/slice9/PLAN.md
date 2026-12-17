@@ -109,6 +109,7 @@ Scope and order: a menu when slice 9's first part is published.
 | D280 | Subdirs | a * all six at once; b linux first | a, user 2026-12-16 | one release; r-zig-pixi can fix magick on every OS | user |
 | D282 | zig-x265 bit depths (S9-F7) | a * multilib 8+10+12 in one libx265.a; b 8-bit, HEIC output needs depth 8 (CONTRACT); c 8-bit now, multilib later | a, user 2026-12-17 | ImageMagick writes HEIC from an image deeper than 8 bits at 10 or 12 bits, and Q16's new images are 16-bit; conda-forge's x265 is multilib too | user |
 | D283 | conda-forge zig links of setjmp users on win-64 (S9-F10) | a * pkgtest2 links zig-toolchain-core's setjmp shim into x86_64 Windows smoke links, CONTRACT note; b the shim as a member of every setjmp-using archive (rebuilds, bumps); c CONTRACT note only. Timing: a * next full rebuild; b now, with the zig-imagemagick PR; c own PR first | a, user 2026-12-17; timing b, user 2026-12-17 | both zig legs test what consumers link through zig-toolchain or rzig (both add the shim, D248); every published package carries pkgtest2, so this PR rebuilds every ported package | user |
+| D284 | PR 44's plan: the pkgtest2 change (D283) makes 80 published recipes DIFFERS (R15) | a bump build.number in the 80 recipes; b * move the pkgtest2 change to the next zig_toolchain bump; c bump zig_toolchain now | a, user 2026-12-17 | ships the shim test now; every ported package is rebuilt (about 480 rows) and, when published, republished with the same payload: the batched upload's first real run (B5) | user |
 
 ## Findings
 

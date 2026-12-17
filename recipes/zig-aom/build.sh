@@ -11,30 +11,16 @@ zig_bin="${ZIG_BIN:-}"; v=$("${zig_bin:-zig}" version)
 echo "zig-aom: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:-zig}"))"
 [ "$v" = "${ZIG_VERSION}" ] || { echo "zig-aom: zig is $v, variants.yaml says ${ZIG_VERSION}" >&2; exit 1; }
 
-# nasm writes its input's name as given into an ELF object's file
-# symbol, and CMake's ASM_NASM rule passes the absolute source path (a
-# build path in the archive, pkgtest2 check 3, D22; zig-x265 has the
-# same wrapper, slice9 S9-F3): run nasm in the source's directory on its
-# bare name, with -o (and -MD, -MF: CMake 4's nasm rule writes a
-# depfile) made absolute first. libaom finds the assembler itself
-# (find_program(nasm), PATH first), so the wrapper is `nasm` first on
-# PATH; without a .asm argument (version probes) it is plain nasm.
-mkdir -p "$SRC_DIR/nasm-relative"
-cat > "$SRC_DIR/nasm-relative/nasm" <<WRAP
-#!/usr/bin/env bash
-set -eu
-args=() src= prev=
-for a in "\$@"; do
-  case "\$prev" in -o|-MD|-MF) case "\$a" in /*) ;; *) a="\$PWD/\$a" ;; esac ;; esac
-  case "\$a" in *.asm) src=\$a; prev=\$a; continue ;; esac
-  args+=("\$a"); prev=\$a
-done
-[ -n "\$src" ] || exec "${BUILD_PREFIX}/bin/nasm" "\${args[@]}"
-case "\$src" in /*) ;; *) src="\$PWD/\$src" ;; esac
-cd "\$(dirname "\$src")" && exec "${BUILD_PREFIX}/bin/nasm" "\${args[@]}" "\$(basename "\$src")"
-WRAP
-chmod +x "$SRC_DIR/nasm-relative/nasm"
-export PATH="$SRC_DIR/nasm-relative:$PATH"
+# nasm writes its input's name, as given, into the object, and CMake's
+# ASM_NASM rule passes the absolute source path (a build path in the
+# archive, pkgtest2 check 3, D22): zig-toolchain's nasm link runs nasm in
+# the source's directory on its bare name (slice10 D286, which replaced
+# this recipe's own wrapper, slice9 S9-F5). libaom finds the assembler
+# itself (find_program(nasm), PATH first), so the link's directory goes
+# first on PATH.
+nasm_dir="${BUILD_PREFIX}/lib/zig-toolchain/nasm"
+[ -x "$nasm_dir/nasm" ] || { echo "zig-aom: no $nasm_dir/nasm (zig-toolchain 0.4.0 or later)" >&2; exit 1; }
+export PATH="$nasm_dir:$PATH"
 
 # The library only (encoder and decoder, as libheif uses both for AVIF):
 # no docs, examples, tests, tools, test data or apps (ENABLE_APPS: with
@@ -59,7 +45,7 @@ cmake -S . -B _build ${CMAKE_ARGS} \
   -DCONFIG_PIC=$pic
 case "${target_platform}" in
   win-arm64|linux-aarch64|osx-arm64) ;;
-  *) grep -qE "^CMAKE_ASM_NASM_COMPILER:[A-Z]+=$SRC_DIR/nasm-relative/nasm$" _build/CMakeCache.txt \
+  *) grep -qE "^CMAKE_ASM_NASM_COMPILER:[A-Z]+=$nasm_dir/nasm$" _build/CMakeCache.txt \
        || { echo "zig-aom: nasm is not the wrapper" >&2; grep ASM_NASM_COMPILER _build/CMakeCache.txt >&2; exit 1; } ;;
 esac
 cmake --build _build

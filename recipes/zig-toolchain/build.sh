@@ -33,3 +33,8 @@ for t in $("${PREFIX}/bin/zig-toolchain" triples); do
     ln -sf zig-toolchain "${PREFIX}/bin/${t}-${tool}"
   done
 done
+# nasm with no build path in its objects (slice10 D286): a link named
+# nasm in its own directory, which a recipe (zig-x265, zig-aom) puts first
+# on PATH; it runs the next nasm on PATH (the build env's)
+mkdir -p "${PREFIX}/lib/zig-toolchain/nasm"
+ln -sf ../../../bin/zig-toolchain "${PREFIX}/lib/zig-toolchain/nasm/nasm"
