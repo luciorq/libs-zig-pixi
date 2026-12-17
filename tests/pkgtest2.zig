@@ -39,7 +39,8 @@
 //!      not empty, the zig that built the package, slice8 D250) built as
 //!      `zig cc|c++ -target <triple> -O2 <source> <pkgconf flags>` (on
 //!      Windows -lsynchronization as -lapi-ms-win-core-synch-l1-2-0,
-//!      linkWord, M-5) links
+//!      linkWord, M-5; on x86_64 Windows also zig-toolchain-core's setjmp
+//!      shim object, setjmp_shim_source, M-3, slice9 D283) links
 //!      an executable of the triple's format (PE, ELF, Mach-O) and
 //!      machine, and where the host can run it (the same OS and arch)
 //!      it runs, exits 0 and prints a line `OK`. Elsewhere it is linked
@@ -230,6 +231,24 @@ pub fn linkWord(windows: bool, w: []const u8) []const u8 {
     if (windows and mem.eql(u8, w, "-lsynchronization")) return "-lapi-ms-win-core-synch-l1-2-0";
     return w;
 }
+
+/// zig-toolchain-core's setjmp shim (src/shim/setjmp.zig, register M-3,
+/// slice8 D248; slice9 D283), the same two declarations: on x86_64-windows-gnu,
+/// conda-forge's zig compiles setjmp to `_setjmp` and links its own
+/// libmingw32 `__intrinsic_setjmp`, while an archive object built by
+/// upstream zig calls through `__imp__setjmp`, which pulls the CRT's
+/// `__intrinsic_setjmp` too (lld: duplicate symbol). Defining the import
+/// slot points every caller at the definition the linking zig already
+/// has. zig-toolchain's wrappers and rzig add it to every x86_64 Windows
+/// link; the smoke links below do the same, so both zigs test what a
+/// consumer links. Kept in pkgtest2 (not a separate test file), as every
+/// recipe's tests.files lists only pkgtest2.zig and its smoke sources.
+pub const setjmp_shim_source =
+    \\extern fn __intrinsic_setjmp() callconv(.c) void;
+    \\
+    \\export const __imp__setjmp: *const fn () callconv(.c) void = &__intrinsic_setjmp;
+    \\
+;
 
 /// A C++ source (zig c++) rather than C (zig cc).
 pub fn isCxx(src: []const u8) bool {
@@ -550,11 +569,22 @@ pub fn main(init: std.process.Init) !u8 {
         if (n != 0) failed("the closure carries dllexport directives", .{});
     }
 
-    // 4. smoke executables
+    // 4. smoke executables; on x86_64 Windows with the setjmp shim object
+    // (setjmp_shim_source above), built once by the smoke zig
+    var shim_obj: ?[]const u8 = null;
+    if (windows and arch == .x86_64 and smokes.len > 0) {
+        try Io.Dir.cwd().writeFile(io, .{ .sub_path = "setjmp-shim.zig", .data = setjmp_shim_source });
+        const shim_argv = [_][]const u8{ zig_exe, "build-obj", "-target", "x86_64-windows-gnu", "-O", "ReleaseSmall", "setjmp-shim.zig", "-femit-bin=setjmp-shim.o" };
+        note("shim: {s}", .{try mem.join(a, " ", &shim_argv)});
+        var shim_child = try std.process.spawn(io, .{ .argv = &shim_argv, .environ_map = &child_env });
+        const shim_term = try shim_child.wait(io);
+        if (shim_term.success()) shim_obj = "setjmp-shim.o" else failed("zig build-obj setjmp-shim.zig: {f}", .{shim_term});
+    }
     for (smokes) |src| {
         const exe = try smokeName(a, src, arch, windows);
         var argv: std.ArrayList([]const u8) = .empty;
         try argv.appendSlice(a, &.{ zig_exe, if (isCxx(src)) "c++" else "cc", "-target", triple, "-O2", src });
+        if (shim_obj) |obj| try argv.append(a, obj);
         for (flags.items) |w| try argv.append(a, linkWord(windows, w));
         try argv.appendSlice(a, &.{ "-o", exe });
         note("link: {s}", .{try mem.join(a, " ", argv.items)});

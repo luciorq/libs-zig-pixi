@@ -1,0 +1,37 @@
+--- a/magick/method-attribute.h
++++ b/magick/method-attribute.h
+@@ -22,7 +22,9 @@
+ extern "C" {
+ #endif
+ 
+-#if defined(_DLL)
++/* MinGW's _mingw.h defines _DLL for every compile (the CRT DLL), so _DLL
++   alone does not mean a DLL build of ImageMagick; _LIB is the static one */
++#if defined(_DLL) && !defined(_LIB)
+ #  define _MAGICKDLL_
+ #  if !defined(_MAGICKLIB_)
+ #    define _MAGICKLIB_
+--- a/magick/version.c
++++ b/magick/version.c
+@@ -244,7 +244,7 @@
+ #if defined(MAGICKCORE_HDRI_SUPPORT)
+   "HDRI "
+ #endif
+-#if defined(MAGICKCORE_BUILD_MODULES) || defined(_DLL)
++#if defined(MAGICKCORE_BUILD_MODULES) || (defined(_DLL) && !defined(_LIB))
+   "Modules "
+ #endif
+ #if defined(MAGICKCORE_OPENCL_SUPPORT)
+--- a/wand/method-attribute.h
++++ b/wand/method-attribute.h
+@@ -22,7 +22,9 @@
+ extern "C" {
+ #endif
+ 
+-#if defined(_DLL)
++/* MinGW's _mingw.h defines _DLL for every compile (the CRT DLL), so _DLL
++   alone does not mean a DLL build of ImageMagick; _LIB is the static one */
++#if defined(_DLL) && !defined(_LIB)
+ #  define _MAGICKDLL_
+ #  define _MAGICKLIB_
+ #  define MAGICKCORE_MODULES_SUPPORT

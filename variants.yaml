@@ -312,3 +312,6 @@ libheif_version:
   - "1.23.7"
 libraw_version:
   - "0.22.3"
+# slice 9 (D277): ImageMagick 6 Q16; ImageMagick6 tag 6.9.13-63
+imagemagick_version:
+  - "6.9.13.63"

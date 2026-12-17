@@ -269,6 +269,37 @@ slice 7's.
 - No `-lm`/`-ldl`/`-pthread` is added where an upstream build system
   leaves it out (D199): consumers that link with zig need none.
 
+### zig-imagemagick (slice9 D277-D280, D282)
+
+- ImageMagick 6 (6.9.13, Q16, no HDRI): `lib/libMagickCore-6.Q16.a`,
+  `lib/libMagickWand-6.Q16.a`, `lib/libMagick++-6.Q16.a`, headers in
+  `include/ImageMagick-6/`. pkg-config: `Magick++`, `MagickWand`,
+  `MagickCore` (CRAN magick's names), the `-6.Q16` names, and
+  `ImageMagick`, `ImageMagick++`, `Wand`. `pkg-config --cflags --libs
+  Magick++` alone gives the full static link: MagickCore `Requires:`
+  every delegate's zig-* module, `Libs` carry `-lc++` and the system
+  libraries (linux `-lm -lpthread -latomic -ldl`; Windows `-lgdi32`,
+  `-lurlmon`, `-lws2_32`, ...).
+  `Cflags` carry `-DMAGICKCORE_QUANTUM_DEPTH=16
+  -DMAGICKCORE_HDRI_ENABLE=0`, and on Windows `-D_LIB -D_MT` (the static
+  API: no dllimport, no module loading).
+- Delegates linked in: zlib, bzip2, xz, zstd, libpng, libjpeg, libtiff,
+  libwebp, openjpeg, lcms2, freetype, fontconfig, pango/cairo (text),
+  libxml2, fftw, libheif (HEIC with libde265 and x265 at 8, 10 and 12
+  bits; AVIF with aom) and libraw (RAW). Not built: SVG (librsvg),
+  Ghostscript (PS, PDF, EPS read), X11, OpenEXR, DjVu, JBIG,
+  WMF, liquid rescale, raqm. `GetMagickDelegates()` does not list zstd
+  (ImageMagick 6 omits it); `MAGICKCORE_ZSTD_DELEGATE` is defined.
+- No coder modules (every coder is in libMagickCore), no OpenMP, no
+  OpenCL, zero-configuration: the XML configuration (colors, delegates,
+  policy, type maps) is compiled in, no configuration path is read, no
+  prefix is compiled in. External delegate programs (`gs`, `ffmpeg`, ...)
+  are called by bare name through `PATH`, as the compiled-in
+  `delegates.xml` has them. Fonts come from fontconfig (system fonts) and
+  pango; there is no type map of font files.
+- No programs (`convert`, `magick`, `*-config`); consumers use
+  pkg-config.
+
 ### zig-openblas: the one shared library (slice8 D241, D275; DRAFT for r-zig-pixi's review)
 
 zig-openblas is the exception to "`lib/lib<n>.a` only" above: shared by
@@ -421,6 +452,18 @@ Written by `zig-toolchain close-pc` (toolchain/src/closepc.zig):
   installed headers do not include thrift (slice4 S4-F1). No
   dllexport directive, checked by pkgtest `--no-dllexport` for the C++
   packages (abseil, onetbb, geos, proj, gdal).
+- setjmp on win-64 (register M-3, slice9 D283): an archive object that
+  calls `setjmp` (zig-libpng, zig-imagemagick, ...) calls through
+  `__imp__setjmp` when upstream zig compiled it. A link of such archives
+  by raw conda-forge zig on x86_64-windows-gnu fails with a duplicate
+  `__intrinsic_setjmp`: conda-forge's zig patches MinGW's setjmp.h and
+  links its own libmingw32 definition, and the import pulls the CRT's
+  too. The fix is zig-toolchain-core's setjmp shim object
+  (`src/shim/setjmp.zig`, two declarations, safe with either zig): the
+  zig-toolchain wrappers and rzig add it to every x86_64 Windows link,
+  and pkgtest2's smoke links do too. A consumer that links with raw
+  conda-forge zig adds the object itself (`zig build-obj -target
+  x86_64-windows-gnu setjmp.zig`). aarch64 Windows needs nothing.
 - Built and published with conda-forge zig (exact pin in variants.yaml;
   after slice 7 is published, development builds move to upstream
   ziglang and conda-forge zig is the once-per-wave check, D194);
