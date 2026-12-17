@@ -1,0 +1,105 @@
+--- a/Source/cmFindProgramCommand.cxx
++++ b/Source/cmFindProgramCommand.cxx
+@@ -19,10 +19,12 @@
+ 
+ class cmExecutionStatus;
+ 
+-#if defined(__APPLE__)
++#if defined(__APPLE__) && !defined(CMAKE_NO_COREFOUNDATION)
+ #  include <CoreFoundation/CFBundle.h>
+ #  include <CoreFoundation/CFString.h>
+ #  include <CoreFoundation/CFURL.h>
++#elif defined(__APPLE__)
++#  include "cmsys/FStream.hxx"
+ #endif
+ 
+ struct cmFindProgramHelper
+@@ -302,7 +304,34 @@
+ {
+   std::string executable;
+   (void)bundlePath;
+-#if defined(__APPLE__)
++#if defined(__APPLE__) && defined(CMAKE_NO_COREFOUNDATION)
++  // Without CoreFoundation (a toolchain without Apple's frameworks): the
++  // CFBundleExecutable of an XML Contents/Info.plist, else the bundle's
++  // name without .app, under Contents/MacOS/.
++  std::string name;
++  cmsys::ifstream fin(cmStrCat(bundlePath, "/Contents/Info.plist").c_str());
++  std::string text;
++  std::string line;
++  while (std::getline(fin, line)) {
++    text += line;
++  }
++  std::string::size_type k = text.find("<key>CFBundleExecutable</key>");
++  if (k != std::string::npos) {
++    std::string::size_type s = text.find("<string>", k);
++    std::string::size_type e =
++      s == std::string::npos ? s : text.find("</string>", s);
++    if (e != std::string::npos) {
++      name = text.substr(s + 8, e - s - 8);
++    }
++  }
++  if (name.empty()) {
++    name = cmSystemTools::GetFilenameWithoutLastExtension(bundlePath);
++  }
++  std::string candidate = cmStrCat(bundlePath, "/Contents/MacOS/", name);
++  if (cmSystemTools::FileExists(candidate, true)) {
++    executable = candidate;
++  }
++#elif defined(__APPLE__)
+   // Started with an example on developer.apple.com about finding bundles
+   // and modified from that.
+ 
+--- a/Source/cmGlobalXCodeGenerator.cxx
++++ b/Source/cmGlobalXCodeGenerator.cxx
+@@ -61,7 +61,9 @@
+ #include "cmXcFramework.h"
+ #include "cmake.h"
+ 
+-#if !defined(CMAKE_BOOTSTRAP) && defined(__APPLE__)
++#if defined(CMAKE_NO_COREFOUNDATION)
++#  include <random>
++#elif !defined(CMAKE_BOOTSTRAP) && defined(__APPLE__)
+ #  include <CoreFoundation/CFBundle.h>
+ #  include <CoreFoundation/CFString.h>
+ #  include <CoreFoundation/CFURL.h>
+@@ -3634,6 +3636,14 @@
+     hash.Append(key);
+     objectId = cmSystemTools::UpperCase(hash.FinalizeHex().substr(0, 24));
+   } else {
++#if defined(CMAKE_NO_COREFOUNDATION)
++    // 24 random hex digits, the length CFUUID's string is cut to below
++    std::random_device rd;
++    static char const hex[] = "0123456789ABCDEF";
++    for (int i = 0; i < 24; ++i) {
++      objectId += hex[rd() % 16];
++    }
++#else
+     char cUuid[40] = { 0 };
+     CFUUIDRef uuid = CFUUIDCreate(kCFAllocatorDefault);
+     CFStringRef s = CFUUIDCreateString(kCFAllocatorDefault, uuid);
+@@ -3645,6 +3655,7 @@
+     if (objectId.size() > 24) {
+       objectId = objectId.substr(0, 24);
+     }
++#endif
+   }
+   return objectId;
+ }
+--- a/Source/CMakeLists.txt
++++ b/Source/CMakeLists.txt
+@@ -1136,8 +1136,12 @@
+   target_link_libraries(CMakeLib PUBLIC atomic)
+ endif()
+ 
+-# On Apple we need CoreFoundation and CoreServices
+-if(APPLE)
++# On Apple we need CoreFoundation and CoreServices, unless built without
++# them (CMake_NO_COREFOUNDATION: a toolchain without Apple's frameworks)
++option(CMake_NO_COREFOUNDATION "Build without CoreFoundation and CoreServices" OFF)
++if(CMake_NO_COREFOUNDATION)
++  target_compile_definitions(CMakeLib PUBLIC CMAKE_NO_COREFOUNDATION)
++elseif(APPLE)
+   target_link_libraries(CMakeLib PUBLIC "-framework CoreFoundation")
+   target_link_libraries(CMakeLib PUBLIC "-framework CoreServices")
+ endif()

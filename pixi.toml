@@ -190,6 +190,8 @@ depends-on = [
   { task = "build", args = ["zig-libraw", "{{ subdir }}"] },
   # slice 9 (D277-D280): ImageMagick 6 on every delegate above
   { task = "build", args = ["zig-imagemagick", "{{ subdir }}"] },
+  # slice 10 (D287): the cmake program for r-zig-pixi's toolchain
+  { task = "build", args = ["zig-cmake", "{{ subdir }}"] },
 ]
 
 # One build number per package across subdirs (D17, CONVENTIONS.md).
