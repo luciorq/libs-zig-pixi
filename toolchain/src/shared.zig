@@ -24,6 +24,7 @@ const std = @import("std");
 const mem = std.mem;
 pub const core = @import("zig_toolchain_core");
 const target = @import("target.zig");
+const flags = @import("flags.zig");
 
 pub const Shared = struct {
     words: []const []const u8,
@@ -40,7 +41,10 @@ pub fn canReadInputs(words: []const []const u8) bool {
     return true;
 }
 
-/// core's rewrite of `words` for `lang` ("cc" or "c++") and t. `link_env`
+/// core's rewrite of `words` for `lang` ("cc" or "c++") and t, after the
+/// `-Xarch_<arch> <arg>` pairs are resolved for t (flags.resolveXarch):
+/// a rule that drops a word must not leave its -Xarch_ to take the next
+/// one (slice8 D273). `link_env`
 /// is the caller's _LINK_ (the one variable a shared rule reads so far),
 /// `debug_inputs` whether an input object has debug info (null: not
 /// known). error.Refused when the shared rules refuse the words (the
@@ -48,7 +52,8 @@ pub fn canReadInputs(words: []const []const u8) bool {
 pub fn rewrite(a: mem.Allocator, lang: []const u8, t: target.Target, link_env: ?[]const u8, debug_inputs: ?bool, words: []const []const u8) Error!Shared {
     const tool: core.Tool = if (mem.eql(u8, lang, "c++")) .cxx else .cc;
     const env: core.Env = if (link_env) |v| try a.dupe([2][]const u8, &.{.{ "_LINK_", v }}) else &.{};
-    const r = try core.rewrite(a, tool, t.zig, env, .{ .debug_inputs = debug_inputs }, words);
+    const resolved = try flags.resolveXarch(a, t, words);
+    const r = try core.rewrite(a, tool, t.zig, env, .{ .debug_inputs = debug_inputs }, resolved);
     return switch (r) {
         .out => |o| .{ .words = o.words, .env = o.env },
         .fail => |msg| {
@@ -110,7 +115,6 @@ test "M-5: -lsynchronization is the API set's import library on Windows, in ever
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    const flags = @import("flags.zig");
     const api = "-lapi-ms-win-core-synch-l1-2-0";
     for ([_][]const u8{ "x86_64-w64-mingw32", "aarch64-w64-mingw32" }) |g| {
         const t = target.fromGnu(g).?;
@@ -132,7 +136,6 @@ test "D-23: -E with -c preprocesses on every target; a plain -c still compiles" 
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    const flags = @import("flags.zig");
     for ([_][]const u8{ "x86_64-w64-mingw32", "aarch64-w64-mingw32", "x86_64-linux-gnu", "aarch64-apple-darwin" }) |g| {
         const t = target.fromGnu(g).?;
         const s = try rewrite(a, "cc", t, null, null, &.{ "-E", "-c", "a.c", "-c" });
@@ -145,6 +148,55 @@ test "D-23: -E with -c preprocesses on every target; a plain -c still compiles" 
         try testing.expect(has(c, "-c"));
         try testing.expect(has(c, "-o"));
     }
+}
+
+test "-Xarch_ pairs resolve before core's rules: a dropped linker option takes no other word with it" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const t = target.fromGnu("x86_64-linux-gnu").?;
+    const words = [_][]const u8{ "-Xarch_x86_64", "-Wl,--exclude-libs,ALL", "-Xarch_arm64", "-DB", "-shared", "a.o" };
+    const out = try flags.compilerArgs(a, "cc", t, (try rewrite(a, "cc", t, null, null, &words)).words);
+    try testing.expect(!has(out, "-DB"));
+    try testing.expect(!has(out, "-Xarch_arm64"));
+    try testing.expect(has(out, "-shared"));
+    for (out) |x| try testing.expect(mem.indexOf(u8, x, "exclude-libs") == null);
+}
+
+/// The wrapper's whole path for cc/c++ words: core's rules, then flags.
+fn full(a: mem.Allocator, t: target.Target, words: []const []const u8) ![]const []const u8 {
+    return flags.compilerArgs(a, "cc", t, (try rewrite(a, "cc", t, null, null, words)).words);
+}
+
+test "linker options zig rejects are dropped in every spelling, through the whole path (D120, S7-F28)" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const w = target.fromGnu("x86_64-w64-mingw32").?;
+    const l = target.fromGnu("x86_64-linux-gnu").?;
+    const gone = [_][]const u8{ "allow-multiple-definition", "muldefs", "disable-auto-import", "exclude-libs,", "exclude-libs=", "ALL" };
+    const cases = [_]struct { t: target.Target, in: []const []const u8, keep: []const []const u8 }{
+        // PostgreSQL's src/template/win32 and meson.build
+        .{ .t = w, .in = &.{ "-o", "a.exe", "-Wl,--allow-multiple-definition", "-Wl,--disable-auto-import", "a.c" }, .keep = &.{ "-o", "a.exe", "a.c" } },
+        .{ .t = w, .in = &.{ "-Wl,-allow-multiple-definition,-z,muldefs,-z,now,-zmuldefs", "-Wl,--as-needed", "a.o" }, .keep = &.{ "-Wl,-z,now", "-Wl,--as-needed" } },
+        .{ .t = w, .in = &.{ "-Xlinker", "--disable-auto-import", "-Xlinker", "-z", "-Xlinker", "muldefs", "-Xlinker", "--as-needed", "a.o" }, .keep = &.{ "-Xlinker", "--as-needed", "a.o" } },
+        // CMake's LINKER:--exclude-libs,ALL, the joined form, a -Wl list
+        .{ .t = l, .in = &.{ "-shared", "-Wl,--exclude-libs,ALL", "-Wl,--as-needed,--exclude-libs=libz.a:libm.a,-z,now,-exclude-libs,ALL", "a.o" }, .keep = &.{ "-shared", "-Wl,--as-needed,-z,now", "a.o" } },
+        // after -Xlinker: the value in the next -Xlinker, or joined
+        .{ .t = l, .in = &.{ "-shared", "-Xlinker", "--exclude-libs", "-Xlinker", "ALL", "-Xlinker", "--exclude-libs=ALL", "-Xlinker", "--as-needed", "a.o" }, .keep = &.{ "-shared", "-Xlinker", "--as-needed", "a.o" } },
+    };
+    for (cases) |c| {
+        const out = try full(a, c.t, c.in);
+        for (c.keep) |k| try testing.expect(has(out, k));
+        for (out) |x| for (gone) |g| if (mem.indexOf(u8, x, g) != null) {
+            std.debug.print("left in: {s}\n", .{x});
+            return error.TestUnexpectedResult;
+        };
+    }
+    // other options with that prefix stay; so does an -l of that name
+    const out = try full(a, l, &.{ "-shared", "-Wl,--exclude-libsx", "-lexclude-libs", "a.o" });
+    try testing.expect(has(out, "-Wl,--exclude-libsx"));
+    try testing.expect(has(out, "-lexclude-libs"));
 }
 
 test canReadInputs {
