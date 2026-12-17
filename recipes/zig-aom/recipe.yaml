@@ -1,0 +1,116 @@
+# zig-aom: libaom (AV1 codec, encoder and decoder; C), static only, for
+# Windows (win-64, win-arm64), linux (linux-64, linux-aarch64) and macOS
+# (osx-64, osx-arm64), cross-built on linux with zig-toolchain through
+# libaom's own CMake build, with its x86_64 assembly (nasm) and its Neon
+# intrinsics, CPU features chosen at run time. Installed under the
+# private sub-prefix zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows,
+# slice7 D168): lib/libaom.a, include/aom/*.h, lib/pkgconfig/aom.pc
+# (closed, relocatable), licenses/aom/. For libheif (AVIF), ImageMagick's
+# HEIC/AVIF delegate (slice9 D278).
+context:
+  version: ${{ aom_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+
+package:
+  name: zig-aom
+  version: ${{ version }}
+
+source:
+  # the release tarball (AOMedia's release bucket; its version.cmake
+  # reads the version from the tarball, no VCS needed)
+  - url: https://storage.googleapis.com/aom-releases/libaom-${{ version }}.tar.gz
+    sha256: 12c01dc731ed7b5a999e28120b45bf58a002ba3435a4ba2cfbc1e084a27c9c04
+  # the package test (tests/pkgtest2.zig, tests/smoke/aom.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11, slice8 D250): the default leg sets ZIG_BIN to
+      # upstream zig (the ziglang.org archive, D242); empty (the
+      # conda-forge-zig leg) means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # exact: puts cmake, ninja and nasm in the hash (variants.yaml)
+    - cmake ==${{ cmake }}
+    - ninja ==${{ ninja }}
+    # the x86_64 assembly
+    - nasm ==${{ nasm }}
+  run_exports:
+    weak:
+      - ${{ pin_subpackage("zig-aom", upper_bound="x.x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libaom.a
+          - ${{ sub }}/include/aom/aom_decoder.h
+          - ${{ sub }}/include/aom/aom_encoder.h
+          - ${{ sub }}/include/aom/aomcx.h
+          - ${{ sub }}/include/aom/aomdx.h
+          - ${{ sub }}/lib/pkgconfig/aom.pc
+          - ${{ sub }}/licenses/aom/LICENSE
+          - ${{ sub }}/licenses/aom/PATENTS
+        # static only (D3): no DLL, shared object or dylib, no import
+        # library, no MSVC-named library, no programs (aomenc, aomdec)
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+  # tests/pkgtest2.zig (its header says what it checks): the relocated .pc
+  # resolves to existing paths, no absolute prefix in it, no build path in
+  # libaom.a, no C symbol defined twice, no dllexport directive, and
+  # tests/smoke/aom.c links (and runs where the host has the target's OS
+  # and arch: encodes two small frames and decodes them back, which runs
+  # the CPU detection and the SIMD kernels). One plain command for bash
+  # (linux) and cmd.exe (Windows).
+  - script:
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -laom ${{ zt }} aom zig-libs-tests/smoke/aom.c
+      # the zig that built the package, for the smoke links (slice8
+      # D250): rattler-build test passes no other caller variable
+      secrets:
+        - ZIG_BIN
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/aom.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://aomedia.org/
+  license: BSD-2-Clause
+  license_file:
+    - LICENSE
+    - PATENTS
+  summary: libaom AV1 codec, static library built with zig (private zig-libs sub-prefix)
+  repository: https://aomedia.googlesource.com/aom
