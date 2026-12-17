@@ -175,6 +175,8 @@ cmake --build _build
 cmake --install _build
 
 rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib "$z"/lib/*.so* "$z"/lib/*.dylib
+# bin/: upstream's tools and h5cc (the build machine's compiler and
+# absolute paths); the recipe writes its own h5cc on linux and macOS, below
 rm -rf "$z/bin" "$z/share"
 # lib/cmake goes: hdf5-targets.cmake gives hdf5-static the zlib archive's
 # absolute build-env path (MXE seds it out); the .pc files below remain.
@@ -238,6 +240,103 @@ Cflags: -I\${includedir}
 PC
 zig-toolchain close-pc "${pc}/hdf5.pc" "${pc}/hdf5_hl.pc"
 install -Dm644 COPYING "$z/licenses/hdf5/COPYING"
+
+# bin/h5cc on linux and macOS (slice10 D285): CRAN's hdf5r configures
+# only through it (`-showconfig` for the version and installation point,
+# `-show -shlib` for the link flags, `-show -c` for -I). Not upstream's
+# (the build machine's compiler and absolute paths): the recipe's, a
+# compiler wrapper around $CC (cc when unset) with the flags of the
+# closed hdf5_hl.pc and hdf5.pc relative to the script's own directory
+# (zig-libs/<dir>/bin). Static only: -shlib and -noshlib are accepted and
+# change nothing. Windows packages configure through Makevars and get
+# none.
+case "${target_platform}" in
+  win-*) ;;
+  *)
+    # pkgconf spells out the relocated .pc's ${pcfiledir}/../..; both
+    # spellings of the sub-prefix become ${prefix}
+    rel() { sed -e "s|$z/lib/pkgconfig/\.\./\.\.|\${prefix}|g" -e "s|$z|\${prefix}|g"; }
+    cppflags=$(pkg-config --cflags hdf5_hl hdf5 | rel)
+    ldflags=$(pkg-config --libs-only-L hdf5_hl hdf5 | rel)
+    libs=$(pkg-config --libs-only-l --libs-only-other hdf5_hl hdf5 | rel)
+    case "$cppflags $ldflags $libs" in
+      *"${PREFIX}"*|*"${BUILD_PREFIX}"*|*"${SRC_DIR}"*) echo "zig-hdf5: a build path in h5cc's flags: $cppflags $ldflags $libs" >&2; exit 1 ;;
+    esac
+    grep -q '^#define H5_HAVE_THREADSAFE 1' "$z/include/H5pubconf.h" && ts=yes || ts=no
+    mkdir -p "$z/bin"
+    {
+      echo '#!/bin/sh'
+      echo '# h5cc for zig-hdf5 (slice10 D285): $CC (cc when unset) with the flags of'
+      echo '# the static libhdf5_hl.a, libhdf5.a and their zig-* dependencies,'
+      echo '# relative to this script (zig-libs/<dir>/bin).'
+      echo 'prefix=$(cd "$(dirname "$0")/.." && pwd -P)'
+      printf 'version="%s"\n' "${PKG_VERSION}"
+      printf 'cppflags="%s"\n' "$cppflags"
+      printf 'ldflags="%s"\n' "$ldflags"
+      printf 'libs="%s"\n' "$libs"
+      printf 'threadsafe="%s"\n' "$ts"
+      cat <<'SCRIPT'
+cc=${CC:-cc}
+showconfig() {
+  cat <<CONFIG
+	    SUMMARY OF THE HDF5 CONFIGURATION
+	    =================================
+
+General Information:
+-------------------
+                   HDF5 Version: $version
+                  Configured on: zig-hdf5 (conda package)
+             Installation point: $prefix
+
+Compiling Options:
+------------------
+                     Build Mode: production
+                     C Compiler: $cc
+                         CFLAGS:
+                       CPPFLAGS: $cppflags
+                        LDFLAGS: $ldflags
+                Extra libraries: $libs
+               Shared C Library: no
+               Static C Library: yes
+
+Languages:
+----------
+                              C: yes
+                        Fortran: no
+                            C++: no
+                           Java: no
+
+Features:
+---------
+                  Parallel HDF5: no
+             High-level library: yes
+                   Threadsafety: $threadsafe
+CONFIG
+}
+show=no compile=no
+# the compile line's own arguments, in order and intact; h5cc's options out
+for a do
+  shift
+  case "$a" in
+    -showconfig) showconfig; exit 0 ;;
+    -show) show=yes; continue ;;
+    -shlib|-noshlib|-echo|-prefix=*) continue ;;
+    -help) echo "Usage: h5cc [-help] [-echo] [-prefix=DIR] [-show] [-showconfig] [-shlib] [-noshlib] <compile line>"; exit 0 ;;
+    -c|-E|-S|-M|-MM) compile=yes ;;
+  esac
+  set -- "$@" "$a"
+done
+# $cc and the flags split into words on purpose (no spaces in their paths)
+if [ "$compile" = yes ]; then set -- $cc $cppflags "$@"
+else set -- $cc $cppflags "$@" $ldflags $libs; fi
+if [ "$show" = yes ]; then echo "$*"; exit 0; fi
+exec "$@"
+SCRIPT
+    } > "$z/bin/h5cc"
+    chmod 755 "$z/bin/h5cc"
+    echo "zig-hdf5: bin/h5cc:"; cat "$z/bin/h5cc"
+    ;;
+esac
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

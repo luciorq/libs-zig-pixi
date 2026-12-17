@@ -21,8 +21,9 @@ cd ..
 
 # lib<n>.a only: no libtool archive, no shared library (--disable-shared
 # builds none; removed in case); no programs (gsl-histogram,
-# gsl-randist) and no gsl-config (a script with the prefix compiled in;
-# gsl.pc carries the same flags); no man, info pages or aclocal macro.
+# gsl-randist) and not upstream's gsl-config (a script with the prefix
+# compiled in; on linux and macOS the recipe writes its own below); no
+# man, info pages or aclocal macro.
 rm -f "${ZIG_LIBS_PREFIX}"/lib/*.la "${ZIG_LIBS_PREFIX}"/lib/*.so* "${ZIG_LIBS_PREFIX}"/lib/*.dylib
 rm -rf "${ZIG_LIBS_PREFIX}/bin" "${ZIG_LIBS_PREFIX}/share"
 
@@ -31,6 +32,55 @@ rm -rf "${ZIG_LIBS_PREFIX}/bin" "${ZIG_LIBS_PREFIX}/share"
 # on macOS libSystem). Closed and relocatable (DESIGN 5.5).
 zig-toolchain close-pc "${ZIG_LIBS_PREFIX}/lib/pkgconfig/gsl.pc"
 install -Dm644 COPYING "${ZIG_LIBS_PREFIX}/licenses/gsl/COPYING"
+
+# bin/gsl-config on linux and macOS (slice10 D285): CRAN's gsl configures
+# only through it (`--cflags`, `--libs`). Upstream's options, answered
+# from the closed gsl.pc with every path relative to the script's own
+# directory (zig-libs/<dir>/bin), so no prefix is compiled in. Windows
+# packages configure through Makevars and get none.
+case "${target_platform}" in
+  win-*) ;;
+  *)
+    z="${ZIG_LIBS_PREFIX}"
+    # pkgconf spells out the relocated .pc's ${pcfiledir}/../..; both
+    # spellings of the sub-prefix become ${prefix}
+    rel() { sed -e "s|$z/lib/pkgconfig/\.\./\.\.|\${prefix}|g" -e "s|$z|\${prefix}|g"; }
+    cflags=$(pkg-config --cflags gsl | rel)
+    libs=$(pkg-config --libs gsl | rel)
+    case "$cflags $libs" in
+      *"${PREFIX}"*|*"${BUILD_PREFIX}"*|*"${SRC_DIR}"*) echo "zig-gsl: a build path in gsl-config's flags: $cflags $libs" >&2; exit 1 ;;
+    esac
+    mkdir -p "$z/bin"
+    {
+      echo '#!/bin/sh'
+      echo '# gsl-config for zig-gsl (slice10 D285): the flags of the static'
+      echo '# libgsl.a and libgslcblas.a, relative to this script (zig-libs/<dir>/bin).'
+      echo 'prefix=$(cd "$(dirname "$0")/.." && pwd -P)'
+      printf 'version="%s"\n' "${PKG_VERSION}"
+      printf 'cflags="%s"\n' "$cflags"
+      printf 'libs="%s"\n' "$libs"
+      cat <<'SCRIPT'
+usage() {
+  echo "Usage: gsl-config [--prefix] [--exec-prefix] [--version] [--cflags] [--libs] [--libs-without-cblas]"
+}
+[ $# -gt 0 ] || { usage >&2; exit 1; }
+for a in "$@"; do
+  case "$a" in
+    --prefix|--exec-prefix) echo "$prefix" ;;
+    --version) echo "$version" ;;
+    --cflags) echo "$cflags" ;;
+    --libs) echo "$libs" ;;
+    --libs-without-cblas) echo " $libs " | sed -e 's/ -lgslcblas / /' -e 's/^ //' -e 's/ $//' ;;
+    --help) usage ;;
+    *) usage >&2; exit 1 ;;
+  esac
+done
+SCRIPT
+    } > "$z/bin/gsl-config"
+    chmod 755 "$z/bin/gsl-config"
+    echo "zig-gsl: bin/gsl-config:"; cat "$z/bin/gsl-config"
+    ;;
+esac
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

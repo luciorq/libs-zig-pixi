@@ -108,6 +108,8 @@ Scope and order: a menu when slice 9's first part is published.
 | D279 | OpenMP inside ImageMagick | a * off (`--disable-openmp`); b llvm-openmp `zig_*` | a, user 2026-12-16 | no OpenMP runtime added to R's process by magick | user |
 | D280 | Subdirs | a * all six at once; b linux first | a, user 2026-12-16 | one release; r-zig-pixi can fix magick on every OS | user |
 | D282 | zig-x265 bit depths (S9-F7) | a * multilib 8+10+12 in one libx265.a; b 8-bit, HEIC output needs depth 8 (CONTRACT); c 8-bit now, multilib later | a, user 2026-12-17 | ImageMagick writes HEIC from an image deeper than 8 bits at 10 or 12 bits, and Q16's new images are 16-bit; conda-forge's x265 is multilib too | user |
+| D283 | conda-forge zig links of setjmp users on win-64 (S9-F10) | a * pkgtest2 links zig-toolchain-core's setjmp shim into x86_64 Windows smoke links, CONTRACT note; b the shim as a member of every setjmp-using archive (rebuilds, bumps); c CONTRACT note only. Timing: a * next full rebuild; b now, with the zig-imagemagick PR; c own PR first | a, user 2026-12-17; timing b, user 2026-12-17 | both zig legs test what consumers link through zig-toolchain or rzig (both add the shim, D248); every published package carries pkgtest2, so this PR rebuilds every ported package | user |
+| D284 | PR 44's plan: the pkgtest2 change (D283) makes 80 published recipes DIFFERS (R15) | a bump build.number in the 80 recipes; b * move the pkgtest2 change to the next zig_toolchain bump; c bump zig_toolchain now | a, user 2026-12-17 | ships the shim test now; every ported package is rebuilt (about 480 rows) and, when published, republished with the same payload: the batched upload's first real run (B5) | user |
 
 ## Findings
 
@@ -226,3 +228,63 @@ LINKED_10BIT and LINKED_12BIT, the three archives merged into one
 libx265.a (an `ar -M` script). tests/smoke/x265.c encodes at 8, 10 and
 12 bits through `x265_api_get(depth)`. Still build 0: zig-x265 is not
 published yet.
+
+**S9-F8 V. zig-imagemagick 6.9.13-63 builds and passes pkgtest2 on all
+six subdirs (omega ~/libs/b9-im, 2026-12-17).** ImageMagick's autotools
+build through zig-toolchain configure: Q16, no HDRI, no OpenMP, no
+modules, zero-configuration, Magick++ on; every delegate of D278 found
+through PKG_CHECK_MODULES (build.sh checks the 19 `*_DELEGATE` defines
+in config/config.h and that no host font map reached type.xml). The
+.pc files: MagickCore `Requires:` the 20 delegate modules and keeps in
+`Libs` only the system libraries of upstream's Libs.private (an -l word
+with no archive in the sub-prefix; linux `-lm -lc++ -lpthread -latomic
+-ldl`); Magick++ adds `-lc++`; Cflags keep the -D words. pkgtest2:
+closure of 43 archives (45 on Windows), libc++ only, no duplicate C
+symbol, no build path, no dllexport. The smoke on linux-64 (natively)
+and win-64 (delta VM, upstream zig): delegates listed, PNG, JPEG, TIFF,
+WebP, JP2, HEIC and AVIF written and read back at depth 16, MIFF with
+Zstd, BZip, LZMA and Zip compression, RAW coders readable, a forward
+FFT, "Hello zig" through pango (71x19, 250 inked pixels on omega).
+ImageMagick 6's GetMagickDelegates omits zstd (version.c has no entry);
+the smoke checks MAGICKCORE_ZSTD_DELEGATE and the MIFF round trip. On
+Windows the list also names gslib and ps: ImageMagick looks for a
+Ghostscript DLL at run time there (CONTRACT). First smoke compile:
+QuantumRange expands to `((Quantum) ...)`, a MagickCore type
+(`using MagickCore::Quantum`). First HEIC write: S9-F7.
+
+**S9-F9 V. Three Windows fixes for the static MinGW build (omega and
+the delta VM, 2026-12-17).** (1) magick/nt-base-private.h defines
+BZ_IMPORT for every _WIN32 build (a bzip2 DLL), so bzlib.h declares the
+BZ2_* functions as pointer variables, defined in blob.o and miff.o
+(lld-link: duplicate symbol BZ2_bzCompressInit); patch 0001 skips it
+under _LIB, the static build's define. zig-bzip2 is right as it is: its
+bzlib.h exports plain functions unless BZ_IMPORT. (2) MinGW's _mingw.h
+defines _DLL in every compile (the CRT DLL), and magick/ and
+wand/method-attribute.h take _DLL for a DLL build of ImageMagick:
+dllexport on the API (112 objects with -export: directives, pkgtest2
+`--no-dllexport`), modules support, and "Modules" in version.c's
+feature list; patch 0002 adds `!defined(_LIB)` to the three tests
+(studio.h already had it; Magick++'s Include.h too). (3) magick/url.c
+calls URLDownloadToFileA and configure never adds urlmon: MagickCore's
+.pc gets `-lurlmon` on Windows.
+
+**S9-F10 V. Raw conda-forge zig cannot link upstream-zig archives that
+call setjmp on win-64 (delta VM, 2026-12-17; register M-3).** The smoke
+of the published zig-libpng and zig-imagemagick's fail to link under
+conda-forge zig 0.17.1 (x86_64-windows-gnu) with "duplicate symbol:
+__intrinsic_setjmp, defined at libmingw32.lib(setjmp.obj) and at
+api-ms-win-crt-private-l1-1-0.lib"; upstream zig links both; jpeg,
+tiff, pango and libheif link with both. conda-forge's zig patches
+MinGW's setjmp.h (mingw-setjmp-no-crtimp) and ships its MinGW libraries
+prebuilt (803 .a/.lib under lib/zig/libc/mingw/lib-common; upstream
+ships .def.in): its objects call `_setjmp`, its libmingw32 defines it
+and `__intrinsic_setjmp`; libpng16.a (built by upstream zig) calls
+`__imp__setjmp`, whose CRT member defines `__intrinsic_setjmp` again. A
+lone setjmp program cross-links either way (one kind of object).
+r-zig-pixi knew it (ZT-070): zig-toolchain-core's setjmp shim
+(`__imp__setjmp` defined as a pointer to `__intrinsic_setjmp`) fixes it,
+and rzig and libs' zig-toolchain wrappers (D248) add it to every x86_64
+Windows link, so R packages built through rzig never hit it. With the
+shim object added, conda-forge zig links and runs zig-imagemagick's
+smoke. pkgtest2 now builds the shim with the smoke zig and adds it to
+x86_64 Windows smoke links (D283); CONTRACT section 4 says so.

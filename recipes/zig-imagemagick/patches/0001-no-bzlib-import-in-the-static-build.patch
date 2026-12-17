@@ -1,0 +1,14 @@
+--- a/magick/nt-base-private.h
++++ b/magick/nt-base-private.h
+@@ -120,7 +120,10 @@
+ #endif
+ 
+ #if defined(MAGICKCORE_BZLIB_DELEGATE)
+-#  if defined(_WIN32)
++/* a static libbz2 (_LIB: the static build) exports plain functions; with
++   BZ_IMPORT, bzlib.h declares them as function pointer variables instead,
++   which each includer defines */
++#  if defined(_WIN32) && !defined(_LIB)
+ #    define BZ_IMPORT 1
+ #  endif
+ #endif
