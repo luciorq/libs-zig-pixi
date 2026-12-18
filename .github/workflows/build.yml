@@ -767,7 +767,14 @@ jobs:
           # r-zig finds zig-libs itself (R_ZIG_LIBS, PKG_CONFIG_PATH and
           # PKG_CONFIG_LIBDIR, R_TOOLS_SOFT, LOCAL_SOFT since build 13, and
           # its bin/ on PATH since build 14, in its Rcmd_environ; CONTRACT 6).
-          echo "RSCRIPT=$(cygpath -m "$ws/.pixi/envs/default/Library/lib/R/bin/x64/Rscript.exe")" >> "$GITHUB_ENV"
+          # R's sub-architecture: bin/x64 on win-64; none on win-arm64
+          # since r-zig build 18 (its wave 19 N23-3, as CRAN's R;
+          # slice10 S10-F13)
+          case "$SUBDIR" in
+            win-arm64) rbin=bin ;;
+            *) rbin=bin/x64 ;;
+          esac
+          echo "RSCRIPT=$(cygpath -m "$ws/.pixi/envs/default/Library/lib/R/$rbin/Rscript.exe")" >> "$GITHUB_ENV"
       # A throwaway PostgreSQL cluster in its own env (its libpq.pc never
       # reaches R's builds). The Smoke step starts and stops its server, so
       # no process outlives a step; tests/r/smoke.R reads R_SMOKE_PG.
