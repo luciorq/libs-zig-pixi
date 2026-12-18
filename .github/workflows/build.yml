@@ -663,6 +663,8 @@ jobs:
   # 2026-12-12: build 17's rzig adds zig-toolchain-core's setjmp shim to
   # win-64 links, which upstream-built archives that use setjmp (libpng,
   # poppler) need under r-zig's conda-forge zig (slice8 D250, D251).
+  # Pinned *_18 since 2026-12-17: r-zig deletes builds 15 to 17 from
+  # universe (r-zig-pixi, run 50145071517; slice10 D289).
   r-consumer:
     name: r-consumer ${{ matrix.subdir }}
     needs: [plan, cross]
@@ -747,8 +749,8 @@ jobs:
             echo '[dependencies]'
             # build 14 and later: zig-libs in R_TOOLS_SOFT and LOCAL_SOFT, its
             # bin/ on R CMD's PATH (CONTRACT 6); build 15: SEC-1 (D216);
-            # build 17: the setjmp link shim (slice8 D251)
-            for p in r-zig-slim r-zig-toolchain; do echo "$p = { version = \"==4.6.2\", build = \"*_17\" }"; done
+            # build 17: the setjmp link shim (slice8 D251); build 18: 15-17 deleted
+            for p in r-zig-slim r-zig-toolchain; do echo "$p = { version = \"==4.6.2\", build = \"*_18\" }"; done
             for p in pkg-config $ZIG_LIBS $SYSDEPS; do echo "$p = \"*\""; done
           } > "$ws/pixi.toml"
           cat "$ws/pixi.toml"
@@ -975,8 +977,10 @@ jobs:
       # `ZIG_BIN: <...>/.zig-upstream/zig-x86_64-linux-<version>/zig` in
       # build.script.env (upstream zig, D250; the conda-forge-zig leg's has
       # no ZIG_BIN, the empty default is dropped; the noarch recipes build
-      # nothing with zig and pass none), and its build_prefix is under the
-      # leg's output dir, $LIBS_ZIG_OUT/bld for the default leg. Also: the toolchain artifact holds only zig-toolchain for
+      # nothing with zig and pass none), and its build_prefix is /out/bld/...
+      # (canonicalize.sh maps each leg's output dir to /out, slice8 D276, so
+      # the prefix no longer tells the legs apart; ZIG_BIN does). Also: the
+      # toolchain artifact holds only zig-toolchain for
       # linux-64 and only the noarch recipes' packages (zig-font-ttf-*,
       # slice6 D164), at least one of each; at least one library per
       # Windows subdir when plan selected recipes, and per linux/macOS
@@ -1017,8 +1021,11 @@ jobs:
                 *:*/.zig-upstream/zig-x86_64-linux-*/zig) ;;
                 *) why+=("ZIG_BIN=${zig_bin:-none}, not upstream zig (D250)") ;;
               esac
+              # canonicalize.sh maps $LIBS_ZIG_OUT to /out in every package
+              # (slice8 D276), so this run's packages record /out/bld/...
+              # (slice10 S10-F11: the first publish after D276 failed here)
               case "$prefix" in
-                "$LIBS_ZIG_OUT"/bld/*) ;;
+                /out/bld/*) ;;
                 *) why+=("build_prefix=${prefix:-none}") ;;
               esac
               want=$sd

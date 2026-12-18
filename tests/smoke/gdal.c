@@ -5,6 +5,12 @@
  *   - GPKG: a layer with one point in /vsimem/ (SQLite, PROJ), read back;
  *   - GTiff: a 4x3 Byte raster written to /vsimem/ and read back;
  *   - GeoJSON: a FeatureCollection read from a string;
+ *   - the drivers and features of the external libraries (slice10 D290):
+ *     netCDF, HDF5, HDF4, PDF (Poppler), PostgreSQL, MySQL, JP2OpenJPEG,
+ *     WEBP, GRIB (libaec), PNG, JPEG registered; GTiff's compressions
+ *     (ZSTD, LZMA, WEBP, LERC, JPEG) offered and a ZSTD and a WEBP
+ *     GTiff round trip in /vsimem/; /vsicurl/ among the file systems
+ *     (libcurl; no network is used);
  * and prints `OK` when all pass (exit 0), else exits 1. */
 #include <math.h>
 #include <stdio.h>
@@ -12,6 +18,7 @@
 
 #include "cpl_conv.h"
 #include "cpl_error.h"
+#include "cpl_string.h"
 #include "cpl_vsi.h"
 #include "gdal.h"
 #include "ogr_api.h"
@@ -152,6 +159,48 @@ static void geojson(void) {
     GDALClose(ds);
 }
 
+static int has_word(const char *list, const char *w) {
+    return list && strstr(list, w) != NULL;
+}
+
+static void external(void) {
+    static const char *const names[] = {"netCDF", "HDF5", "HDF4", "PDF", "PostgreSQL", "MySQL",
+                                        "JP2OpenJPEG", "WEBP", "GRIB", "PNG", "JPEG"};
+    for (size_t i = 0; i < sizeof names / sizeof *names; i++)
+        CHECK(GDALGetDriverByName(names[i]) != NULL, "%s driver", names[i]);
+    GDALDriverH d = GDALGetDriverByName("GTiff");
+    const char *co = d ? GDALGetMetadataItem(d, GDAL_DMD_CREATIONOPTIONLIST, NULL) : NULL;
+    static const char *const comps[] = {"ZSTD", "LZMA", "WEBP", "LERC", "JPEG"};
+    for (size_t i = 0; i < sizeof comps / sizeof *comps; i++)
+        CHECK(has_word(co, comps[i]), "GTiff COMPRESS=%s offered", comps[i]);
+    static const char *const rt[] = {"COMPRESS=ZSTD", "COMPRESS=WEBP"};
+    for (size_t i = 0; d && i < sizeof rt / sizeof *rt; i++) {
+        const char *path = "/vsimem/ext.tif";
+        char *opts[] = {(char *)rt[i], "WEBP_LOSSLESS=YES", NULL};
+        GDALDatasetH ds = GDALCreate(d, path, 8, 8, 3, GDT_Byte, opts);
+        CHECK(ds != NULL, "GTiff %s create", rt[i]);
+        if (!ds) continue;
+        unsigned char buf[3 * 64], back[3 * 64] = {0};
+        for (int k = 0; k < 3 * 64; k++) buf[k] = (unsigned char)(k * 5);
+        CHECK(GDALDatasetRasterIO(ds, GF_Write, 0, 0, 8, 8, buf, 8, 8, GDT_Byte, 3, NULL, 0, 0, 0) == CE_None,
+              "GTiff %s write", rt[i]);
+        GDALClose(ds);
+        ds = GDALOpen(path, GA_ReadOnly);
+        CHECK(ds != NULL, "GTiff %s reopen", rt[i]);
+        if (ds) {
+            CHECK(GDALDatasetRasterIO(ds, GF_Read, 0, 0, 8, 8, back, 8, 8, GDT_Byte, 3, NULL, 0, 0, 0) == CE_None &&
+                      memcmp(buf, back, sizeof buf) == 0,
+                  "GTiff %s values", rt[i]);
+            GDALClose(ds);
+        }
+        VSIUnlink(path);
+    }
+    char **fs = VSIGetFileSystemsPrefixes();
+    CHECK(CSLFindString(fs, "/vsicurl/") >= 0, "/vsicurl/ file system");
+    CSLDestroy(fs);
+    if (!fails) printf("external: 11 drivers, 5 GTiff compressions, ZSTD and WEBP round trips, /vsicurl/\n");
+}
+
 int main(void) {
     GDALAllRegister();
     const char *gd = CPLGetConfigOption("GDAL_DATA", NULL);
@@ -166,6 +215,7 @@ int main(void) {
     gpkg();
     gtiff();
     geojson();
+    external();
     if (fails) {
         printf("%d check(s) failed\n", fails);
         return 1;

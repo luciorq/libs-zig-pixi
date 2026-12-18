@@ -11,14 +11,24 @@ zig_bin="${ZIG_BIN:-}"; v=$("${zig_bin:-zig}" version)
 echo "zig-gdal: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:-zig}"))"
 [ "$v" = "${ZIG_VERSION}" ] || { echo "zig-gdal: zig is $v, variants.yaml says ${ZIG_VERSION}" >&2; exit 1; }
 
-# External: PROJ (always required: GDAL has no GDAL_USE_PROJ option),
-# GEOS, SQLite3, expat, zlib (zig-* host packages, found
-# in the sub-prefix through the toolchain file's root path; one copy of
-# each in the link closure). Everything else GDAL can use is its internal
-# copy (GDAL_USE_*_INTERNAL) or off (GDAL_USE_EXTERNAL_LIBS=OFF), iconv
-# included (DESIGN 6.3). All built-in drivers (D14). No try_run runs in
-# this configuration (the only one, the iconv charset check, is behind
-# GDAL_USE_ICONV), so no preset cache entries are needed.
+# External (slice10 D290, B7 step 1): PROJ (always required: GDAL has no
+# GDAL_USE_PROJ option), GEOS, SQLite3, expat, zlib, and the format and
+# compression libraries already on universe: libjpeg, libpng,
+# libwebp, zstd, liblzma, libdeflate, lz4, OpenJPEG, libaec (GRIB), HDF4,
+# HDF5, netCDF, libxml2, PCRE2, libpq, MariaDB, Poppler, and libcurl and
+# OpenSSL (/vsicurl/ and the cloud file systems; r-zig-pixi's user,
+# 2026-12-17). Each comes from its zig-* host package, found in the
+# sub-prefix through the toolchain file's root path (one copy of each in
+# the link closure). The rest GDAL can use is its internal copy
+# (GDAL_USE_*_INTERNAL: libtiff, geotiff, gif, json-c, lerc, qhull,
+# shapelib, the 12-bit libjpeg) or off (GDAL_USE_EXTERNAL_LIBS=OFF), iconv
+# included (DESIGN 6.3). libtiff stays internal: GTiff's LERC codec is in
+# GDAL's copy (zig-libtiff has none; slice10 S10-F7); GDAL renames its
+# symbols (no clash with zig-libtiff in poppler's closure), and it
+# compresses with the external zstd, libwebp, liblzma and libdeflate. New
+# libraries (blosc, freexl, spatialite, minizip, cfitsio, kea, libgta,
+# armadillo) are step 2, on evidence. All built-in
+# drivers (D14).
 # GDAL looks for SWIG, Python, JNI, Java and CSharp even with the bindings
 # off; programs are found on the build host (FIND_ROOT_PATH_MODE_PROGRAM
 # NEVER), so a host swig leaked SWIG_DIR=/usr/share/swig/... into the
@@ -32,6 +42,28 @@ echo "zig-gdal: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:-z
 # not exist. An empty PKG_CONFIG_EXECUTABLE skips the search and leaves
 # pkg_check_modules defined and finding nothing; the libraries are found in
 # the sub-prefix through the toolchain file's root path, as before.
+# The .pc modules of the external libraries (their closed Requires bring
+# the rest: libcurl's ssh2, nghttp2, ...; poppler's freetype, lcms2, ...).
+# The libraries are static: their pkg-config closure goes into every link
+# line (GDAL's find modules locate one archive each, and their test
+# programs, MySQL's and others', link it alone), their static defines
+# (CURL_STATICLIB, LIBXML_STATIC, ...) into every compile, as zig-cmake
+# does; libgdal.a itself is an archive, so only the checks link.
+# libaec through szip.pc (libsz.a, libaec's SZIP interface, which holds the
+# aec_* functions GRIB calls too): HDF4's and HDF5's closures already
+# bring it, and libaec.pc beside it would put every aec_* symbol in two
+# archives (pkgtest2 --unique-c-symbols).
+z="${ZIG_LIBS_PREFIX}"
+requires="proj geos sqlite3 expat zlib libcurl openssl libjpeg libpng16 libwebp libzstd liblzma libdeflate liblz4 libopenjp2 szip mfhdf hdf5 netcdf libxml-2.0 libpcre2-8 libpq libmariadb poppler"
+for m in $requires; do
+  [ -f "$z/lib/pkgconfig/$m.pc" ] || { echo "zig-gdal: no $m.pc in the sub-prefix" >&2; exit 1; }
+done
+pc_cflags=$(pkg-config --cflags $requires)
+pc_libs=$(pkg-config --libs $requires)
+echo "zig-gdal: cflags: $pc_cflags"; echo "zig-gdal: libs: $pc_libs"
+ext="CURL OPENSSL JPEG PNG WEBP ZSTD LIBLZMA DEFLATE LZ4 OPENJPEG LIBAEC HDF4 HDF5 NETCDF LIBXML2 PCRE2 POSTGRESQL MYSQL POPPLER"
+use=()
+for k in $ext; do use+=("-DGDAL_USE_${k}=ON"); done
 cmake -S . -B _build ${CMAKE_ARGS} \
   -DPKG_CONFIG_EXECUTABLE= \
   -DCMAKE_DISABLE_FIND_PACKAGE_BISON=ON \
@@ -53,19 +85,26 @@ cmake -S . -B _build ${CMAKE_ARGS} \
   -DGDAL_USE_ZLIB=ON \
   -DGDAL_USE_ZLIB_INTERNAL=OFF \
   -DGDAL_USE_ICONV=OFF \
+  "${use[@]}" \
   -DGDAL_USE_TIFF_INTERNAL=ON \
+  -DGDAL_USE_JPEG_INTERNAL=OFF \
+  -DGDAL_USE_PNG_INTERNAL=OFF \
   -DGDAL_USE_GEOTIFF_INTERNAL=ON \
-  -DGDAL_USE_JPEG_INTERNAL=ON \
-  -DGDAL_USE_PNG_INTERNAL=ON \
   -DGDAL_USE_GIF_INTERNAL=ON \
   -DGDAL_USE_JSONC_INTERNAL=ON \
   -DGDAL_USE_LERC_INTERNAL=ON \
   -DGDAL_USE_QHULL_INTERNAL=ON \
   -DGDAL_USE_SHAPELIB_INTERNAL=ON \
-  -DEMBED_RESOURCE_FILES=ON
+  -DEMBED_RESOURCE_FILES=ON \
+  "-DCMAKE_C_FLAGS=${CFLAGS:-} ${pc_cflags}" \
+  "-DCMAKE_CXX_FLAGS=${CXXFLAGS:-} ${pc_cflags}" \
+  "-DCMAKE_C_STANDARD_LIBRARIES=${pc_libs}" \
+  "-DCMAKE_CXX_STANDARD_LIBRARIES=${pc_libs}" \
+  -DMYSQL_INCLUDE_DIR="$z/include/mariadb" \
+  -DMYSQL_LIBRARY="$z/lib/libmariadbclient.a"
 c=_build/CMakeCache.txt
-grep -E '^(GDAL_USE_[A-Z0-9_]*|EMBED_RESOURCE_FILES|IS_SHARP_EMBED_AVAILABLE_RES|(PROJ|GEOS|SQLite3|EXPAT|ZLIB)_(DIR|INCLUDE_DIRS?|LIBRARY[A-Z_]*)):' "$c" || true
-for k in GDAL_USE_GEOS GDAL_USE_SQLITE3 GDAL_USE_EXPAT GDAL_USE_ZLIB EMBED_RESOURCE_FILES; do
+grep -E '^(GDAL_USE_[A-Z0-9_]*|EMBED_RESOURCE_FILES|IS_SHARP_EMBED_AVAILABLE_RES|[A-Za-z0-9_]*_(DIR|INCLUDE_DIRS?|LIBRARY[A-Z_]*)):' "$c" || true
+for k in GDAL_USE_GEOS GDAL_USE_SQLITE3 GDAL_USE_EXPAT GDAL_USE_ZLIB EMBED_RESOURCE_FILES $(printf 'GDAL_USE_%s ' $ext); do
   grep -q "^${k}:BOOL=ON$" "$c" || { echo "zig-gdal: ${k} is not ON" >&2; exit 1; }
 done
 grep -q '^GDAL_USE_ZLIB_INTERNAL:BOOL=OFF$' "$c"
@@ -108,8 +147,12 @@ syslibs=""
 for w in $inst_libs; do
   case "$w" in
     -L*|-lgdal|"") ;;
-    */libproj.a|*/libgeos_c.a|*/libgeos.a|*/libsqlite3.a|*/libexpat.a|*/libz.a) ;;
-    -lproj|-lgeos_c|-lgeos|-lsqlite3|-lexpat|-lz) ;;
+    # a zig-* archive of the sub-prefix, by path or as -l<name>: its own
+    # closed .pc in Requires covers it (and its dependencies)
+    "$z"/lib/lib*.a) ;;
+    -l*) [ -f "$z/lib/lib${w#-l}.a" ] && continue
+         case "$w" in -l*.lib) [ -f "$z/lib/lib$(basename "${w#-l}" .lib).a" ] && continue ;; esac
+         ;;&
     -lc++|-lc++abi|-lunwind|-lc|-lgcc|-lgcc_s|-lgcc_eh) ;;
     -l/*/libc++.a|-l/*/libc++abi.a|-l/*/libunwind.a|/*/libc++.a|/*/libc++abi.a|/*/libunwind.a) ;;
     -lstdc++) echo "zig-gdal: libstdc++ in CONFIG_INST_LIBS" >&2; exit 1 ;;
@@ -130,7 +173,7 @@ datadir=\${prefix}/share/gdal
 Name: libgdal
 Description: Geospatial Data Abstraction Library
 Version: ${PKG_VERSION}
-Requires: proj geos sqlite3 expat zlib
+Requires: ${requires}
 Libs: -L\${libdir} -lgdal -lc++${syslibs}
 Cflags: -I\${includedir}
 PC

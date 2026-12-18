@@ -2,13 +2,15 @@
 # win-arm64), linux (linux-64, linux-aarch64) and macOS (osx-64,
 # osx-arm64), cross-built on linux with zig-toolchain, libc++ as zig links
 # it on every OS (slice7 D170). The same options and drivers on every OS.
-# PROJ, GEOS, SQLite, expat and zlib from the zig-* host packages;
-# every other library GDAL can use is its internal copy or off (DESIGN 6.3:
+# PROJ, GEOS, SQLite, expat, zlib and (slice10 D290, B7 step 1) the
+# format, compression, database, PDF and network libraries already on
+# universe from the zig-* host packages (build.sh lists them); every other
+# library GDAL can use is its internal copy or off (DESIGN 6.3:
 # GDAL_USE_EXTERNAL_LIBS=OFF, GDAL_USE_INTERNAL_LIBS=ON; all built-in
 # drivers). Installed under the private sub-prefix zig-libs/<dir>/ (D2;
 # Library/zig-libs/ on Windows, slice7 D168): lib/libgdal.a, include/
 # (gdal.h, ogr_api.h, cpl_*.h, ...), lib/pkgconfig/gdal.pc (closed,
-# relocatable: Requires proj geos sqlite3 expat zlib, -lgdal -lc++ and the
+# relocatable: Requires the zig-* libraries' .pc modules, -lgdal -lc++ and the
 # system libraries of GDAL's link interface), share/gdal/ (which sf, terra
 # and gdalraster copy),
 # licenses/gdal/. The resource files are also embedded in the archive
@@ -26,15 +28,16 @@ package:
   version: ${{ version }}
 
 source:
-  # sha256 as MXE's gdal.mk (Rtools45 6768); md5
-  # b8a7225d1c3115b6041530dddd4f1541 as gdal-3.12.1.tar.xz.md5 on
-  # download.osgeo.org states
+  # 3.12.4 (slice10 D291): 3.12.1, MXE's (Rtools45 6768), does not
+  # compile its PDF driver against zig-poppler 26.01 (GDAL #13668, in
+  # 3.12.2); md5 66d1f979ae0d6da722db12bce3e9099c as
+  # gdal-3.12.4.tar.xz.md5 on download.osgeo.org states
   # a second source (slice8 S8-F10, D237): the GitHub release asset is
   # the same file (sha256 checked)
   - url:
       - https://download.osgeo.org/gdal/${{ version }}/gdal-${{ version }}.tar.xz
       - https://github.com/OSGeo/gdal/releases/download/v${{ version }}/gdal-${{ version }}.tar.xz
-    sha256: 2a4fd3170ff81def93db60f7f61f2842a2ae7ad0335e4ed4ba305252f05835de
+    sha256: 813094498c17522ac42821a5ea1ea783d8326c0adf286cce86a949038bd09198
     patches:
       # no install prefix compiled into libgdal.a (INST_DATA, SYSCONFDIR,
       # INSTALL_PLUGIN_FULL_DIR, GDAL_PREFIX): it would be the
@@ -42,14 +45,18 @@ source:
       # install; GDAL finds its data through GDAL_DATA or the embedded
       # resources
       - 0001-no-install-paths-compiled-in.patch
+      # GDAL's internal libtiff keeps TIFFInitZSTD under its own name, which
+      # zig-libtiff (in zig-poppler's closure) defines too (slice10 S10-F8)
+      - 0002-rename-internal-libtiff-zstd-codec.patch
   # the package test (tests/pkgtest2.zig, tests/smoke/gdal.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  # 3: a second source URL (slice8 S8-F10, D237)
-  number: 5
+  # 0: 3.12.4 with B7 step 1, the external format libraries (slice10
+  # D290, D291)
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -69,15 +76,38 @@ requirements:
     # exact: puts zig_toolchain in the hash (variants.yaml)
     - zig-toolchain ==${{ zig_toolchain }}
     - zig ==${{ zig }}
-    # exact: puts cmake and ninja in the hash (variants.yaml)
+    # exact: puts cmake, ninja and pkgconf in the hash (variants.yaml)
     - cmake ==${{ cmake }}
     - ninja ==${{ ninja }}
+    # the zig-* libraries' static closure and defines (build.sh)
+    - pkgconf ==${{ pkgconf }}
   host:
     - zig-proj
     - zig-geos
     - zig-sqlite
     - zig-expat
     - zig-zlib
+    # B7 step 1 (slice10 D290): the format and compression libraries
+    # already on universe, and libcurl and OpenSSL for /vsicurl/
+    - zig-libcurl
+    - zig-openssl
+    - zig-libjpeg
+    - zig-libpng
+    - zig-libwebp
+    - zig-zstd
+    - zig-xz
+    - zig-libdeflate
+    - zig-lz4
+    - zig-openjpeg
+    - zig-libaec
+    - zig-hdf4
+    - zig-hdf5
+    - zig-netcdf
+    - zig-libxml2
+    - zig-pcre2
+    - zig-libpq
+    - zig-mariadb-connector-c
+    - zig-poppler
   run_exports:
     weak:
       # GDAL's C++ API and driver ABI change between minor versions

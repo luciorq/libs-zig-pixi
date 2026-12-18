@@ -336,6 +336,31 @@ slice 7's.
 - No programs (`convert`, `magick`, `*-config`); consumers use
   pkg-config.
 
+### zig-gdal (slice10 D290, D291)
+
+- GDAL 3.12.4 (from build 0; 3.12.1 before): `lib/libgdal.a`, headers
+  in `include/`, `share/gdal/`; the resource files are embedded, so no
+  `GDAL_DATA` is needed. `pkg-config --cflags --libs gdal` alone gives
+  the full static link: `Requires:` names the zig-* modules (proj, geos,
+  sqlite3, expat, zlib, libcurl, openssl, libjpeg, libpng16, libwebp,
+  libzstd, liblzma, libdeflate, liblz4, libopenjp2, szip, mfhdf, hdf5,
+  netcdf, libxml-2.0, libpcre2-8, libpq, libmariadb, poppler), whose
+  closed `.pc` files bring the rest (ssh2, nghttp2, freetype, lcms2,
+  ...); `Libs` carry `-lgdal -lc++` and the system libraries.
+- External libraries (B7 step 1): the formats netCDF, HDF5, HDF4, PDF
+  (Poppler), PostgreSQL, MySQL (MariaDB), JP2OpenJPEG, WEBP, GRIB
+  (libaec), PNG, JPEG; GTiff compresses with ZSTD, LZMA, WEBP, LERC,
+  DEFLATE (libdeflate) and JPEG; libcurl and OpenSSL give `/vsicurl/` and
+  the cloud file systems. Internal: libtiff (for GTiff's LERC codec; its
+  symbols renamed, patch 0002 adds TIFFInitZSTD), geotiff, gif, json-c,
+  lerc, qhull, shapelib, the 12-bit libjpeg. Not built (step 2, on
+  evidence): blosc, freexl, spatialite, minizip, cfitsio, kea, libgta,
+  armadillo; iconv is off (DESIGN 6.3).
+- A consumer links every library above (about 80 MB for a statically
+  linked program); no C symbol is defined in two archives of the closure
+  (zig-netcdf build 5 and zig-libpq build 5 rename their private
+  strlcat and Windows pthread copies, slice10 S10-F6, S10-F9).
+
 ### zig-openblas: the one shared library (slice8 D241, D275; DRAFT for r-zig-pixi's review)
 
 zig-openblas is the exception to "`lib/lib<n>.a` only" above: shared by
