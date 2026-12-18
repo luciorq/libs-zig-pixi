@@ -41,6 +41,8 @@ What each CRAN package calls (their configure scripts, CRAN sources of
 | D291 | GDAL 3.12.1 (MXE's, D9) does not compile its PDF driver against zig-poppler 26.01 (linux-64, omega: pdfio.h `override` and Stream::reset errors) | a * GDAL 3.12.4 (Poppler 26.01 in 3.12.2, #13668; 26.02, 26.04 later); b patch 3.12.1 with #13668; c 3.12.1 without Poppler | a, user 2026-12-17 | same 3.12 series (run_exports x.x), so consumers' pins hold; patch 0001 applies (offset 4); md5 and sha256 of osgeo.org and GitHub agree (813094498c17...9bd09198) | user |
 | D292 | Releasing after S10-F11 (run 50180705629 built and tested all, published nothing) | a * merge feat-gdal-formats (guard fix, r-zig *_18 pin, zig-gdal 3.12.4, zig-netcdf and zig-libpq build 5) to main without waiting for its pull request's CI, one dispatch; b the guard fix alone on main, dispatch, GDAL later; c upload that run's artifacts locally with the user's token | a, user 2026-12-18 | one full rebuild publishes the release and B7 step 1 together; r-zig can delete build 17 once the pin is on main; re-running the failed job would keep the old workflow file | user |
 | D293 | Releasing after S10-F12 (run 50274174839: zig-gdal's test took zig-libpq and zig-netcdf build 3) | a * cancel the run, merge fix-gdal-order (zig-gdal after zig-poppler-data) to main without waiting for its pull request's CI, one dispatch; b let the run finish first (it cannot publish); c also an order check in plan-recipes.py | a, user 2026-12-18 | the run cannot publish; the order check found zig-gdal alone out of place | user |
+| D294 | Release run 50284499061: cross win-64 failed fetching zig-pixman's source (cairographics.org, 3 retries; 200 again minutes later) | a * re-run the failed jobs when the run ends; b a new full dispatch | a, user 2026-12-18 | the other 11 build jobs passed, zig-gdal's test included (S10-F12 fixed); a re-run keeps their artifacts | user |
+| D295 | Releasing after S10-F13 (r-consumer win-arm64: no bin/x64 in r-zig build 18; a re-run of failed jobs keeps the old workflow file) | a * cancel 50284499061, merge fix-r-consumer-win-arm64 to main without waiting for its pull request's CI, one dispatch (replaces D294 a); b re-run the failed jobs anyway for evidence, then merge and dispatch | a, user 2026-12-18 | only a new run takes the fixed workflow file; the re-run could not publish | user |
 
 ## Plan
 
@@ -262,3 +264,17 @@ zig-gdal alone out of place (18 of them later, the last zig-poppler at
 75). zig-gdal now follows zig-poppler-data. The omega builds (S10-F10)
 did not show it: the local channel held the build 5 packages before
 zig-gdal was built.
+
+**S10-F13 V. r-consumer win-arm64 could not start Rscript with r-zig
+build 18 (release dispatch 50284499061 on main 9a70083, 2026-12-18).**
+The job set RSCRIPT to `Library/lib/R/bin/x64/Rscript.exe`; r-zig build
+18's win-arm64 r-zig-slim (h5667933_18) has `Library/lib/R/bin/Rscript.exe`
+and no bin/x64 (r-zig wave 19, its W18-N23-3: no sub-architecture on
+win-arm64, as CRAN's R; win-64 keeps bin/x64). Run 50180705629 passed
+with build 17. The job now takes bin on win-arm64 and bin/x64 on
+win-64. In the same run, cross win-64 failed fetching zig-pixman's
+source from cairographics.org (3 retries; the URL answered 200 minutes
+later), so test win-64, r-consumer win-64 and build-number alignment
+(39 problems, all "missing from expected subdir win-64") failed after
+it. Every other build and test job passed, zig-gdal's test included
+(S10-F12 fixed).
