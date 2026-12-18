@@ -40,6 +40,7 @@ What each CRAN package calls (their configure scripts, CRAN sources of
 | D290 | zig-gdal B7 step 1: which libraries GDAL uses beyond PROJ, GEOS, SQLite, expat and zlib (S8-F62, slice8 B7 a) | a first the libraries already on universe, the new ones (blosc, freexl, spatialite, minizip, cfitsio, kea, libgta, armadillo) later on evidence; b both steps together; c * ask r-zig-pixi first. Network: a * with libcurl and OpenSSL (/vsicurl/); b without; c wait for r-zig's driver smoke | c, then a with network (user 2026-12-17; r-zig-pixi's user the same: Q2 a, Q3 a) | r-zig's runs do not exercise drivers (smokes test PROJ and errors only), so no evidence either way; r-zig's build 19 adds stars, vapour, gdalcubes rows and a GDAL driver smoke. External tiff, jpeg and png replace GDAL's internal copies (poppler and zig-libtiff are in the same closure); geotiff, gif, json-c, lerc, qhull, shapelib stay internal. The zig-* libraries' pkg-config closure and static defines go into every compile and link, as in zig-cmake (GDAL's find modules link one archive alone in their checks; MySQL's failed); MariaDB through MYSQL_INCLUDE_DIR and MYSQL_LIBRARY (GDAL looks for mysqlclient) | user |
 | D291 | GDAL 3.12.1 (MXE's, D9) does not compile its PDF driver against zig-poppler 26.01 (linux-64, omega: pdfio.h `override` and Stream::reset errors) | a * GDAL 3.12.4 (Poppler 26.01 in 3.12.2, #13668; 26.02, 26.04 later); b patch 3.12.1 with #13668; c 3.12.1 without Poppler | a, user 2026-12-17 | same 3.12 series (run_exports x.x), so consumers' pins hold; patch 0001 applies (offset 4); md5 and sha256 of osgeo.org and GitHub agree (813094498c17...9bd09198) | user |
 | D292 | Releasing after S10-F11 (run 50180705629 built and tested all, published nothing) | a * merge feat-gdal-formats (guard fix, r-zig *_18 pin, zig-gdal 3.12.4, zig-netcdf and zig-libpq build 5) to main without waiting for its pull request's CI, one dispatch; b the guard fix alone on main, dispatch, GDAL later; c upload that run's artifacts locally with the user's token | a, user 2026-12-18 | one full rebuild publishes the release and B7 step 1 together; r-zig can delete build 17 once the pin is on main; re-running the failed job would keep the old workflow file | user |
+| D293 | Releasing after S10-F12 (run 50274174839: zig-gdal's test took zig-libpq and zig-netcdf build 3) | a * cancel the run, merge fix-gdal-order (zig-gdal after zig-poppler-data) to main without waiting for its pull request's CI, one dispatch; b let the run finish first (it cannot publish); c also an order check in plan-recipes.py | a, user 2026-12-18 | the run cannot publish; the order check found zig-gdal alone out of place | user |
 
 ## Plan
 
@@ -247,3 +248,17 @@ request runs do not publish). The guard now accepts /out/bld/...; the
 legs stay told apart by ZIG_BIN (only the default leg's artifacts are
 downloaded anyway). The later publish steps (R15 comparison, upload,
 verify) read no build path.
+
+**S10-F12 V. zig-gdal was listed before its new dependencies (release
+dispatch 50274174839 on main 8fe3c9d, 2026-12-18).** cross-a failed on
+linux-64, linux-aarch64 and win-arm64 in zig-gdal's pkgtest2 test: the
+test environment took zig-libpq and zig-netcdf build 3 from universe,
+since build-libs (pixi.toml) listed zig-gdal ninth and both build 5
+packages had not been built yet in the job. linux: `strlcat defined in
+libnetcdf.a and libpgport.a` (S10-F6); win-arm64: duplicate
+`pthread_*` (S10-F9). The smoke itself linked and ran. A check of
+every recipe's zig-* host requirements against the order found
+zig-gdal alone out of place (18 of them later, the last zig-poppler at
+75). zig-gdal now follows zig-poppler-data. The omega builds (S10-F10)
+did not show it: the local channel held the build 5 packages before
+zig-gdal was built.
