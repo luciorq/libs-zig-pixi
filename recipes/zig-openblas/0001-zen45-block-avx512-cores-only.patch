@@ -1,0 +1,53 @@
+Zen 4/5 GEMM block resizing only for the AVX-512 core types.
+
+OpenBLAS 0.3.34 enlarged the level-3 GEMM blocks on AMD CPUs with
+AVX-512 (Zen 4, Zen 5) in kernel/setparam-ref.c for every core table,
+so a Zen 4/5 CPU that runs the Haswell or Zen kernels crashes in
+dgemm_kernel (OpenBLAS issue #6013). Upstream fixed it after the release
+in two merged pull requests, applied here together:
+  #6014 (2026-09-06) skips the block when NO_AVX512 is set;
+  #6027 (2026-09-13) takes it only for the cooperlake, skylakex and
+        sapphirerapids core types.
+This build keeps the AVX-512 kernels, so #6014 alone would not change
+it (libs-zig-pixi slice10 D298, D301).
+
+--- a/kernel/setparam-ref.c
++++ b/kernel/setparam-ref.c
+@@ -40,6 +40,7 @@
+ #include <stdio.h>
+ #include <string.h>
+ #include "common.h"
++extern char* gotoblas_corename(void);
+ 
+ #ifdef BUILD_KERNEL
+ #include "kernelTS.h"
+@@ -2083,7 +2084,8 @@
+ #ifdef EXPRECISION
+   TABLE_NAME.xgemm3m_p = TABLE_NAME.qgemm_p;
+ #endif
+-
++	
++#ifndef NO_AVX512
+ {
+     int l3_kb = get_l3_size();
+     int l2_kb = get_l2_size();
+@@ -2093,7 +2095,8 @@
+     cpuid(0, &eax, &ebx, &ecx, &edx);
+ 
+     if ((ebx == 0x68747541) && (l3_kb > 0) && (l3_kb % 32768 == 0) && (l2_kb == 1024)) { //Auth AMD
+-        
++      if (strcmp(gotoblas_corename(), "cooperlake") == 0 || strcmp(gotoblas_corename(), "skylakex") == 0 || strcmp(gotoblas_corename(), "sapphirerapids") == 0) {
++
+         cpuid(7, &cpuid7_eax, &cpuid7_ebx, &cpuid7_ecx, &cpuid7_edx);
+         
+         if (cpuid7_ebx & (1 << 16)) { // avx512 - Zen 4, 5
+@@ -2115,7 +2118,9 @@
+ #endif
+         }
+     }
++  }
+ }
++#endif
+ 
+ #if BUILD_SINGLE == 1
+   TABLE_NAME.sgemm_p = ((TABLE_NAME.sgemm_p + SGEMM_DEFAULT_UNROLL_M - 1)/SGEMM_DEFAULT_UNROLL_M) * SGEMM_DEFAULT_UNROLL_M;

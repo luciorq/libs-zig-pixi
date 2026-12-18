@@ -1,0 +1,161 @@
+# zig-openblas: OpenBLAS (optimized BLAS), BLAS and CBLAS only (slice10
+# D297: no LAPACK, no Fortran), OpenBLAS's own threads (D300), kernels
+# chosen by the CPU at load time (DYNAMIC_ARCH), for Windows (win-64,
+# win-arm64), linux (linux-64, linux-aarch64) and macOS (osx-64,
+# osx-arm64), cross-built on linux with zig-toolchain through OpenBLAS's
+# own Makefile. OpenBLAS 0.3.34 with upstream's Zen 4/5 fix (#6014,
+# #6027; D298, D301), upstream's AVX-512 DGEMM stack fix for clang on
+# Windows (#6234; D303) and core detection on Windows on Arm (D299).
+# The one zig-* package with a shared library (CONTRACT "zig-openblas",
+# slice8 D241, D275): R's BLAS dispatcher (r-zig-pixi's libRblas) loads
+# libopenblas_zig when R runs. Installed under the private sub-prefix
+# zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7 D168):
+# lib/libopenblas_zig.so.0 (linux, libopenblas_zig.so -> it),
+# lib/libopenblas_zig.0.dylib (macOS, libopenblas_zig.dylib -> it),
+# lib/libopenblas_zig.dll and lib/libopenblas_zig.dll.a (Windows), each
+# needing system libraries only; the static lib/libopenblas.a for
+# link-time users; include/cblas.h, f77blas.h, openblas_config.h;
+# lib/pkgconfig/openblas.pc (the archive; closed, relocatable) and
+# openblas_zig.pc (the shared library); lib/cmake/OpenBLAS/;
+# licenses/openblas/.
+context:
+  version: ${{ openblas_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # the shared library's file name and its companion (a symlink on linux
+  # and macOS, the import library on Windows)
+  shlib: '${{ {"win-64": "libopenblas_zig.dll", "win-arm64": "libopenblas_zig.dll", "linux-64": "libopenblas_zig.so.0", "linux-aarch64": "libopenblas_zig.so.0", "osx-64": "libopenblas_zig.0.dylib", "osx-arm64": "libopenblas_zig.0.dylib"}[target_platform] }}'
+  shcomp: '${{ {"win-64": "libopenblas_zig.dll.a", "win-arm64": "libopenblas_zig.dll.a", "linux-64": "libopenblas_zig.so", "linux-aarch64": "libopenblas_zig.so", "osx-64": "libopenblas_zig.dylib", "osx-arm64": "libopenblas_zig.dylib"}[target_platform] }}'
+  # -ladvapi32 (the registry reads of patch 0002) in openblas.pc on
+  # win-arm64 only
+  winreq: ${{ "--require -ladvapi32 " if target_platform == "win-arm64" else "" }}
+
+package:
+  name: zig-openblas
+  version: ${{ version }}
+
+source:
+  - url: https://github.com/OpenMathLib/OpenBLAS/releases/download/v${{ version }}/OpenBLAS-${{ version }}.tar.gz
+    sha256: cd7e129868320cc2d033afa920e31202dfe0b8066a5b66661900ccc0f197dfed
+    patches:
+      - 0001-zen45-block-avx512-cores-only.patch
+      - 0002-win-arm64-core-detection.patch
+      - 0003-avx512-dgemm-windows-clang-stack-buffer.patch
+  # the package tests (tests/pkgtest2.zig, tests/openblas-shared.zig and
+  # their smoke sources), for tests.files below; the build does not use them
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  # the shared library needs system libraries only: no RPATH (rattler-build
+  # would add $ORIGIN/../../../lib) and no prefix in a binary to replace
+  # (openblas-shared checks both for the shared library, pkgtest2 the
+  # build paths of the archive)
+  dynamic_linking:
+    binary_relocation: false
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11, slice8 D250): the default leg sets ZIG_BIN to
+      # upstream zig (the ziglang.org archive, D242); empty (the
+      # conda-forge-zig leg) means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # exact: puts make and llvm_tools in the hash (variants.yaml);
+    # llvm-nm lists the archive's names for the export lists
+    - make ==${{ make }}
+    - llvm-tools ==${{ llvm_tools }}
+  run_exports:
+    weak:
+      # OpenBLAS keeps its BLAS and CBLAS ABI within 0.3.x
+      - ${{ pin_subpackage("zig-openblas", upper_bound="x.x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/${{ shlib }}
+          - ${{ sub }}/lib/${{ shcomp }}
+          - ${{ sub }}/lib/libopenblas.a
+          - ${{ sub }}/include/cblas.h
+          - ${{ sub }}/include/f77blas.h
+          - ${{ sub }}/include/openblas_config.h
+          - ${{ sub }}/lib/pkgconfig/openblas.pc
+          - ${{ sub }}/lib/pkgconfig/openblas_zig.pc
+          - ${{ sub }}/licenses/openblas/LICENSE
+        # one shared library by design (CONTRACT); no LAPACK (D297), no
+        # MSVC-named library, no debug database, no programs
+        not_exists:
+          - "**/*.lib"
+          - "**/*.pdb"
+          - "**/*.la"
+          - "**/*.exe"
+          - "**/libopenblasp*"
+          - ${{ sub }}/include/lapack.h
+          - ${{ sub }}/include/lapacke.h
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+  # tests/pkgtest2.zig (its header says what it checks): openblas.pc gives
+  # -lopenblas (and, on win-arm64, -ladvapi32); the relocated .pc resolves
+  # to existing paths, no build path in the archive, no dllexport
+  # directive, no C symbol defined twice, and tests/smoke/openblas.c links
+  # statically (and runs where the host has the target's OS and arch:
+  # dgemm_ and cblas_dgemm, ddot_, idamax_, lsame_, zdotc_/zdotu_ returning
+  # a struct, openblas_get_config; on linux it also links into a shared
+  # object). One plain command for bash (linux) and cmd.exe (Windows).
+  - script:
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lopenblas ${{ winreq }}${{ zt }} openblas zig-libs-tests/smoke/openblas.c
+      # the zig that built the package, for the smoke links (slice8
+      # D250): rattler-build test passes no other caller variable
+      secrets:
+        - ZIG_BIN
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/openblas.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+  # tests/openblas-shared.zig (its header says what it checks): the shared
+  # library's exports (R's 77 BLAS names, no internal name), its needs
+  # (system libraries only, glibc 2.17, macOS 13.0, soname or install
+  # name) and smoke/openblas-dl.c loading it by full path as R's
+  # dispatcher does (run where the host has the target's OS and arch).
+  - script:
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/openblas-shared.zig -- ${{ zt }} zig-libs-tests/smoke/openblas-dl.c
+      secrets:
+        - ZIG_BIN
+    files:
+      source:
+        - zig-libs-tests/openblas-shared.zig
+        - zig-libs-tests/smoke/openblas-dl.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - llvm-tools
+
+about:
+  homepage: https://www.openmathlib.org/OpenBLAS/
+  license: BSD-3-Clause
+  license_file: LICENSE
+  summary: OpenBLAS (optimized BLAS, CBLAS) built with zig, DYNAMIC_ARCH, pthreads; static library and the shared libopenblas_zig for R's BLAS dispatcher (private zig-libs sub-prefix)
+  repository: https://github.com/OpenMathLib/OpenBLAS

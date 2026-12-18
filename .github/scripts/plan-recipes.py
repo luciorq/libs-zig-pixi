@@ -14,9 +14,12 @@ file up on universe:
                build.number (R15; the publish job's D96 check, moved to the
                start of the run)
 
-A recipe's subdirs: win-64 and win-arm64; a recipe ported to linux and
-macOS (slice7 D179: its tests run tests/pkgtest2.zig, D177) also
-linux-64, linux-aarch64, osx-64 and osx-arm64. A recipe is built for all
+A recipe's subdirs: all six (win-64, win-arm64, linux-64, linux-aarch64,
+osx-64, osx-arm64), except a recipe whose test still runs the frozen
+tests/pkgtest.zig (slice7 D177, D179), which is Windows only (today
+zig-libgnurx). Until slice10 D304 a recipe counted as ported only when
+its tests ran pkgtest2.zig, which left zig-cmake (a program, no .pc,
+its own test) on Windows only. A recipe is built for all
 its subdirs when any needs it (one build number per package across
 subdirs, D17). --force names recipes to build anyway
 (their D96 state is still checked), --full builds every recipe. Dependents
@@ -76,9 +79,10 @@ TEST_FILES = re.compile(r"etc/conda/test-files/(?P<name>[^/]+)/[0-9]+/zig-libs-t
 
 
 def ported(recipe):
-    """Built for linux and macOS too (slice7 D179): its tests run pkgtest2."""
+    """Built for linux and macOS too: every recipe but one whose test runs
+    the frozen pkgtest.zig (slice7 D177, D179; slice10 D304)."""
     with open(os.path.join("recipes", recipe, "recipe.yaml")) as f:
-        return "zig-libs-tests/pkgtest2.zig" in f.read()
+        return "zig-libs-tests/pkgtest.zig" not in f.read()
 
 
 def build_order():
