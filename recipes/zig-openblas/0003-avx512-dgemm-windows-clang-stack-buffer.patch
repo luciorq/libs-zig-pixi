@@ -1,0 +1,32 @@
+Larger stack buffer in the AVX-512 DGEMM kernel clang uses on Windows.
+
+kernel/x86_64/KERNEL.SKYLAKEX selects dgemm_kernel_16x2_skylakex.S for
+clang on Windows. Its stack buffer holds too few doubles for K > 341, so
+dgemm gives wrong results single-threaded and crashes with threads
+(OpenBLAS issues #6232, #6265; seen in libs-zig-pixi's win-64 VM test
+through R: a 2000 x 2000 crossprod). Upstream fixed it after 0.3.34 in
+the merged pull request #6234 (2026-11-07), applied here (libs-zig-pixi
+slice10 D303).
+
+--- a/kernel/x86_64/dgemm_kernel_16x2_skylakex.S
++++ b/kernel/x86_64/dgemm_kernel_16x2_skylakex.S
+@@ -101,8 +101,8 @@
+ 
+ #endif
+ 
+-#define L_BUFFER_SIZE 512*8*4
+-#define LB2_OFFSET    512*8*2
++#define L_BUFFER_SIZE 512*8*6
++#define LB2_OFFSET    512*8*3
+ 
+ #define Ndiv6	 24(%rsp)
+ #define Nmod6	 32(%rsp)
+@@ -117,6 +117,8 @@
+ #if defined(OS_WINDOWS)
+ #if   L_BUFFER_SIZE > 16384
+ #define STACK_TOUCH \
++        movl    $0,  4096 * 6(%rsp);\
++        movl    $0,  4096 * 5(%rsp);\
+         movl    $0,  4096 * 4(%rsp);\
+         movl    $0,  4096 * 3(%rsp);\
+         movl    $0,  4096 * 2(%rsp);\

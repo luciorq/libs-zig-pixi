@@ -43,6 +43,15 @@ What each CRAN package calls (their configure scripts, CRAN sources of
 | D293 | Releasing after S10-F12 (run 50274174839: zig-gdal's test took zig-libpq and zig-netcdf build 3) | a * cancel the run, merge fix-gdal-order (zig-gdal after zig-poppler-data) to main without waiting for its pull request's CI, one dispatch; b let the run finish first (it cannot publish); c also an order check in plan-recipes.py | a, user 2026-12-18 | the run cannot publish; the order check found zig-gdal alone out of place | user |
 | D294 | Release run 50284499061: cross win-64 failed fetching zig-pixman's source (cairographics.org, 3 retries; 200 again minutes later) | a * re-run the failed jobs when the run ends; b a new full dispatch | a, user 2026-12-18 | the other 11 build jobs passed, zig-gdal's test included (S10-F12 fixed); a re-run keeps their artifacts | user |
 | D295 | Releasing after S10-F13 (r-consumer win-arm64: no bin/x64 in r-zig build 18; a re-run of failed jobs keeps the old workflow file) | a * cancel 50284499061, merge fix-r-consumer-win-arm64 to main without waiting for its pull request's CI, one dispatch (replaces D294 a); b re-run the failed jobs anyway for evidence, then merge and dispatch | a, user 2026-12-18 | only a new run takes the fixed workflow file; the re-run could not publish | user |
+| D296 | Release run 50328071109: cross osx-64 failed fetching zig-pixman's source (cairographics.org, the second time in two runs) | a * re-run the failed jobs when the run ends (its workflow file has the S10-F13 fix); a pixman mirror URL later in its own change; b the same plus the mirror now | a, user 2026-12-18 | the other 11 build jobs passed | user |
+| D297 | zig-openblas scope (r-zig-pixi's request 2026-12-18 for build 19's r-zig-openblas add-on: BLAS only, no Fortran) | a * BLAS only now (NO_LAPACK, NOFORTRAN): the shared libopenblas_zig and the static libopenblas.a, BLAS, CBLAS and openblas_*; flang-built Fortran LAPACK a second step, CONTRACT amended; b the whole D241/D275 entry now | a, user 2026-12-18 | R's dispatcher needs the 77 BLAS names only, R keeps its Rlapack; no Fortran makes "one file, no other library" direct | user |
+| D298 | zig-openblas's OpenBLAS version (0.3.34 has the Zen 4/5 AVX-512 crash, OpenBLAS #6013, fixed by #6014 after the release) | a 0.3.33 (r-zig's win-64 pin); b 0.3.34 plus #6014 as a patch | b, user 2026-12-18 | the newest release with the upstream fix; checked with r-zig-pixi's openblas-zen-check reader | user |
+| D299 | zig-openblas on win-arm64 (OpenBLAS's dynamic_arm64.c detects no core outside linux, android and macOS, so Windows ARM64 runs the generic ARMV8 kernels, with which R's make check fails) | a * a patch that reads MIDR_EL1 from the registry (CentralProcessor\0, CP 4000) and reuses the linux decode, tested on windows-11-arm and omicron's VM; left out if it cannot be shown to pick the right kernels; b leave win-arm64 out | a, user 2026-12-18 | r-zig-pixi accepts win-arm64 only with working detection | user |
+| D300 | zig-openblas thread variants in the first build | a * pthreads only (OpenMP with llvm-openmp 23.1.5 zig_*_6 later); b both | a, user 2026-12-18 | r-zig asks for pthreads first; which variant is R's default is not decided | user |
+| D301 | D298's upstream fix in a build that keeps the AVX-512 kernels | a * #6014 and #6027 (merged 2026-09-13, kernel/setparam-ref.c: the Zen 4/5 block only for the AVX-512 core types); b #6014 alone | a, default 2026-12-18 | #6014 only skips the block under NO_AVX512; with AVX-512 kernels built, a Zen 4/5 CPU on the Haswell/Zen table still takes it; #6027 is upstream's follow-up (r-zig-pixi-ed's zen-check notes) | default |
+| D302 | The shared zig register (slice8 D245: .github/devdocs/ZIG-TOOLCHAIN.md in libs) was never written; r-zig's merged-register v3 is the working copy, and r-zig-pixi adds M-21 (query words without the glibc floor) | a * a docs branch after zig-openblas: ZIG-TOOLCHAIN.md from v3 plus M-21; b now; c revise D245, the register stays in r-zig | a, user 2026-12-18 | no build effect; zig-openblas first | user |
+| D303 | win-64: zig-openblas's AVX-512 DGEMM kernel for clang on Windows (dgemm_kernel_16x2_skylakex.S) gives wrong results, then crashes, for K > 341 (OpenBLAS #6232; S10-F15) | a * upstream's #6234 (merged 2026-11-07) as a patch; b NO_AVX512 on win-64; c both | a, user 2026-12-18 | the D298 pattern (0.3.34 plus merged upstream fixes); keeps the AVX-512 kernels | user |
+| D304 | zig-cmake published for win-64 and win-arm64 only (run 50328071109), although D287 targets all six: plan-recipes.py counted a recipe as ported only when its tests ran pkgtest2.zig; r-zig-pixi needs linux-aarch64 zig-cmake (glibc 2.17) to drop its only floor exception (W19-CM) | a * Windows only exactly when the test runs the frozen pkgtest.zig (today zig-libgnurx), on feat-openblas, one PR and dispatch with zig-openblas (zig-cmake's four other subdirs publish as build 0); b its own PR now; c a subdirs marker in every recipe | a, user 2026-12-18 | the rule now changes zig-cmake only (checked over the build-libs list) | user |
 
 ## Plan
 
@@ -278,3 +287,69 @@ later), so test win-64, r-consumer win-64 and build-number alignment
 (39 problems, all "missing from expected subdir win-64") failed after
 it. Every other build and test job passed, zig-gdal's test included
 (S10-F12 fixed).
+
+**S10-F14 V. zig cc's query words exit 1 with the glibc floor in the
+triple (zig 0.17.1, 2026-12-18).** `zig cc -target
+x86_64-linux-gnu.2.17 -dumpversion` prints "version '.2.17' in target
+triple 'x86_64-unknown-linux-gnu.2.17' is invalid" on stderr and exits 1,
+but still prints 22.1.8 on stdout; without the floor it exits 0. OpenBLAS's
+Makefile.system reads `$(CC) -dumpversion | cut -f1 -d.` from stdout, so
+its version checks stay right (zig-openblas logs only the noise).
+r-zig-pixi widened it (-dumpmachine, -v, -### and every -print-* fail the
+same way, cc and c++, both zigs) and made it zig-toolchain-core rule
+M-21 (`query_words.target`: the triple without the floor for a query);
+libs takes it at the next core re-vendor (D302 for the register).
+
+**S10-F15 V. win-64: OpenBLAS 0.3.34's AVX-512 DGEMM kernel for clang
+on Windows is wrong for K > 341 (delta VM, 2026-12-18).** Through R
+(r-zig-slim build 18, R_ZIG_BLAS=<libopenblas_zig.dll>) a 2000 x 2000
+crossprod on the SkylakeX core gave x[1,2] = 69.6011 instead of
+68.94804305, then the process died (exit 1, no message); 200 x 200 was
+right, and OPENBLAS_CORETYPE=Haswell, Zen or Prescott gave the exact
+result. kernel/x86_64/KERNEL.SKYLAKEX takes dgemm_kernel_16x2_skylakex.S
+for clang on Windows only; its stack buffer is too small for K > 341
+(OpenBLAS #6232, #6265), fixed upstream by #6234 after the release. With
+it as patch 0003 (D303): R products (crossprod, %*%, tcrossprod, K = 100,
+341, 342, 700, 2000, 4000, and a complex crossprod) match R's own sums to
+1e-10 on SkylakeX and Haswell, 1 and 4 threads. linux and macOS use
+other kernel files.
+
+**S10-F16 V. zig-openblas on the six subdirs (omega builds, native tests,
+2026-12-18).** Every subdir builds (2-8 min on omega) and passes pkgtest2
+(the static archive: openblas.pc, no build path, no duplicate C symbol,
+the smoke linked and run) and openblas-shared (the shared library).
+Exports: 77 of the 77 names R's dispatcher takes on every subdir, no
+internal name (491 on x86_64 linux, 435 aarch64, 420 win-64, 493/437
+macOS with the two linker symbols). Needs: linux libc, libm, libpthread,
+the loader, highest GLIBC_2.7 (x86_64) / 2.17 (aarch64); macOS
+libSystem only, minos 13.0; Windows system DLLs only (11 win-64, 13
+win-arm64 with advapi32). Native runs (rattler-build test, the loader
+program, R with R_ZIG_BLAS, the R product checks of S10-F15):
+
+| subdir | host | core picked | R crossprod 2000 (ref -> openblas) |
+|---|---|---|---|
+| linux-64 | omega (Xeon, AVX-512) | SkylakeX | 4.20 s -> 0.03 s |
+| linux-aarch64 | omicron linux-arm VM (M2 Pro) | neoversen1 | 3.29 s -> 0.04 s |
+| osx-arm64 | omicron (M2 Pro, no SME) | neoversen1 (VORTEX) | 3.26 s -> 0.06 s |
+| osx-64 | omicron, Rosetta | Nehalem (Haswell forced: ok) | checks only |
+| win-64 | delta win2025 VM | SkylakeX | 4.00 s -> 0.06 s (4 threads) |
+| win-arm64 | omicron win11-arm VM | neoversen1 (VORTEX) | 3.65 s -> 0.08 s |
+
+All results equal R's reference BLAS (x[1,2] = 68.94804305). win-arm64:
+the registry patch (D299) reads MIDR_EL1 0x610f0000 (Apple, the VM's
+host) and picks VORTEX instead of the generic ARMV8 kernels; a Neoverse
+or Oryon Windows machine goes through other branches (CI's windows-11-arm
+runner is Neoverse N2). OPENBLAS_CORETYPE=ARMV8 also gives exact
+results in the R checks. macOS needed its own shared link: zig's Mach-O
+linker takes neither -all_load nor -exported_symbols_list, so build.sh
+merges the archive's objects (-r), makes every other global local
+(llvm-objcopy --keep-global-symbols) and links the dylib from that.
+win-arm64 builds with NO_SME (the SME kernels need a clang flag zig cc
+refuses and are never chosen on Windows). rattler-build's binary
+relocation is off (it added RPATH $ORIGIN/../../../lib). r-zig-pixi's
+openblas-zen-check reads 14 vendor compares in the win-64 DLL (exit 1,
+"keep"): #6027 keeps the compare and adds the core-name test after it;
+the disassembly of setparam_HASWELL/ZEN/SKYLAKEX shows the
+gotoblas_corename and strcmp calls against cooperlake, skylakex and
+sapphirerapids after the compare, so the Haswell and Zen tables no
+longer take the enlarged blocks.

@@ -73,6 +73,10 @@ they differ from this summary.
   zig-libtiff, zig-libxml2; new: zig-libffi 3.8.3, zig-icu 78.3,
   zig-glib 2.88.4, zig-pango 1.58.3, zig-ncurses 6.6, zig-readline 8.3.
   The other recipes are still Windows-only until ported.
+  From slice 10 (slice10/PLAN.md) zig-openblas 0.3.34 (BLAS and CBLAS,
+  DYNAMIC_ARCH, pthreads; openblas.pc, openblas_zig.pc and the one
+  shared library, section "zig-openblas" below; D297-D303), all six
+  subdirs.
   `zig-toolchain`
   (linux-64) is the build tool, not for consumers.
 - Only published builds are part of the contract. A consumer never
@@ -361,19 +365,26 @@ slice 7's.
   (zig-netcdf build 5 and zig-libpq build 5 rename their private
   strlcat and Windows pthread copies, slice10 S10-F6, S10-F9).
 
-### zig-openblas: the one shared library (slice8 D241, D275; DRAFT for r-zig-pixi's review)
+### zig-openblas: the one shared library (slice8 D241, D275; slice10 D297-D301)
 
 zig-openblas is the exception to "`lib/lib<n>.a` only" above: shared by
 design (next to a static archive), because R's BLAS dispatcher (r-zig-pixi's libRblas,
 `R_ZIG_BLAS`) loads a BLAS when R runs. Everything else in this section
 holds for it (zig-libs layout, provenance, no prefix compiled in, no
-file shared with conda-forge). Not built yet: this entry fixes the
-interface first (D241: "the exception is named in CONTRACT when built";
-r-zig-pixi asked for it before the build).
+file shared with conda-forge).
+
+First build (slice10, r-zig-pixi's request of 2026-12-18 for its build 19
+add-on r-zig-openblas): BLAS and CBLAS only, no LAPACK and no Fortran
+(D297); OpenBLAS 0.3.34 with upstream's Zen 4/5 fix, #6014 and #6027, as
+a patch (D298, D301); pthreads only (D300); win-64, win-arm64 (with a
+core-detection patch, D299), linux-64, linux-aarch64, osx-64, osx-arm64.
+The parts below marked "later" (LAPACK through flang, the OpenMP variant)
+are not in it.
 
 - Package `zig-openblas`, one per subdir (all six), OpenBLAS's release
   version (variants.yaml `openblas`).
-- Two variants per subdir, by build string:
+- Two variants per subdir, by build string (later: the first build has
+  pthreads only, build string `zig_<hash>_<number>`):
   `zig_<hash>_pthreads_<number>` (OpenBLAS's own threads, the default)
   and `zig_<hash>_openmp_<number>` (OpenMP from flang-pixi's
   `llvm-openmp` `zig_*`, a run dependency; the one OpenMP runtime a
@@ -384,7 +395,7 @@ r-zig-pixi asked for it before the build).
 
   | OS | shared library (R's dispatcher) | its name for the loader |
   |---|---|---|
-  | linux | `lib/libopenblas_zig.so.0` (and `lib/libopenblas_zig.so` -> it) | soname `libopenblas_zig.so.0`, RUNPATH `$ORIGIN` only |
+  | linux | `lib/libopenblas_zig.so.0` (and `lib/libopenblas_zig.so` -> it) | soname `libopenblas_zig.so.0`, no RPATH or RUNPATH (it needs system libraries only) |
   | macOS | `lib/libopenblas_zig.0.dylib` (and `lib/libopenblas_zig.dylib` -> it) | install name `@rpath/libopenblas_zig.0.dylib` |
   | Windows | `Library\zig-libs\<dir>\lib\libopenblas_zig.dll`, import library `libopenblas_zig.dll.a` beside it | `libopenblas_zig.dll` |
 
@@ -403,12 +414,12 @@ r-zig-pixi asked for it before the build).
   pkg-config, and sf, terra, lwgeom, vapour, gdalcubes, gdalraster, rlas,
   ICESat2VegR through Rtools' GDAL link lines; S8-F62): with an archive
   they link as on CRAN and need no DLL at run time. Headers:
-  `include/cblas.h`, `include/openblas_config.h`, `include/lapack.h`,
-  `include/lapacke*.h`. `lib/pkgconfig/openblas.pc` gives the static
+  `include/cblas.h`, `include/f77blas.h`, `include/openblas_config.h`
+  (later, with LAPACK: `include/lapack.h`, `include/lapacke*.h`). `lib/pkgconfig/openblas.pc` gives the static
   archive (`-lopenblas` and its private libraries);
   `lib/pkgconfig/openblas_zig.pc` the shared library (`-lopenblas_zig`).
   `lib/cmake/OpenBLAS/` as upstream installs it.
-- Exports: the BLAS and CBLAS names, LAPACK and LAPACKE, and OpenBLAS's
+- Exports: the BLAS and CBLAS names, LAPACK and LAPACKE (later), and OpenBLAS's
   `openblas_*` controls (`openblas_set_num_threads`,
   `openblas_get_config`, ...); nothing else (a version script on linux,
   an exported-symbols list on macOS, a .def on Windows), checked by the
@@ -416,7 +427,7 @@ r-zig-pixi asked for it before the build).
   (flang follows it): hidden string lengths as `size_t` after the
   arguments; `zdotc_`/`zdotu_` return the complex value (R's dispatcher
   already handles the convention per provider).
-- LAPACK is Fortran Reference LAPACK built with flang-zig, never
+- LAPACK (later; the first build has none, D297) is Fortran Reference LAPACK built with flang-zig, never
   OpenBLAS's C translation (`C_LAPACK`; D241, the user's 2026-12-04
   decision). flang-rt's runtime is linked into the shared library
   statically, its symbols hidden, so the shared library needs no other
@@ -434,11 +445,16 @@ r-zig-pixi asked for it before the build).
   zig-openblas next to R's flang-rt). R itself uses its own Rlapack;
   LAPACK is for other users.
 - Kernels: `DYNAMIC_ARCH=1` (the CPU's kernels chosen at load time),
-  with a baseline target per arch (x86_64 the zig baseline, aarch64
-  ARMV8). The win-64 Zen 4/5 crash conda-forge's 0.3.34 shows
-  (r-zig-pixi b14-openblas) is a release gate: the recipe test runs the
-  dgemm/dgesv smoke on each subdir's runner, and the Zen 4/5 case is
-  checked on such a CPU before the first publish.
+  with a baseline target per arch (x86_64 PRESCOTT, the lowest core of
+  OpenBLAS's x86_64 list; aarch64 ARMV8). Upstream fixes after 0.3.34,
+  as patches: the Zen 4/5 GEMM block only for the AVX-512 core types
+  (#6014, #6027; slice10 D298, D301; r-zig-pixi b14-openblas) and the
+  AVX-512 DGEMM stack buffer clang uses on Windows (#6234, D303: wrong
+  results then a crash for K > 341, slice10 S10-F15). Windows on Arm:
+  the core is read from the registry (patch 0002, D299), and win-arm64
+  builds without the SME kernels, which Windows never selects. The
+  recipe test runs the smokes on each subdir's runner; the Zen 4/5 case
+  itself is not checked on such a CPU (none at hand).
 - Link-time users of `libopenblas.a`: r-zig-pixi's sf, terra,
   gdalraster and lwgeom build through `pkg-config gdal geos proj`
   (zig-gdal's closure names no OpenBLAS), so Rtools' hard-coded
@@ -458,12 +474,17 @@ r-zig-pixi asked for it before the build).
   default is compiled in beyond `NUM_THREADS=64` (the most a pool may
   hold). r-zig-pixi's benchmark (their b18-wheel-blas section 2) decides
   which variant its envs install by default.
-- Tests (recipe): the shared library loads by full path and runs a
-  dgemm and a dgesv through the Fortran names and through CBLAS/LAPACKE;
-  the same smoke links statically against `libopenblas.a` (pkgtest2's
-  usual check); a Fortran caller with its own flang-rt calls dgesv
-  through the shared library (two runtimes, above); the exported-names
-  check; no undefined flang-rt or libc++ symbol in the shared library;
+- Tests (recipe; first build): tests/openblas-shared.zig checks the
+  shared library (R's 77 names exported, no internal name, system
+  libraries only, glibc 2.17 / macOS 13.0, soname or install name) and
+  runs tests/smoke/openblas-dl.c, which loads it by full path as R's
+  dispatcher does and calls dgemm_, zdotc_ and zdotu_ through it;
+  pkgtest2 links tests/smoke/openblas.c statically against
+  `libopenblas.a` (dgemm_, cblas_dgemm, zdotc_/zdotu_ by struct,
+  openblas_get_config). Later, with LAPACK: a dgesv through the Fortran
+  names and LAPACKE, and a Fortran caller with its own flang-rt calling
+  dgesv through the shared library (two runtimes, above); no undefined
+  flang-rt or libc++ symbol in the shared library;
   no file outside `zig-libs/<dir>/`; on the openmp variant,
   `llvm-openmp`'s libomp is the only OpenMP library it needs, and on
   Windows `libomp.dll` binds to the already loaded module, not a second
@@ -471,9 +492,10 @@ r-zig-pixi asked for it before the build).
   and check the module list). The smoke runs natively on every subdir's
   runner, windows-11-arm included: r-zig-pixi's dispatcher refuses
   OpenBLAS on Windows ARM64 today (conda-forge's build cannot tell the
-  CPU there), and this entry will state whether `DYNAMIC_ARCH` picks
-  working kernels on win-arm64, so r-zig-pixi can decide to open it for
-  zig-openblas only.
+  CPU there). zig-openblas does (slice10 S10-F16): in omicron's
+  win11-arm VM it reads MIDR_EL1 from the registry and picks the
+  VORTEX kernels, and R's products through it match R's reference BLAS;
+  r-zig-pixi decides whether to open it for zig-openblas only.
 
 ## 3. pkg-config files
 

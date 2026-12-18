@@ -1,0 +1,113 @@
+Core detection on Windows on Arm (DYNAMIC_ARCH).
+
+OpenBLAS 0.3.34's get_coretype() returns no core outside linux, android
+and macOS, so Windows ARM64 always runs the generic ARMV8 kernels. User
+mode cannot read MIDR_EL1 there, but Windows records each core's value
+in the registry ("CP 4000" under
+HKLM\HARDWARE\DESCRIPTION\System\CentralProcessor\<n>). This reads it
+(the core with the highest ~MHz) and reuses the linux decode; SVE
+kernels only when IsProcessorFeaturePresent reports SVE for user mode
+(libs-zig-pixi slice10 D299). Links advapi32 (registry calls).
+
+--- a/driver/others/dynamic_arm64.c
++++ b/driver/others/dynamic_arm64.c
+@@ -50,6 +50,40 @@
+ #include <sys/auxv.h>
+ #endif
+ 
++#if defined(OS_WINDOWS)
++/* Windows on Arm has no MIDR_EL1 access from user mode; the kernel
++   records each core's MIDR_EL1 in the registry value "CP 4000" of
++   HKLM\HARDWARE\DESCRIPTION\System\CentralProcessor\<n> (REG_QWORD).
++   The core with the highest "~MHz" is taken (on a big.LITTLE system
++   the big core), the first one on a tie. SVE is used only when Windows
++   reports it enabled for user mode. */
++#include <windows.h>
++#ifndef PF_ARM_SVE_INSTRUCTIONS_AVAILABLE
++#define PF_ARM_SVE_INSTRUCTIONS_AVAILABLE 46
++#endif
++static int win_midr_el1(int *midr) {
++  int found = 0, i;
++  DWORD best_mhz = 0;
++  for (i = 0; i < 1024; i++) {
++    char key[96];
++    HKEY h;
++    ULONGLONG v = 0;
++    DWORD sz = sizeof(v), mhz = 0, msz = sizeof(mhz);
++    snprintf(key, sizeof(key), "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\%d", i);
++    if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, key, 0, KEY_READ, &h) != ERROR_SUCCESS) break;
++    if (RegQueryValueExA(h, "CP 4000", NULL, NULL, (LPBYTE)&v, &sz) == ERROR_SUCCESS && sz == sizeof(v)) {
++      if (RegQueryValueExA(h, "~MHz", NULL, NULL, (LPBYTE)&mhz, &msz) != ERROR_SUCCESS) mhz = 0;
++      if (!found || mhz > best_mhz) { *midr = (int)(v & 0xFFFFFFFFu); best_mhz = mhz; found = 1; }
++    }
++    RegCloseKey(h);
++  }
++  return found;
++}
++#define ZIG_HAVE_SVE() IsProcessorFeaturePresent(PF_ARM_SVE_INSTRUCTIONS_AVAILABLE)
++#else
++#define ZIG_HAVE_SVE() (getauxval(AT_HWCAP) & HWCAP_SVE)
++#endif
++
+ #ifdef __APPLE__
+ #include <sys/sysctl.h>
+ int32_t value;
+@@ -356,10 +390,15 @@
+   return &gotoblas_VORTEX;
+ #endif
+ 	
+-#if (!defined OS_LINUX && !defined OS_ANDROID)
++#if (!defined OS_LINUX && !defined OS_ANDROID && !defined OS_WINDOWS)
+   return NULL;
+ #else
+ 
++#if defined(OS_WINDOWS)
++  if (!win_midr_el1(&midr_el1)) return NULL;
++  implementer = (midr_el1 >> 24) & 0xFF;
++  part        = (midr_el1 >> 4)  & 0xFFF;
++#else
+   if (!(getauxval(AT_HWCAP) & HWCAP_CPUID)) {
+ #ifdef __linux
+ 	int i;
+@@ -426,6 +465,7 @@
+   implementer = (midr_el1 >> 24) & 0xFF;
+   part        = (midr_el1 >> 4)  & 0xFFF;
+   }
++#endif
+   switch(implementer)
+   {
+     case 0x41: // ARM
+@@ -445,13 +485,13 @@
+           return &gotoblas_NEOVERSEN1;
+ #ifndef NO_SVE
+         case 0xd49:
+-	  if (!(getauxval(AT_HWCAP) & HWCAP_SVE)) {
++	  if (!ZIG_HAVE_SVE()) {
+ 	    openblas_warning(FALLBACK_VERBOSE, NEOVERSEN1_FALLBACK);  
+ 	    return &gotoblas_NEOVERSEN1;
+ 	  } else
+             return &gotoblas_NEOVERSEN2;
+ 	case 0xd40:
+-	  if (!(getauxval(AT_HWCAP) & HWCAP_SVE)) {
++	  if (!ZIG_HAVE_SVE()) {
+ 		  openblas_warning(FALLBACK_VERBOSE, NEOVERSEN1_FALLBACK);
+ 	    return &gotoblas_NEOVERSEN1;
+       	  }else
+@@ -461,7 +501,7 @@
+   case 0xd84: // Neoverse V3
+   case 0xd85: // Cortex X925
+   case 0xd87: // Cortex A725
+-      if (!(getauxval(AT_HWCAP) & HWCAP_SVE)) {
++      if (!ZIG_HAVE_SVE()) {
+         openblas_warning(FALLBACK_VERBOSE, NEOVERSEN1_FALLBACK);
+         return &gotoblas_NEOVERSEN1;
+       } else {
+@@ -544,7 +584,7 @@
+ #endif
+ 
+ #ifndef NO_SVE
+-  if ((getauxval(AT_HWCAP) & HWCAP_SVE)) {
++  if (ZIG_HAVE_SVE()) {
+     return &gotoblas_ARMV8SVE;
+   }
+ #endif
