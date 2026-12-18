@@ -1,0 +1,17 @@
+GDAL renames the symbols of its internal libtiff (gdal_libtiff_symbol_rename.h)
+but not TIFFInitZSTD (tif_zstd.c), so libgdal.a defines it as libtiff.a does
+when both are in one link closure (zig-gdal with zig-poppler, which links
+zig-libtiff; slice10 S10-F8).
+
+--- a/frmts/gtiff/libtiff/gdal_libtiff_symbol_rename.h
++++ b/frmts/gtiff/libtiff/gdal_libtiff_symbol_rename.h
+@@ -930,6 +930,9 @@
+ #ifdef LZMA_SUPPORT
+ #define TIFFInitLZMA gdal_TIFFInitLZMA
+ #endif
++#ifdef ZSTD_SUPPORT
++#define TIFFInitZSTD gdal_TIFFInitZSTD
++#endif
+ #ifdef WEBP_SUPPORT
+ #define TIFFInitWebP gdal_TIFFInitWebP
+ #endif

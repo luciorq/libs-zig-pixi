@@ -30,8 +30,20 @@ echo "zig-libpq: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:-
 # PGHOST or host= override it).
 cflags=()
 for f in ${CFLAGS}; do case "$f" in -ffile-prefix-map=*) ;; *) cflags+=("$f") ;; esac; done
+# Windows: libpq carries its own minimal pthread (src/port/pthread-win32.c,
+# compiled into libpq.a), whose global pthread_mutex_init/lock/unlock,
+# pthread_self, pthread_getspecific and pthread_setspecific are also in
+# zig's MinGW winpthreads (libmingw32's mutex.obj, ...): a program that
+# uses winpthreads elsewhere (zig-gdal's closure) failed with duplicate
+# symbols (slice10 S10-F9). Renamed pq_* wherever libpq declares, defines
+# and calls them (pthread-win32.h; every libpq source includes it on
+# WIN32); pgcommon and pgport do not use them.
 case "${target_platform}" in
-  win-*) ldap=enabled ;;
+  win-*)
+    ldap=enabled
+    for f in pthread_mutex_init pthread_mutex_lock pthread_mutex_unlock pthread_self pthread_getspecific pthread_setspecific; do
+      cflags+=("-D${f}=pq_${f}")
+    done ;;
   *) ldap=disabled ;;
 esac
 CFLAGS="-O2 ${cflags[*]}" \

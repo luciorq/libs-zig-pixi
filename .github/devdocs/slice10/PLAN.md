@@ -35,6 +35,11 @@ What each CRAN package calls (their configure scripts, CRAN sources of
 | D285 | How the scripts are made | a * the recipe writes each script: POSIX sh, the sub-prefix from the script's own location, the flags of the closed .pc files with the sub-prefix as `${prefix}`; b patch upstream's scripts' prefix; c a zig-toolchain subcommand | a, default 2026-12-17 | upstream's scripts compile in the build machine's compiler and paths (nc-config, h5cc) or duplicate gsl.pc; one source of flags (the .pc files, already tested by pkgtest2); c would change zig_toolchain | default |
 | D286 | Fold zig-x265's and zig-aom's nasm wrapper into zig-toolchain (PR 44 rebuilds everything) | a * yes: zig-toolchain 0.4.0 answers to the name `nasm` (the link lib/zig-toolchain/nasm/nasm, first on PATH in the two recipes), runs the next nasm on PATH in the source's directory on its bare name, -o/-MD/-MF/-I/-i/-P/-p made absolute (toolchain/src/nasm.zig, unit tests); b not now | a, user 2026-12-17 | one copy instead of two bash copies that drifted once (aom got -MD/-MF first); workarounds belong in the toolchain binary (simplicity first); zig_toolchain changes every hash, which PR 44 rebuilds anyway | user |
 | D287 | zig-cmake for r-zig-pixi's toolchain (after the PoC, S10-F2, S10-F3, S10-F4) | macOS: a * patch CMake to build without CoreFoundation; b macOS keeps Kitware's; c report first. Release: a * fold into PR 44; b own PR stacked after PR 44; c not now | a; b (user 2026-12-17) | all six subdirs from one build path; r-zig-pixi drops its cmake glibc exception and Kitware's archives in its next stress round if zig-cmake is on universe by then | user |
+| D288 | wasm32-emscripten libraries for r-zig-pixi's wasm builds (r-zig w19-wasm proposal: Emscripten rules in zig-toolchain-core, libs as its first second user) | a * no: emscripten-forge 6x's static libraries serve; a library only when a tested package needs one that emscripten-forge lacks (libsodium, poppler, tesseract); b build our own set into zig-libs/wasm32-emscripten (~30); c decide later | a, user 2026-12-17 | r-zig S11-F26: emscripten-forge's objects have the target_features of rzig's zig-cc objects, the same exception and longjmp settings, no setjmp or exception code; R.wasm's runs pass with both zigs; the directory and .pc gaps are lookup changes in rzig; libs is not step 1 of the proposal | user |
+| D289 | build.yml's r-consumer pin on r-zig-slim and r-zig-toolchain after r-zig-pixi published build 18 (run 50145071517) and announced the deletion of builds 15 to 17 | a * *_18 on the next branch, and r-zig asked to hold the deletion until release run 50180705629 has passed r-consumer (it pins *_17); b *_18 on main now | a, default 2026-12-17 | a deletion before the run's r-consumer jobs would block its publish; the pin is one line beside the other build history notes | default |
+| D290 | zig-gdal B7 step 1: which libraries GDAL uses beyond PROJ, GEOS, SQLite, expat and zlib (S8-F62, slice8 B7 a) | a first the libraries already on universe, the new ones (blosc, freexl, spatialite, minizip, cfitsio, kea, libgta, armadillo) later on evidence; b both steps together; c * ask r-zig-pixi first. Network: a * with libcurl and OpenSSL (/vsicurl/); b without; c wait for r-zig's driver smoke | c, then a with network (user 2026-12-17; r-zig-pixi's user the same: Q2 a, Q3 a) | r-zig's runs do not exercise drivers (smokes test PROJ and errors only), so no evidence either way; r-zig's build 19 adds stars, vapour, gdalcubes rows and a GDAL driver smoke. External tiff, jpeg and png replace GDAL's internal copies (poppler and zig-libtiff are in the same closure); geotiff, gif, json-c, lerc, qhull, shapelib stay internal. The zig-* libraries' pkg-config closure and static defines go into every compile and link, as in zig-cmake (GDAL's find modules link one archive alone in their checks; MySQL's failed); MariaDB through MYSQL_INCLUDE_DIR and MYSQL_LIBRARY (GDAL looks for mysqlclient) | user |
+| D291 | GDAL 3.12.1 (MXE's, D9) does not compile its PDF driver against zig-poppler 26.01 (linux-64, omega: pdfio.h `override` and Stream::reset errors) | a * GDAL 3.12.4 (Poppler 26.01 in 3.12.2, #13668; 26.02, 26.04 later); b patch 3.12.1 with #13668; c 3.12.1 without Poppler | a, user 2026-12-17 | same 3.12 series (run_exports x.x), so consumers' pins hold; patch 0001 applies (offset 4); md5 and sha256 of osgeo.org and GitHub agree (813094498c17...9bd09198) | user |
+| D292 | Releasing after S10-F11 (run 50180705629 built and tested all, published nothing) | a * merge feat-gdal-formats (guard fix, r-zig *_18 pin, zig-gdal 3.12.4, zig-netcdf and zig-libpq build 5) to main without waiting for its pull request's CI, one dispatch; b the guard fix alone on main, dispatch, GDAL later; c upload that run's artifacts locally with the user's token | a, user 2026-12-18 | one full rebuild publishes the release and B7 step 1 together; r-zig can delete build 17 once the pin is on main; re-running the failed job would keep the old workflow file | user |
 
 ## Plan
 
@@ -167,3 +172,78 @@ Windows-only regex library is tested through its consumers), so it
 was never listed. Fix: build.number 1 -> 2. Every other recipe of
 the run is new (build number above the published one). Publish
 needs the alignment job, so the dispatch published nothing.
+
+**S10-F6 V. netcdf's strlcat and PostgreSQL's in one closure (zig-gdal
+B7 step 1, linux-64, omega, 2026-12-17).** pkgtest2 --unique-c-symbols:
+`strlcat defined in libnetcdf.a and libpgport.a`. glibc 2.17 has no
+strlcat, so netcdf's libdispatch/dstring.c defines one (dstring.c.o, with
+netcdf's other string functions, called from dutil, dpathmgr, ncjson and
+oc2), and PostgreSQL's libpgport.a has its own (strlcat.c.o alone). With
+libpq before netcdf on a link line both objects are pulled: a duplicate
+definition. zig-netcdf build 5 renames its copy on linux:
+-Dstrlcat=nc_strlcat, and a forced include declaring nc_strlcat, since
+include/ncconfigure.h declares strlcat only `#ifndef strlcat` (the
+first try, the define alone, failed with implicit declarations). macOS
+has strlcat (netcdf defines none); on Windows ncconfigure.h maps it to
+strcat_s. zig-netcdf build 5 linux-64: pkgtest2 "all checks passed", 0
+duplicate symbols, smoke OK.
+
+**S10-F7 V. GTiff's LERC codec needs GDAL's internal libtiff (same
+build).** With zig-libtiff in place of GDAL's copy, the extended smoke
+failed `GTiff COMPRESS=LERC offered`: the LERC codec (tif_lerc.c) is in
+GDAL's libtiff, and zig-libtiff is built without it. libtiff stays
+internal, as in builds before step 1; GDAL renames its symbols
+(gdal_libtiff_symbol_rename.h) and it compresses with the external zstd,
+libwebp, liblzma and libdeflate. libjpeg and libpng are external.
+
+**S10-F8 V. TIFFInitZSTD is not in GDAL's rename list (same build).**
+With the internal libtiff and zig-poppler's zig-libtiff in one closure:
+`TIFFInitZSTD defined in libgdal.a and libtiff.a`. GDAL 3.12.4's
+gdal_libtiff_symbol_rename.h renames every codec entry but this one;
+patch 0002 adds it under ZSTD_SUPPORT. Then on linux-64: 0 duplicate
+C-linkage symbols over 46 archives, the shared-object link, and the
+smoke: 196 drivers; netCDF, HDF5, HDF4, PDF, PostgreSQL, MySQL,
+JP2OpenJPEG, WEBP, GRIB, PNG, JPEG registered; GTiff offers ZSTD, LZMA,
+WEBP, LERC and JPEG; ZSTD and WEBP (lossless) round trips; /vsicurl/
+among the file systems; GPKG, GTiff, GeoJSON and OSR as before;
+"all checks passed" (zig-gdal-3.12.4-zig_eccd4a1_0, 14.5 MB; a
+statically linked smoke executable is 83 MB).
+
+**S10-F9 V. libpq's Windows pthread emulation and winpthreads (zig-gdal
+B7 step 1, win-64 and win-arm64, omega, 2026-12-17).** zig-gdal's smoke
+link failed with `duplicate symbol: pthread_mutex_lock` (and
+pthread_mutex_init, pthread_mutex_unlock, pthread_self,
+pthread_getspecific, pthread_setspecific): `libpq.a(pthread-win32.c.obj)`
+and zig's MinGW winpthreads `libmingw32.lib(mutex.obj)`. libpq compiles
+PostgreSQL's minimal pthread (src/port/pthread-win32.c) into libpq.a on
+Windows; a program that also uses winpthreads (here through other
+closure members) pulls both. zig-libpq's own test never used winpthreads.
+zig-libpq build 5 renames the six functions pq_* on Windows (compile-time
+defines; pthread-win32.h declares them for every libpq source), and
+tests/smoke/libpq.c now uses a winpthreads mutex on Windows. Not checked:
+that the new smoke fails against zig-libpq build 4.
+
+**S10-F10 V. zig-gdal B7 step 1 on all six subdirs (omega cross builds;
+native runs, 2026-12-17).** zig-gdal-3.12.4 build 0, zig-netcdf build 5,
+zig-libpq build 5 (Windows): rattler-build's package tests pass on all six
+from omega (0 duplicate C-linkage symbols in each closure; smokes run on
+linux-64, linked elsewhere). Native: linux-64 (omega), osx-arm64
+(omicron host, under ~/.pixi), win-64 (delta win2025 VM, git bash): each
+smoke ran OK (GDAL: 196 drivers, the 11 external ones, 5 GTiff
+compressions, ZSTD and WEBP round trips, /vsicurl/ present; libpq with a
+winpthreads mutex; netcdf). osx-64 under Rosetta: linked, not run (the
+test runs smokes only on the target's arch). linux-aarch64 and win-arm64:
+linked, not run; CI's native test jobs run them.
+
+**S10-F11 V. The publish guard rejected every package after D276
+(release dispatch 50180705629 on main de1ae41, 2026-12-18).** All build,
+test, r-consumer and build-number alignment jobs passed; the publish job's
+guard (D29) failed with `build_prefix=/out/bld/rattler-build_<pkg>_<hash>/build_env`
+for every package (toolchain, noarch and 87 per subdir), so nothing was
+uploaded. canonicalize.sh (slice8 D276) maps $LIBS_ZIG_OUT to /out in
+the rendered recipe, and the guard still expected
+$LIBS_ZIG_OUT/bld/...; this was the first publish since D276 (pull
+request runs do not publish). The guard now accepts /out/bld/...; the
+legs stay told apart by ZIG_BIN (only the default leg's artifacts are
+downloaded anyway). The later publish steps (R15 comparison, upload,
+verify) read no build path.

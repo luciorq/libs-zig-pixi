@@ -42,7 +42,8 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 4
+  # 5: libpq's own pthread functions renamed on Windows (slice10 S10-F9)
+  number: 5
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

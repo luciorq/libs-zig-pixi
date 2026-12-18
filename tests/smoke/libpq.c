@@ -1,11 +1,26 @@
 /* zig-libpq smoke test: the library version, OpenSSL in the build,
    conninfo parsing, bytea unescaping, and a refused connection (libpq's
-   Winsock start-up and error path); prints OK. Needs no server. */
+   Winsock start-up and error path); on Windows also a winpthreads mutex
+   beside libpq's own pthread emulation (src/port/pthread-win32.c, whose
+   functions zig-libpq renames: a link that pulls winpthreads' mutex.obj
+   failed with duplicate pthread_mutex_lock, slice10 S10-F9); prints OK.
+   Needs no server. */
 #include <stdio.h>
 #include <string.h>
 #include <libpq-fe.h>
+#ifdef _WIN32
+#include <pthread.h>
+#endif
 
 int main(void) {
+#ifdef _WIN32
+    pthread_mutex_t m;
+    if (pthread_mutex_init(&m, NULL) != 0 || pthread_mutex_lock(&m) != 0 || pthread_mutex_unlock(&m) != 0 ||
+        pthread_mutex_destroy(&m) != 0) {
+        puts("FAIL: winpthreads mutex");
+        return 1;
+    }
+#endif
     int v = PQlibVersion();
     if (v != 160010) { printf("FAIL: PQlibVersion() = %d (want 160010)\n", v); return 1; }
 

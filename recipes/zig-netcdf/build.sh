@@ -54,6 +54,21 @@ z="${ZIG_LIBS_PREFIX}"
 # libnetcdf.a, and a consumer DLL would re-export them (pkgtest
 # --no-dllexport). Only the plugins' netcdf_filter_build.h uses the name
 # otherwise, and no plugin is built.
+# strlcat renamed nc_strlcat on linux (slice10 S10-F6): glibc before 2.38
+# has no strlcat, so libdispatch/dstring.c defines its own, a global
+# strlcat in an object with netcdf's other string functions; PostgreSQL's
+# libpgport.a defines strlcat in its own object, so a link with libpq
+# first pulls both (zig-gdal's closure has both: pkgtest2
+# --unique-c-symbols). -Dstrlcat=nc_strlcat renames it wherever netcdf
+# defines and calls it; include/ncconfigure.h declares it only `#ifndef
+# strlcat`, so a forced include declares nc_strlcat. macOS has strlcat
+# (netcdf defines none); on Windows ncconfigure.h maps it to strcat_s.
+case "${target_platform}" in
+  linux-*)
+    printf '#include <stddef.h>\nsize_t nc_strlcat(char *, const char *, size_t);\n' > "$PWD/_nc_strlcat.h"
+    common="-Dstrlcat=nc_strlcat -include $PWD/_nc_strlcat.h" ;;
+  *) common= ;;
+esac
 case "${target_platform}" in
   win-*)
     cat > _stat_check.c <<'C'
@@ -66,8 +81,8 @@ SAME(st_rdev); SAME(st_size); SAME(st_atime); SAME(st_mtime); SAME(st_ctime);
 _Static_assert(sizeof(struct stat) == sizeof(struct _stat64), "struct stat is struct _stat64");
 C
     "${CC}" ${CFLAGS} -D_LARGEFILE64_SOURCE -D_FILE_OFFSET_BITS=64 -std=c11 -c _stat_check.c -o _stat_check.o
-    ncflags="-DLIBXML_STATIC -DDLLEXPORT= -Wno-error=incompatible-pointer-types" ;;
-  *) ncflags= ;;
+    ncflags="${common} -DLIBXML_STATIC -DDLLEXPORT= -Wno-error=incompatible-pointer-types" ;;
+  *) ncflags="${common}" ;;
 esac
 CFLAGS="${CFLAGS} ${ncflags}" cmake -S . -B _build ${CMAKE_ARGS} \
   -DBUILD_SHARED_LIBS=OFF \
