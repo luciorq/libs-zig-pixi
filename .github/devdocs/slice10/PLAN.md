@@ -63,6 +63,7 @@ What each CRAN package calls (their configure scripts, CRAN sources of
 | D313 | zig-onetbb build 5's shared libtbb on linux and macOS fails tests/onetbb-shared.zig: DWARF of zig's libunwind and libc++ names the build directory; toolchain/src/flags.zig gave -s to executable links (and Windows DLLs, D233) only, assuming no shipped linux or macOS shared library | a * fix the toolchain: -s also on -shared, -dynamiclib and -bundle links with no debug flag after the last -g0 (unit tests), zig-toolchain build number per D307 if only the shared libraries change; b strip in zig-onetbb's recipe only | a, user 2026-12-19 | the standing rule: core problems are fixed in core; every future shared library gets it | user |
 | D314 | A Rust build environment for libs (r-zig-pixi's gifski request; the user's review, 2026-12-19), as compatible with zig as cargo-zigbuild: cargo's linker and cc-rs's CC/CXX/AR are zig-toolchain's wrappers | 1 rustc's link-word rules: a * a rust_words module in zig-toolchain-core (pure functions over os, arch and words, from rzig's rust.zig; r-zig's user agreed to move the rules that apply to every project), b a copy in libs; 2 Windows target: a * x86_64- and aarch64-pc-windows-gnullvm, b windows-gnu on win-64; 3 Rust source: a * conda-forge rust and cargo with the gnullvm rust-std from static.rust-lang.org tarballs (sha256 pinned, the same version as conda-forge's rustc), b all upstream tarballs; 4 crates: a * every Cargo.lock crate as a sha256-pinned source (the windows_*_gnullvm crates included) and cargo --offline --locked, b one vendored tarball | 1a 2a 3a 4a, user 2026-12-19 | gnullvm is built for UCRT, libunwind and compiler-rt (zig's runtime) and is the only MinGW Rust target on aarch64; r-zig's evidence (b15-langs F16-F26): both gnu and gnullvm link with zig after the rules; core keeps one copy of the rules for libs, r-zig and flang-pixi; each wrapper keeps its own target policy (libs: its target and the build host) | user |
 | D315 | PR #53's cross-a osx-64 job: macos-weak.py fails zig-onetbb build 5 on the 12 weak imports of itt_notify.cpp.o in the new libtbbmalloc.a, the same object and symbols slice8 D254 allows in libtbb.a | a * allow the same 12 (archive, member, symbol) entries for libtbbmalloc.a; b build tbbmalloc without ITT | a, default 2026-12-19 | D254's reasons hold unchanged (oneTBB compiles the same itt_notify.cpp into tbbmalloc; `#pragma weak`, NULL-checked, in libSystem far below 13.0); any other weak import still fails | default |
+| D317 | PR #53's test jobs on osx-64, osx-arm64, win-64 and win-arm64: rattler-build cannot unpack zig-cmake build 2 ("failed to cache package"): licenses/cmake/LINKED (a file) and licenses/cmake/linked/ (a directory) are one name on case-insensitive file systems; linux passed | a * the directory becomes licenses/cmake/linked-licenses/<name>/ (LINKED keeps its path and format, r-zig told) and build.sh fails on any two paths that differ only in case; b rename LINKED instead | a, default 2026-12-19 | LINKED is the path r-zig reads; the case check catches the class of bug at build time on linux | default |
 
 ## Plan
 
@@ -556,4 +557,13 @@ subdirs, equals the published file: 52 of 52. zig-openblas's shared
 library does not change because its own link line has no -g0, so core's
 -Wl,--strip-debug (M-6) already applied. So zig-toolchain 0.4.0 _2, a
 build number (as D307), and no other package is bumped.
+
+**S10-F29 V. zig-cmake build 2 did not unpack on macOS or Windows (PR #53
+CI, 2026-12-19).** The four non-linux test jobs failed at rattler-build's
+package cache ("failed to cache package: failed to interact with the
+package cache layer") on zig-cmake-4.4.5-zig_*_2: the package held both
+licenses/cmake/LINKED and licenses/cmake/linked/, which a
+case-insensitive file system (APFS default, NTFS) cannot hold; omega's
+linux builds and tests could not see it. D317's fix renames the directory
+and makes build.sh refuse paths that differ only in case.
 

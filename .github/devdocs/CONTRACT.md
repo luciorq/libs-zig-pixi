@@ -212,7 +212,7 @@ they differ from this summary.
   linked packages are recorded instead: `licenses/cmake/LINKED`, one
   line per zig-* package whose archive is on bin/cmake's link line
   (the whole pkg-config closure), `name<TAB>version<TAB>build`, sorted
-  by name, and `licenses/cmake/linked/<name>/` holds a copy of that
+  by name, and `licenses/cmake/linked-licenses/<name>/` (D317) holds a copy of that
   package's `licenses/` files (relative paths kept); about.license
   covers every linked package's licence. Static (zig's libc++
   and the zig-* libraries linked in), so it loads system libraries only:

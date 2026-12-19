@@ -96,7 +96,9 @@ for f in "$lic"/cm*/LICENSE; do grep -qi 'copyright' "$f" || { echo "zig-cmake: 
 # host package that installed it (conda-meta/<name>-<version>-<build>.json
 # lists it under "files"). They are not run dependencies (D310), so
 # licenses/cmake/LINKED records them ("name<TAB>version<TAB>build", sorted)
-# and licenses/cmake/linked/<name>/ holds a copy of their licences/ files.
+# and licenses/cmake/linked-licenses/<name>/ holds a copy of their licences/
+# files (not linked/: macOS and Windows file systems ignore case, and
+# LINKED is a file there; slice10 D317).
 # Other -l names are system libraries (zig's libc and SDK import libraries).
 rel="${z#"$PREFIX"/}"
 # the top-level AND terms of an SPDX expression, one per line; a term with
@@ -129,7 +131,7 @@ for m in $(sort -u linked.tmp); do
   printf '%s\t%s\t%s\n' "$name" "$ver" "$b" >> "$lic/LINKED"
   n=0
   while IFS= read -r p; do
-    install -Dm644 "$PREFIX/$p" "$lic/linked/$name/${p#"$rel"/licenses/}"; n=$((n + 1))
+    install -Dm644 "$PREFIX/$p" "$lic/linked-licenses/$name/${p#"$rel"/licenses/}"; n=$((n + 1))
   done < <(sed -n "s|^    \"\\($rel/licenses/[^\"]*\\)\",\\{0,1\\}\$|\\1|p" "$m")
   [ "$n" -gt 0 ] || { echo "zig-cmake: $name installs no file under licenses/" >&2; exit 1; }
   # each top-level AND term of the package's licence (an ID or an OR
@@ -143,5 +145,9 @@ rm -f linked.tmp about.terms
 sort -o "$lic/LINKED" "$lic/LINKED"
 echo "zig-cmake: linked packages:"; cat "$lic/LINKED"
 [ -z "$missing" ] || { echo "zig-cmake: about.license lacks:$missing" >&2; exit 1; }
+# no two paths that differ only in case: the package must unpack on
+# macOS's and Windows' case-insensitive file systems (D317)
+dup=$(cd "$z" && find . | sort -f | uniq -di)
+[ -z "$dup" ] || { echo "zig-cmake: paths that differ only in case: $dup" >&2; exit 1; }
 ls -la "$z/bin"; du -sh "$z/bin" "$z/share" "$z/licenses"
 zig-toolchain provenance

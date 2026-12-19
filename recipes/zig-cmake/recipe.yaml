@@ -104,9 +104,12 @@ tests:
           - ${{ sub }}/licenses/cmake/cmcppdap/NOTICE
           - ${{ sub }}/licenses/cmake/cmelf/LICENSE
           - ${{ sub }}/licenses/cmake/LINKED
-          - ${{ sub }}/licenses/cmake/linked/zig-zlib/**
-          - ${{ sub }}/licenses/cmake/linked/zig-libcurl/**
+          - ${{ sub }}/licenses/cmake/linked-licenses/zig-zlib/**
+          - ${{ sub }}/licenses/cmake/linked-licenses/zig-libcurl/**
+        # (not_exists below: no licenses/cmake/linked/, which would clash
+        # with LINKED on case-insensitive file systems, D317)
         not_exists:
+          - ${{ sub }}/licenses/cmake/linked/**
           - ${{ sub }}/bin/ctest*
           - ${{ sub }}/bin/cpack*
           - "**/*.dll"
@@ -145,7 +148,7 @@ about:
   # Microsoft's Setup.Configuration.h (MIT). Texts: licenses/cmake/<lib>/
   # Then each top-level AND term of the linked zig-* packages' licences
   # (D311; build.sh fails on a missing one, texts in
-  # licenses/cmake/linked/<package>/): openssl Apache-2.0, libuv ISC,
+  # licenses/cmake/linked-licenses/<package>/): openssl Apache-2.0, libuv ISC,
   # libpsl MPL-2.0, zlib Zlib, bzip2, curl, libidn2 Unicode-TOU, libiconv
   # LGPL-2.1-or-later, the libidn2, libunistring and zstd OR groups.
   # One line: build.sh reads it.
