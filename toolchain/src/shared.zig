@@ -16,10 +16,16 @@
 //!     debug info (M-6): no -g word and no input object with debug info
 //!     (`debug_inputs`, which main.zig reads from the objects with
 //!     core's debug_info.anyInput; unknown, so no strip, when the words
-//!     name an @file: it is not read);
+//!     name an @file: it is not read); never on a query (v0.5.1: clang
+//!     took the word as an input, so `cc -v` linked; slice10 S10-F18);
 //!   - Windows image links: /OPT:NOICF in _LINK_ (M-6) and -Wl,-Brepro
 //!     (D-10).
-//! Its words and environment pairs go to zig.
+//! Its words and environment pairs go to zig. Not a step of `rewrite`:
+//! a query (M-21, v0.5.0: -dumpversion, -dumpmachine, -v, -###, -print-*
+//! without an input file) takes the target without the glibc floor
+//! (`queryTarget`), since clang's driver rejects `.2.17` there and exits
+//! 1 after its answer (slice10 S10-F14). Emscripten (core's E-1, `run`)
+//! is not a libs target.
 const std = @import("std");
 const mem = std.mem;
 pub const core = @import("zig_toolchain_core");
@@ -56,11 +62,27 @@ pub fn rewrite(a: mem.Allocator, lang: []const u8, t: target.Target, link_env: ?
     const r = try core.rewrite(a, tool, t.zig, env, .{ .debug_inputs = debug_inputs }, resolved);
     return switch (r) {
         .out => |o| .{ .words = o.words, .env = o.env },
+        // another program's command: core gives one only for an
+        // Emscripten target, which target.zig does not have
+        .run => {
+            std.debug.print("zig-toolchain: zig-toolchain-core gave a command for another program for {s}; libs has no such target\n", .{t.zig});
+            return error.Refused;
+        },
         .fail => |msg| {
             std.debug.print("zig-toolchain: {s}\n", .{msg});
             return error.Refused;
         },
     };
+}
+
+/// t with the -target zig gets for `words` (core's rewrite output): on a
+/// query, a linux target without its glibc floor (core's query_words,
+/// M-21); t itself otherwise. Only `zig` changes; `dir` keeps naming the
+/// sub-prefix.
+pub fn queryTarget(t: target.Target, words: []const []const u8) target.Target {
+    var q = t;
+    q.zig = core.query_words.target(t.zig, words);
+    return q;
 }
 
 const testing = std.testing;
@@ -202,4 +224,23 @@ test "linker options zig rejects are dropped in every spelling, through the whol
 test canReadInputs {
     try testing.expect(canReadInputs(&.{ "a.o", "-o", "a" }));
     try testing.expect(!canReadInputs(&.{ "@objs.rsp", "-o", "a" }));
+}
+
+test "queries take the target without the glibc floor; compiles and other OSes keep theirs (M-21)" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const l = target.fromGnu("x86_64-linux-gnu").?;
+    for ([_][]const []const u8{ &.{"-dumpversion"}, &.{"-dumpmachine"}, &.{"-v"}, &.{"-print-file-name=libgcc.a"}, &.{ "-O2", "-print-search-dirs" } }) |w| {
+        const q = queryTarget(l, (try rewrite(a, "cc", l, null, null, w)).words);
+        try testing.expectEqualStrings("x86_64-linux-gnu", q.zig);
+        try testing.expectEqualStrings(l.dir, q.dir);
+        try testing.expect(has(try flags.compilerArgs(a, "cc", q, w), "x86_64-linux-gnu"));
+    }
+    for ([_][]const []const u8{ &.{ "-v", "a.c" }, &.{ "-c", "a.c" }, &.{"--version"}, &.{ "-dumpversion", "-" } }) |w|
+        try testing.expectEqualStrings("x86_64-linux-gnu.2.17", queryTarget(l, w).zig);
+    const m = target.fromGnu("aarch64-apple-darwin").?;
+    try testing.expectEqualStrings(m.zig, queryTarget(m, &.{"-dumpversion"}).zig);
+    const w = target.fromGnu("x86_64-w64-mingw32").?;
+    try testing.expectEqualStrings(w.zig, queryTarget(w, &.{"-dumpversion"}).zig);
 }

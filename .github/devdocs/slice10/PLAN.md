@@ -53,6 +53,9 @@ What each CRAN package calls (their configure scripts, CRAN sources of
 | D303 | win-64: zig-openblas's AVX-512 DGEMM kernel for clang on Windows (dgemm_kernel_16x2_skylakex.S) gives wrong results, then crashes, for K > 341 (OpenBLAS #6232; S10-F15) | a * upstream's #6234 (merged 2026-11-07) as a patch; b NO_AVX512 on win-64; c both | a, user 2026-12-18 | the D298 pattern (0.3.34 plus merged upstream fixes); keeps the AVX-512 kernels | user |
 | D304 | zig-cmake published for win-64 and win-arm64 only (run 50328071109), although D287 targets all six: plan-recipes.py counted a recipe as ported only when its tests ran pkgtest2.zig; r-zig-pixi needs linux-aarch64 zig-cmake (glibc 2.17) to drop its only floor exception (W19-CM) | a * Windows only exactly when the test runs the frozen pkgtest.zig (today zig-libgnurx), on feat-openblas, one PR and dispatch with zig-openblas (zig-cmake's four other subdirs publish as build 0); b its own PR now; c a subdirs marker in every recipe | a, user 2026-12-18 | the rule now changes zig-cmake only (checked over the build-libs list) | user |
 | D305 | osx-64: the release run 50406393136 failed in test osx-64 2/2; zig-openblas's static smoke traps (SIGTRAP) in its first kernel call under Rosetta (S10-F17): zig's Mach-O linker drops the x86_64 kernels' code after their first .L label | a * patch 0004: an empty Darwin EPILOGUE in common_x86_64.h (no .subsections_via_symbols, as the arm64 Darwin EPILOGUE), one PR, then a new dispatch; b leave osx-64 out of zig-openblas for now; c strip the .L symbols from the archive in build.sh | a, default 2026-12-18 | one line at the source, no post-processing of the objects; the dylib was not affected (its objects are merged with -r first) and is unchanged in behaviour; build 0, nothing was published | default |
+| D306 | zig-toolchain-core for libs after v0.5.0 (M-21 query words, tagged 2026-12-18; libs vendored v0.3.3) and the strip bug found while adopting it (S10-F18) | a * fix the strip rule in core (branch fix/query-no-strip), a core PR and tag v0.5.1, then libs vendors v0.5.1 (byte copy; tagged 2026-12-19 on 5e96d49, the merge of core PR #14, tree hash 9f02140d...f231), uses `query_words.target` for the -target, handles `Result.run` (refused: no Emscripten target in libs); b vendor v0.5.0 now, v0.5.1 later | a, user 2026-12-19 | the users' rule (2026-12-19): a problem in a shared rule is fixed in core, not in a wrapper; a first libs-side guard was removed | user |
+| D307 | How zig-toolchain's change (queries only) reaches the packages: variants.yaml asks a zig_toolchain version bump for any wrapper change (every package rebuilt and republished); D266 used a build number when no library changed | a * check first: every linux/macOS recipe built on omega with the new toolchain, each package's sha256 against the published file of the same name; all equal: build number (0.4.0 _1), else version (0.5.0); b version now; c build number now | a, user 2026-12-19; the user then narrowed it to a few important recipes (17 recipes, 60 packages) | Windows cannot change (no glibc floor; the strip rule is linux/macOS only); a package's whole sha256 always differs (provenance names the core release), so the payload is compared; result S10-F19: build number 0.4.0 _1 | user |
+| D308 | The shared register (D245, D302): .github/devdocs/ZIG-TOOLCHAIN.md | a * r-zig-pixi's merged register v3 copied unchanged (ASCII spelling), the core release table from core's git log, rows ZT-175 (M-21), ZT-176 (S10-F18), ZT-177 (S10-F17) after v3 (r-zig-pixi: free ids, nothing in its tree after ZT-174) | a, default 2026-12-19 | D302's plan; every v3 row checked unchanged (126 of 126) | default |
 
 ## Plan
 
@@ -382,3 +385,42 @@ Prescott, Core2 and Barcelona forced; the Bulldozer family ends with
 SIGILL (FMA4/XOP, which Rosetta does not translate; never detected
 there). The dylib loader test passes. Other zig-* archives with x86_64
 Mach-O assembly in this form were not checked.
+
+**S10-F18 V. zig-toolchain-core's strip rule (M-6) breaks `cc -v` and
+`cc -###` (2026-12-19).** Adopting v0.5.0 (M-21): with the libs wrapper,
+`-dumpversion`, `-dumpmachine` and `-print-file-name=` exit 0 without
+the floor, but `x86_64-linux-gnu-cc -v` and `aarch64-linux-gnu-c++ -v`
+still exit 1: zig runs a link (the system ld, Scrt1.o, "undefined
+reference to main"). Cause: the wrapper computes Facts.debug_inputs
+with debug_info.anyInput, which finds no debug info in a query (no
+inputs), so core's strip rule adds -Wl,--strip-debug, and clang counts a
+-Wl, word as an input. Bare zig 0.17.1 (x86_64-linux-gnu,
+aarch64-macos.13.0): `zig cc -v` exits 0, `zig cc -v -Wl,--strip-debug`
+exits 1; `-###` exits 0 either way but prints a link command with the
+word; -dumpversion, -dumpmachine, -print-search-dirs, -print-file-name=,
+--print-prog-name= and --version are not affected. r-zig-pixi measured
+the same in rzig (core v0.5.0). Fix in core (D306): stripWanted is false
+for a query (query_words.isQuery); unit test and table rows
+M6-044..M6-047; without the change M6-044..046 fail. Register ZT-176.
+
+**S10-F19 V. zig-toolchain with core v0.5.1 changes no package payload
+(omega, 2026-12-19; D307).** Every package records the core release in
+provenance/<pkg>.txt (D250), so a rebuild's .conda can never equal the
+published file after a core change; the check compares the payload
+(pkg-*), with only the provenance file's zig-toolchain-core line
+removed. info/ differs as metadata only: paths.json (the provenance
+file's sha256), rendered_recipe.yaml (the zig-toolchain package's
+sha256; LIBS_ZIG_CACHE, set in CI). Built on omega with the v0.5.1
+bytes (equal to the tag): zig-zlib, zig-sqlite, zig-expat, zig-openssl,
+zig-abseil, zig-onetbb, zig-geos, zig-proj, zig-gmp, zig-mpfr, zig-glpk,
+zig-nlopt and zig-udunits2 on linux-64, linux-aarch64, osx-64 and
+osx-arm64 (52 packages), then, the user's narrowed list of builds that
+run compiler queries, zig-openblas (`$(CC) -dumpversion`), zig-gsl
+(autotools), zig-libpq (meson) and zig-hdf5 (CMake) on linux-64 and
+osx-arm64 (8): 60 of 60 payloads equal. zig-openblas's linux-64 log had
+69 "version '.2.17' in target triple ... is invalid" lines with v0.3.3
+and none now. Windows cannot change (no glibc floor; the strip rule is
+linux/macOS only). The wrapper (v0.5.1): 72 of 72 queries exit 0 (six
+targets, cc and c++, -v, -###, -dumpversion, -dumpmachine,
+-print-file-name=, --version), -### prints no link, `-v -o m m.c` links.
+So zig-toolchain 0.4.0 _1 (a build number, as D266), not a version.
