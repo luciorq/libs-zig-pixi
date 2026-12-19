@@ -48,7 +48,13 @@ build:
   # 0.4.0 _0 (slice10 D286): nasm, the link lib/zig-toolchain/nasm/nasm
   # (no build path in nasm's objects; zig-x265's and zig-aom's bash copies
   # gone).
-  number: 0
+  # 0.4.0 _1 (slice10 D306, D307): zig-toolchain-core v0.5.1: a compiler
+  # query (-dumpversion, -dumpmachine, -v, -###, -print-* with no input)
+  # gets the linux target without the glibc floor (M-21) and no strip
+  # word (S10-F18), so it exits 0; Result.run (Emscripten) is refused.
+  # A build number, not a version: the payload of 60 rebuilt packages
+  # equals the published one (S10-F19).
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
