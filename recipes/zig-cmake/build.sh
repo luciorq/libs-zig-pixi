@@ -67,5 +67,29 @@ mkdir -p "$data"
 cp -R Modules Templates "$data/"
 mkdir -p "$z/licenses/cmake"
 cp LICENSE.rst "$z/licenses/cmake/"; cp -R Licenses "$z/licenses/cmake/Licenses"
+# the code bin/cmake compiles from CMake's own tree under another notice
+# (slice10 D310): KWSys (cmsys), KWIML, jsoncpp, librhash, cppdap (Apache
+# 2.0: LICENSE and NOTICE), the ELF headers (BSD-2-Clause, their header
+# comment) and, on Windows, Microsoft's Setup.Configuration.h (MIT, its
+# header comment). Every other bundled library is off (CMAKE_USE_SYSTEM_*
+# above), and the zig-* archives carry their own licences.
+lic="$z/licenses/cmake"
+for f in Source/kwsys/Copyright.txt:cmsys Utilities/KWIML/Copyright.txt:KWIML \
+  Utilities/cmjsoncpp/LICENSE:cmjsoncpp Utilities/cmlibrhash/COPYING:cmlibrhash \
+  Utilities/cmcppdap/LICENSE:cmcppdap Utilities/cmcppdap/NOTICE:cmcppdap; do
+  install -Dm644 "${f%%:*}" "$lic/${f##*:}/$(basename "${f%%:*}")"
+done
+# a header's leading comment: a /* */ block up to its */, or the leading
+# // and blank lines; comment markers removed
+notice() {
+  case "$(head -c2 "$1")" in
+    /\*) sed -n '1,/\*\//p' "$1" | sed -e '1s|^/\*-*||' -e 's|\*/ *$||' -e 's|^ \* \{0,1\}||' -e 's|^ \*$||' ;;
+    //) sed -n '/^\/\//b c; /^ *$/b c; q; :c s|^// \{0,1\}||; p' "$1" ;;
+    *) echo "zig-cmake: no leading comment in $1" >&2; return 1 ;;
+  esac
+}
+mkdir -p "$lic/cmelf"; notice Utilities/cmelf/elf_common.h > "$lic/cmelf/LICENSE"
+case "${target_platform}" in win-*) mkdir -p "$lic/cmvssetup"; notice Utilities/cmvssetup/Setup.Configuration.h > "$lic/cmvssetup/LICENSE" ;; esac
+for f in "$lic"/cm*/LICENSE; do grep -qi 'copyright' "$f" || { echo "zig-cmake: no notice in $f" >&2; exit 1; }; done
 ls -la "$z/bin"; du -sh "$z/bin" "$z/share" "$z/licenses"
 zig-toolchain provenance

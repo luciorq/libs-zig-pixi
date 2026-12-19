@@ -304,7 +304,7 @@ Written by `zig-toolchain close-pc` after install [consumer §1, §3]:
 | zig-libheif (slice 9) | LGPL-3.0-or-later | |
 | zig-libraw (slice 9) | LGPL-2.1-only OR CDDL-1.0 | |
 | zig-imagemagick (slice 9) | ImageMagick | |
-| zig-cmake (slice 10) | BSD-3-Clause | |
+| zig-cmake (slice 10) | BSD-3-Clause AND 0BSD AND MIT AND Apache-2.0 AND BSD-2-Clause | CMake's bundled KWSys, KWIML, librhash, jsoncpp, cppdap and ELF headers (slice10 D310) |
 | zig-openblas (slice 10) | BSD-3-Clause | |
 
   Slice 2 (slice2 PLAN.md D105, user 2026-11-23): the GPL and LGPL
