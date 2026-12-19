@@ -450,7 +450,10 @@ are not in it.
   as patches: the Zen 4/5 GEMM block only for the AVX-512 core types
   (#6014, #6027; slice10 D298, D301; r-zig-pixi b14-openblas) and the
   AVX-512 DGEMM stack buffer clang uses on Windows (#6234, D303: wrong
-  results then a crash for K > 341, slice10 S10-F15). Windows on Arm:
+  results then a crash for K > 341, slice10 S10-F15). macOS x86_64:
+  no .subsections_via_symbols in the assembly kernels (patch 0004,
+  D305: zig's linker dropped kernel code after the first .L label in
+  executables linked against the archive, S10-F17). Windows on Arm:
   the core is read from the registry (patch 0002, D299), and win-arm64
   builds without the SME kernels, which Windows never selects. The
   recipe test runs the smokes on each subdir's runner; the Zen 4/5 case

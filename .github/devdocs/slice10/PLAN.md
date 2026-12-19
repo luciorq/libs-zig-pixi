@@ -52,6 +52,7 @@ What each CRAN package calls (their configure scripts, CRAN sources of
 | D302 | The shared zig register (slice8 D245: .github/devdocs/ZIG-TOOLCHAIN.md in libs) was never written; r-zig's merged-register v3 is the working copy, and r-zig-pixi adds M-21 (query words without the glibc floor) | a * a docs branch after zig-openblas: ZIG-TOOLCHAIN.md from v3 plus M-21; b now; c revise D245, the register stays in r-zig | a, user 2026-12-18 | no build effect; zig-openblas first | user |
 | D303 | win-64: zig-openblas's AVX-512 DGEMM kernel for clang on Windows (dgemm_kernel_16x2_skylakex.S) gives wrong results, then crashes, for K > 341 (OpenBLAS #6232; S10-F15) | a * upstream's #6234 (merged 2026-11-07) as a patch; b NO_AVX512 on win-64; c both | a, user 2026-12-18 | the D298 pattern (0.3.34 plus merged upstream fixes); keeps the AVX-512 kernels | user |
 | D304 | zig-cmake published for win-64 and win-arm64 only (run 50328071109), although D287 targets all six: plan-recipes.py counted a recipe as ported only when its tests ran pkgtest2.zig; r-zig-pixi needs linux-aarch64 zig-cmake (glibc 2.17) to drop its only floor exception (W19-CM) | a * Windows only exactly when the test runs the frozen pkgtest.zig (today zig-libgnurx), on feat-openblas, one PR and dispatch with zig-openblas (zig-cmake's four other subdirs publish as build 0); b its own PR now; c a subdirs marker in every recipe | a, user 2026-12-18 | the rule now changes zig-cmake only (checked over the build-libs list) | user |
+| D305 | osx-64: the release run 50406393136 failed in test osx-64 2/2; zig-openblas's static smoke traps (SIGTRAP) in its first kernel call under Rosetta (S10-F17): zig's Mach-O linker drops the x86_64 kernels' code after their first .L label | a * patch 0004: an empty Darwin EPILOGUE in common_x86_64.h (no .subsections_via_symbols, as the arm64 Darwin EPILOGUE), one PR, then a new dispatch; b leave osx-64 out of zig-openblas for now; c strip the .L symbols from the archive in build.sh | a, default 2026-12-18 | one line at the source, no post-processing of the objects; the dylib was not affected (its objects are merged with -r first) and is unchanged in behaviour; build 0, nothing was published | default |
 
 ## Plan
 
@@ -331,7 +332,7 @@ program, R with R_ZIG_BLAS, the R product checks of S10-F15):
 | linux-64 | omega (Xeon, AVX-512) | SkylakeX | 4.20 s -> 0.03 s |
 | linux-aarch64 | omicron linux-arm VM (M2 Pro) | neoversen1 | 3.29 s -> 0.04 s |
 | osx-arm64 | omicron (M2 Pro, no SME) | neoversen1 (VORTEX) | 3.26 s -> 0.06 s |
-| osx-64 | omicron, Rosetta | Nehalem (Haswell forced: ok) | checks only |
+| osx-64 | omicron, Rosetta | Nehalem (Haswell forced: ok) | checks only (the static smoke not run: S10-F17) |
 | win-64 | delta win2025 VM | SkylakeX | 4.00 s -> 0.06 s (4 threads) |
 | win-arm64 | omicron win11-arm VM | neoversen1 (VORTEX) | 3.65 s -> 0.08 s |
 
@@ -353,3 +354,31 @@ the disassembly of setparam_HASWELL/ZEN/SKYLAKEX shows the
 gotoblas_corename and strcmp calls against cooperlake, skylakex and
 sapphirerapids after the compare, so the Haswell and Zen tables no
 longer take the enlarged blocks.
+
+**S10-F17 V. osx-64: zig's Mach-O linker drops OpenBLAS's x86_64 kernel
+code after the first .L label (run 50406393136, 2026-12-18).** The
+release run's test osx-64 2/2 (macos-26 runner, osx-64 under Rosetta)
+failed: openblas-smoke-x86_64, the static smoke pkgtest2 links against
+libopenblas.a, ends with SIGTRAP before its first line. omicron
+reproduces it (Rosetta, with ROSETTA_ADVERTISE_AVX=0 and 1, every
+forced core); S10-F16's osx-64 row ran only the dylib route, and
+rattler-build on an arm64 host does not run the x86_64 smoke. The crash
+report: dgemm_ -> dgemm_nn -> gotoblas->dgemm_beta (dgemm_beta_NEHALEM).
+In the executable that function stops after its first branch, followed
+by int3 filler; the dylib has the whole function. Cause:
+common_x86_64.h ends each x86_64 kernel on Darwin with
+.subsections_via_symbols (header flag SUBSECTIONS_VIA_SYMBOLS), and the
+kernels' labels are named .L<n>, which Mach-O keeps as local symbols
+(only L<n> is assembler-local): llvm-nm of dgemm_beta_NEHALEM.o lists
+.L101 to .L999. zig's linker splits the code at each symbol and removes
+the blocks no relocation reaches; the kernels reach them by falling
+through. The arm64 Darwin EPILOGUE is empty, so osx-arm64 was not
+affected (its CI smoke passed). The shared library merges the objects
+with -r and does not remove blocks. Fix (D305): patch 0004, an empty
+EPILOGUE on Darwin x86_64. Patched build (omega) on omicron under
+Rosetta: the static smoke passes with the detected core (Nehalem, AVX
+advertised or not) and with Haswell, Zen, Sandybridge, Nehalem,
+Prescott, Core2 and Barcelona forced; the Bulldozer family ends with
+SIGILL (FMA4/XOP, which Rosetta does not translate; never detected
+there). The dylib loader test passes. Other zig-* archives with x86_64
+Mach-O assembly in this form were not checked.

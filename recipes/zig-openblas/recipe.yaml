@@ -44,6 +44,7 @@ source:
       - 0001-zen45-block-avx512-cores-only.patch
       - 0002-win-arm64-core-detection.patch
       - 0003-avx512-dgemm-windows-clang-stack-buffer.patch
+      - 0004-darwin-x86_64-asm-no-subsections.patch
   # the package tests (tests/pkgtest2.zig, tests/openblas-shared.zig and
   # their smoke sources), for tests.files below; the build does not use them
   - path: ../../tests

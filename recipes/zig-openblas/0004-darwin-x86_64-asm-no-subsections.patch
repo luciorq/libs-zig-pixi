@@ -1,0 +1,22 @@
+No .subsections_via_symbols in the x86_64 assembly kernels on macOS.
+
+common_x86_64.h ends every x86_64 kernel (EPILOGUE) on Darwin with
+.subsections_via_symbols, which tells the linker it may split the
+object's code into one block per symbol. The kernels' local labels are
+named .L<n>; on Mach-O only L<n> is assembler-local, so each .L<n>
+becomes a symbol and so a block boundary. The kernels fall through into
+those labels; a linker that removes unreferenced blocks (zig's Mach-O
+linker does, in every executable link) keeps the code up to the first
+.L<n> and drops the rest. The static libopenblas.a then crashes in the
+first kernel call (dgemm_beta: int3 after its first branch; libs-zig-pixi
+slice10 S10-F17, D305). The arm64 Darwin EPILOGUE is already empty.
+
+--- a/common_x86_64.h
++++ b/common_x86_64.h
+@@ -408,5 +408,5 @@
+ #ifdef OS_DARWIN
+ #define PROLOGUE .text;.align 5; .globl REALNAME; REALNAME:
+-#define EPILOGUE	.subsections_via_symbols
++#define EPILOGUE
+ #define PROFCODE
+ #endif
