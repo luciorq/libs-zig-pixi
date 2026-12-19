@@ -1,5 +1,7 @@
 # libs-zig-pixi: design and first slice
 
+This is the design record of the first slice (2026-11-20). Later slices changed parts of it (all six subdirs from slice 7, upstream zig for the published packages from slice 8, zig-openblas's shared library in slice 10); the branch PLAN.md files record those decisions, and `CONVENTIONS.md`, `CONTRACT.md` and `ZIG-TOOLCHAIN.md` state the current rules. The licence table (5.8) is kept up to date.
+
 Date: 2026-11-20. **Status: accepted 2026-11-20** (the user: "Yes, continue with recommended", which accepts every ★ option of the draft's menus; see section 10). Milestone M0 is in progress on branch `m0` (`.github/devdocs/m0/PLAN.md`).
 
 **Sources.** The research reports are cited by area name: **[infra]**, **[mxe]**, **[cross]**, **[consumer]**, **[zigports]** and **[review]** (the adversarial review of the draft). Their scratch evidence is under `/data/gamma/luciorq/workspaces/temp/r-zig-pixi/next/libs-design/` (`precedent-infra/`, `mxe-blueprint/`, `rattler-cross/`, `consumer/`, `zig-ports/`, `review/`, plus `CRITIQUE.md`). The Rtools x86_64 probe is `/data/gamma/luciorq/workspaces/temp/r-zig-pixi/next/probe-rtools-x64/FINDINGS.md` (X1-X6). r-zig-pixi line numbers refer to origin/main f951022.
@@ -265,6 +267,45 @@ Written by `zig-toolchain close-pc` after install [consumer §1, §3]:
 | zig-pcre2 (slice 4) | BSD-3-Clause WITH PCRE2-exception | |
 | zig-libssh (slice 4) | LGPL-2.1-or-later | |
 | zig-libgit2 (slice 4) | GPL-2.0-only WITH GCC-exception-2.0 (the linking exception allows static linking into any program) | bundled xdiff, ntlmclient, llhttp, SHA-1 collision detection (MIT), wildmatch (BSD), winhttp definitions: their notices in libgit2's COPYING (its bundled zlib and PCRE are not used: zig-zlib, zig-pcre2) |
+| zig-nghttp2 (slice 3) | MIT | |
+| zig-libssh2 (slice 3) | BSD-3-Clause | |
+| zig-libunistring (slice 3) | LGPL-3.0-or-later OR GPL-2.0-or-later | |
+| zig-libidn2 (slice 3) | (GPL-2.0-or-later OR LGPL-3.0-or-later) AND Unicode-TOU | |
+| zig-libpsl (slice 3) | MIT AND BSD-3-Clause AND MPL-2.0 | |
+| zig-libgnurx (slice 3) | LGPL-2.1-or-later | |
+| zig-protobuf (slice 3) | BSD-3-Clause AND MIT | |
+| zig-libzmq (slice 5) | MPL-2.0 | |
+| zig-libarchive (slice 5) | BSD-2-Clause | |
+| zig-mariadb-connector-c (slice 5) | LGPL-2.1-or-later | |
+| zig-mimalloc (slice 5) | MIT | |
+| zig-pixman (slice 5) | MIT | |
+| zig-fontconfig (slice 5) | HPND-sell-variant AND MIT AND Unicode-DFS-2016 | |
+| zig-cairo (slice 5) | LGPL-2.1-only OR MPL-1.1 | |
+| zig-lcms2 (slice 5) | MIT | |
+| zig-openjpeg (slice 5) | BSD-2-Clause | |
+| zig-poppler (slice 5) | GPL-2.0-only OR GPL-3.0-only | |
+| zig-poppler-data (slice 5) | BSD-3-Clause AND (GPL-2.0-only OR GPL-3.0-only) | |
+| zig-font-ttf-liberation (slice 6) | OFL-1.1 | |
+| zig-libffi (slice 7) | MIT | |
+| zig-icu (slice 7) | Unicode-3.0 | |
+| zig-glib (slice 7) | LGPL-2.1-or-later | |
+| zig-pango (slice 7) | LGPL-2.1-or-later | |
+| zig-ncurses (slice 7) | X11 AND BSD-3-Clause | |
+| zig-readline (slice 7) | GPL-3.0-or-later | |
+| zig-libltdl (slice 8) | LGPL-2.1-or-later | |
+| zig-libgpg-error (slice 8) | LGPL-2.1-or-later | |
+| zig-libassuan (slice 8) | LGPL-2.1-or-later | |
+| zig-libgcrypt (slice 8) | LGPL-2.1-or-later AND BSD-3-Clause AND MIT | |
+| zig-gpgme (slice 8) | LGPL-2.1-or-later AND MIT | |
+| zig-libuv (slice 8) | MIT AND BSD-2-Clause AND ISC | |
+| zig-libde265 (slice 9) | LGPL-3.0-or-later | |
+| zig-x265 (slice 9) | GPL-2.0-or-later | |
+| zig-aom (slice 9) | BSD-2-Clause | |
+| zig-libheif (slice 9) | LGPL-3.0-or-later | |
+| zig-libraw (slice 9) | LGPL-2.1-only OR CDDL-1.0 | |
+| zig-imagemagick (slice 9) | ImageMagick | |
+| zig-cmake (slice 10) | BSD-3-Clause | |
+| zig-openblas (slice 10) | BSD-3-Clause | |
 
   Slice 2 (slice2 PLAN.md D105, user 2026-11-23): the GPL and LGPL
   libraries the Rtools45 tree served without redistributing them (gsl and
@@ -274,6 +315,9 @@ Written by `zig-toolchain close-pc` after install [consumer §1, §3]:
   that DLL a combined work: the R packages that link gsl or glpk (gsl,
   igraph) are GPL themselves; for binary redistribution (Phase 3) the
   LGPL relink obligation applies as for GEOS. Rows are added per recipe.
+  The rows from slice 3 on give each recipe's `about.license` (the
+  recipe is the authority); notices of bundled code are in each
+  package's `licenses/<pkg>/`.
 
   `about` links the recipe repo, which holds the exact source URLs, hashes and patches.
 

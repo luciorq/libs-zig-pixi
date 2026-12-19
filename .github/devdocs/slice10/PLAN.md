@@ -424,3 +424,32 @@ linux/macOS only). The wrapper (v0.5.1): 72 of 72 queries exit 0 (six
 targets, cc and c++, -v, -###, -dumpversion, -dumpmachine,
 -print-file-name=, --version), -### prints no link, `-v -o m m.c` links.
 So zig-toolchain 0.4.0 _1 (a build number, as D266), not a version.
+
+**S10-F20 V. Docs out of date with the repo (review, 2026-12-19, the
+user's request).** README: published for Windows only, "no DLLs", the
+Windows triples only, CI tests on the Windows runners only, no pointer to
+CONTRACT.md or ZIG-TOOLCHAIN.md. CONVENTIONS.md: published packages
+"built with conda-forge zig" (upstream zig since slice8 D242, D250), the
+gated leg described as upstream zig (it is conda-forge zig), no
+shared-library exception (zig-openblas), the slice-7 "ported recipe"
+rule (every recipe but zig-libgnurx since slice 7, D304), no rule for
+zig-toolchain-core, the r-zig-pixi scratch path. CONTRACT.md: section 1
+"Built today for win-64 and win-arm64" and "still Windows-only until
+ported" (slice 7 ported them, D204-D214), slices 8-10's zig-libltdl,
+gpgme stack, zig-libuv, ImageMagick stack and zig-cmake not listed;
+section 4 "published with conda-forge zig"; section 5 without the
+D266/D307 build-number case; section 6/7 r-consumer pins `*_17` and
+build 14 (it pins `*_18`, D289); section 7 tests on linux and Windows
+only (every subdir's runner). DESIGN.md: licence table without 39
+recipes of slices 3-10 (rows added from each recipe's about.license; the
+older rows match their recipes). pixi.toml: build/build-libs
+descriptions name the Windows pair only. All fixed on this branch.
+Not changed: DESIGN.md's first-slice text (a dated record; a note now
+points to the current rules). CONTRACT section 6's r-zig-owned text
+(zig-font-ttf-liberation "planned for build 16", the unix heading's
+"build 17 if", "Not in build 16: R itself") replaced with r-zig-pixi's
+text of 2026-12-19 (checked against r-zig's recipe at builds 16-19).
+Found while checking: `pixi run build-libs <linux or macOS subdir>`
+reaches zig-libgnurx, whose recipe has no skip for those subdirs (its
+`zt` falls back to x86_64-windows-gnu); CI is not affected (the planner
+gives zig-libgnurx Windows legs only).
