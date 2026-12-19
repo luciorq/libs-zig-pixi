@@ -26,13 +26,15 @@ root=$(cd "$(dirname "$0")/../.." && pwd -P)
 zstd_version=1.5.7          # zig-zstd's static, multithreaded libzstd (the tool's framing)
 index_version=0.34.12       # rattler-index
 
-# the tool, built once per checkout from the vendored core
+# the tool, built once per checkout from the vendored core; zig's cache
+# and the install go under $prefix, never into the vendored directory,
+# which must stay a byte copy of its tag (its tree hash; slice10 S10-F21)
 prefix=$root/.canonicalize-conda
 tool=$prefix/bin/canonicalize-conda
 if [ ! -x "$tool" ]; then
   zenv=$(pixi exec -c https://prefix.dev/universe -c conda-forge --spec "zig-zstd==$zstd_version" -- sh -c 'echo "$CONDA_PREFIX"')
   (cd "$root/toolchain/vendor/zig-toolchain-core" &&
-    "${ZIG_BIN:-zig}" build install -Dzig-libs="$zenv/zig-libs/x86_64-linux-gnu" --prefix "$prefix")
+    "${ZIG_BIN:-zig}" build install -Dzig-libs="$zenv/zig-libs/x86_64-linux-gnu" --prefix "$prefix" --cache-dir "$prefix/zig-cache")
 fi
 "$tool" --version >&2
 
@@ -40,7 +42,16 @@ fi
 # starting with a digit (zig-libssh does not take zig-libssh2's files)
 shopt -s nullglob
 files=("$out/$subdir/$recipe"-[0-9]*.conda "$out/noarch/$recipe"-[0-9]*.conda)
-[ "${#files[@]}" -gt 0 ] || { echo "canonicalize: no $recipe package under $out/$subdir or $out/noarch" >&2; exit 1; }
+if [ "${#files[@]}" -eq 0 ]; then
+  # no package: fine only when the recipe skips this subdir (its
+  # build.skip; zig-libgnurx is Windows only, slice10 D309), which
+  # rattler-build renders as an empty list
+  rendered=$(rattler-build build --render-only --recipe "$root/recipes/$recipe" --target-platform "$subdir" -m "$root/variants.yaml" -c "file://$out" -c https://prefix.dev/universe -c conda-forge 2>/dev/null || true)
+  if [ "$(printf '%s' "$rendered" | tr -d ' \n')" = "[]" ]; then
+    echo "canonicalize: $recipe skips $subdir (build.skip), nothing to do" >&2; exit 0
+  fi
+  echo "canonicalize: no $recipe package under $out/$subdir or $out/noarch" >&2; exit 1
+fi
 "$tool" --epoch "$epoch" --map "$out=/out" --map "$root=/libs-zig-pixi" "${files[@]}"
 for f in "${files[@]}"; do echo "canonicalize: $(sha256sum "$f" | cut -c1-16) $(basename "$f")" >&2; done
 

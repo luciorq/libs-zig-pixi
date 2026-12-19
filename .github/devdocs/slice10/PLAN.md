@@ -56,6 +56,7 @@ What each CRAN package calls (their configure scripts, CRAN sources of
 | D306 | zig-toolchain-core for libs after v0.5.0 (M-21 query words, tagged 2026-12-18; libs vendored v0.3.3) and the strip bug found while adopting it (S10-F18) | a * fix the strip rule in core (branch fix/query-no-strip), a core PR and tag v0.5.1, then libs vendors v0.5.1 (byte copy; tagged 2026-12-19 on 5e96d49, the merge of core PR #14, tree hash 9f02140d...f231), uses `query_words.target` for the -target, handles `Result.run` (refused: no Emscripten target in libs); b vendor v0.5.0 now, v0.5.1 later | a, user 2026-12-19 | the users' rule (2026-12-19): a problem in a shared rule is fixed in core, not in a wrapper; a first libs-side guard was removed | user |
 | D307 | How zig-toolchain's change (queries only) reaches the packages: variants.yaml asks a zig_toolchain version bump for any wrapper change (every package rebuilt and republished); D266 used a build number when no library changed | a * check first: every linux/macOS recipe built on omega with the new toolchain, each package's sha256 against the published file of the same name; all equal: build number (0.4.0 _1), else version (0.5.0); b version now; c build number now | a, user 2026-12-19; the user then narrowed it to a few important recipes (17 recipes, 60 packages) | Windows cannot change (no glibc floor; the strip rule is linux/macOS only); a package's whole sha256 always differs (provenance names the core release), so the payload is compared; result S10-F19: build number 0.4.0 _1 | user |
 | D308 | The shared register (D245, D302): .github/devdocs/ZIG-TOOLCHAIN.md | a * r-zig-pixi's merged register v3 copied unchanged (ASCII spelling), the core release table from core's git log, rows ZT-175 (M-21), ZT-176 (S10-F18), ZT-177 (S10-F17) after v3 (r-zig-pixi: free ids, nothing in its tree after ZT-174) | a, default 2026-12-19 | D302's plan; every v3 row checked unchanged (126 of 126) | default |
+| D309 | zig-libgnurx (Windows only) in `pixi run build-libs <linux or macOS subdir>`: its recipe had no skip, so the task built a Windows archive under that subdir (S10-F20) | a * `build: skip: [not win]` in the recipe (build number 3; the Windows payload is unchanged) and canonicalize.sh accepts "no package" only when rattler-build renders the recipe as skipped for that subdir; b leave it recorded; c a Windows-only list in pixi.toml | a, user 2026-12-19 ("Update zig-libgnurx if needed") | the recipe states its own platforms; any other missing package still fails canonicalize.sh | user |
 
 ## Plan
 
@@ -453,3 +454,34 @@ Found while checking: `pixi run build-libs <linux or macOS subdir>`
 reaches zig-libgnurx, whose recipe has no skip for those subdirs (its
 `zt` falls back to x86_64-windows-gnu); CI is not affected (the planner
 gives zig-libgnurx Windows legs only).
+
+**S10-F21 V. canonicalize.sh built its tool inside the vendored
+zig-toolchain-core (2026-12-19).** `zig build install --prefix ...` ran
+with the vendored directory as build root, so zig left `.zig-cache/`
+there: after a package build on omega the directory held `.zig-cache`
+and tree-hash.zig gave 1428ddce... instead of v0.5.1's 9f02140d....
+No build failed (recipes/zig-toolchain/build.sh hashes rattler-build's
+copy of the sources), but the copy is no longer the tag's bytes, which
+the core rule forbids (r-zig-pixi met the same with `zig build test`).
+Fix: `--cache-dir "$prefix/zig-cache"`; a build that way leaves the
+directory as it was (tree hash 9f02140d... after the tool is built,
+gamma and omega).
+
+**S10-F22 V. No other published macOS archive loses code as zig-openblas
+did (S10-F17) (2026-12-19).** Scan of the newest zig-* package of every
+name on universe for osx-64 and osx-arm64 (89 each): archive members
+whose Mach-O header has MH_SUBSECTIONS_VIA_SYMBOLS (clang sets it on
+every object, C included) and which define a local text symbol without
+a leading underscore (an assembly label; C names start with `_`). The
+check finds the unpatched osx-64 libopenblas.a (2382 members, among
+them dgemm_beta_NEHALEM.o). One hit elsewhere: osx-64 zig-libgcrypt
+1.12.5 _1, rijndael-aesni.o (47 inline-assembly labels: .Lenclast*,
+.Ldeclast*, .Ladd16bit*, .Lcarry_skip*, .Ldone_ctr*); osx-arm64 none.
+In an executable linked with zig (x86_64-macos.13.0) every one of those
+labels follows its preceding instruction with no int3 filler, and on
+omicron under Rosetta (libgcrypt's hwflist names intel-aesni) AES-128
+ECB (FIPS-197 C.1), CBC both ways (SP800-38A F.2.1, F.2.2) and CTR
+(F.5.1) give the published vectors. Those labels are all jump targets,
+which keeps their blocks; zig-openblas lost blocks reached only by
+falling through (its .L101). Scripts: scratchpad machoscan.sh,
+arflags.py.

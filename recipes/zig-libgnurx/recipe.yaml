@@ -28,7 +28,14 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 2
+  # Windows only: on any other target_platform rattler-build skips the
+  # recipe, so `pixi run build-libs <linux or macOS subdir>` passes over
+  # it instead of building a Windows archive under a linux or macOS
+  # subdir (`zt` falls back to x86_64-windows-gnu; slice10 S10-F20, D309)
+  skip:
+    - not win
+  # 3 (slice10 D309): the skip; the Windows payload is unchanged
+  number: 3
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
