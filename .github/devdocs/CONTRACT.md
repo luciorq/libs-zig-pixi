@@ -549,6 +549,26 @@ zig's libc++ is linked into each (no shared libc++), system libraries only
 checks them and loads both. No tbbmalloc_proxy. tbb.pc still describes
 the static archive.
 
+### zig-libgifski: a Rust staticlib (slice10 D314)
+
+zig-libgifski 1.32.0 (the version CRAN's gifski R package wraps) ships
+gifski's C library: lib/libgifski.a (the gifski crate as a Rust
+staticlib, `--no-default-features --features gifsicle`, gifski's release
+profile: panic=abort, LTO), include/gifski.h and lib/pkgconfig/gifski.pc,
+licenses/gifski/ (AGPL-3.0-or-later). Rust targets: x86_64- and
+aarch64-unknown-linux-gnu, x86_64- and aarch64-apple-darwin, x86_64- and
+aarch64-pc-windows-gnullvm (built for UCRT, LLVM's libunwind and
+compiler-rt: zig's runtime). gifski.pc's Libs name what the archive needs
+besides itself, rustc's native-static-libs in zig's names:
+- linux: -lutil -lrt -lpthread -lm -ldl -lunwind;
+- macOS: -lm;
+- Windows: -lkernel32 -lntdll -luserenv -lws2_32 -ldbghelp
+  -lapi-ms-win-core-synch-l1-2-0 -lunwind.
+-lunwind is zig's LLVM libunwind (rustc's -lgcc_s; gnullvm's std needs it
+without naming it). A consumer links it with zig as any other zig-*
+archive; tests/smoke/gifski.c encodes frames through gifski's writer
+thread on every subdir.
+
 ## 3. pkg-config files
 
 Written by `zig-toolchain close-pc` (toolchain/src/closepc.zig):

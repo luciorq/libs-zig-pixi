@@ -1,0 +1,492 @@
+# zig-libgifski: gifski's C library (the gifski crate built as a Rust
+# staticlib), for Windows (win-64, win-arm64), linux (linux-64,
+# linux-aarch64) and macOS (osx-64, osx-arm64), cross-built on linux with
+# cargo and zig-toolchain as cargo's linker (slice10 D314). Installed under
+# the private sub-prefix zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows,
+# slice7 D168): lib/libgifski.a, include/gifski.h, lib/pkgconfig/gifski.pc
+# (closed, relocatable), licenses/gifski/. gifski 1.32.0 is the version
+# CRAN's gifski R package wraps (its Windows build links libgifski.a with
+# FORCE_STATIC_GIFSKI).
+context:
+  version: ${{ gifski_version }}
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # Rust's target for the subdir (D314: gnullvm on both Windows subdirs)
+  rt: '${{ {"win-64": "x86_64-pc-windows-gnullvm", "win-arm64": "aarch64-pc-windows-gnullvm", "linux-64": "x86_64-unknown-linux-gnu", "linux-aarch64": "aarch64-unknown-linux-gnu", "osx-64": "x86_64-apple-darwin", "osx-arm64": "aarch64-apple-darwin"}[target_platform] }}'
+
+package:
+  name: zig-libgifski
+  version: ${{ version }}
+
+source:
+  # the GitHub tag: the crate on crates.io has no gifski.h
+  - url: https://github.com/ImageOptim/gifski/archive/refs/tags/${{ version }}.tar.gz
+    sha256: 9a9145c31936f6e6e3b30e7feb8a741bcc02e8bcec6fd480d03c25ffa55f372c
+  # rust-std for the gnullvm targets, which conda-forge does not build
+  # (D314): Rust's own tarball of conda-forge's rustc version
+  - if: target_platform == "win-64"
+    then:
+      url: https://static.rust-lang.org/dist/rust-std-${{ rust }}-x86_64-pc-windows-gnullvm.tar.xz
+      sha256: 3bb7db0c0ccd10dd6f4c4f15929d0a0f7552e6972a3957121c3252d69369d3d7
+      target_directory: rust-std
+  - if: target_platform == "win-arm64"
+    then:
+      url: https://static.rust-lang.org/dist/rust-std-${{ rust }}-aarch64-pc-windows-gnullvm.tar.xz
+      sha256: 5cf0d379646dcbf7bcb21339d93dd97eaad81e7a442120b4b5ce627b52488a83
+      target_directory: rust-std
+  - path: ../../tests
+    target_directory: zig-libs-tests
+  # every package of gifski's Cargo.lock (D314), written by
+  # .github/scripts/crate-sources.zig (pixi run crate-sources); the build
+  # unpacks them into a directory source for cargo --offline --locked
+  # crates: begin
+  - url: https://static.crates.io/crates/adler/adler-1.0.2.crate
+    sha256: f26201604c87b1e01bd3d98f8d5d9a8fcbb815e8cedb41ffccbeb4bf593a35fe
+    file_name: adler-1.0.2.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/ahash/ahash-0.8.11.crate
+    sha256: e89da841a80418a9b391ebaea17f5c112ffaaa96f621d2c285b5174da76b9011
+    file_name: ahash-0.8.11.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/aho-corasick/aho-corasick-1.1.3.crate
+    sha256: 8e60d3430d3a69478ad0993f19238d2df97c507009a52b3c10addcd7f6bcb916
+    file_name: aho-corasick-1.1.3.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/anstream/anstream-0.6.13.crate
+    sha256: d96bd03f33fe50a863e394ee9718a706f988b9079b20c3784fb726e7678b62fb
+    file_name: anstream-0.6.13.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/anstyle/anstyle-1.0.6.crate
+    sha256: 8901269c6307e8d93993578286ac0edf7f195079ffff5ebdeea6a59ffb7e36bc
+    file_name: anstyle-1.0.6.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/anstyle-parse/anstyle-parse-0.2.3.crate
+    sha256: c75ac65da39e5fe5ab759307499ddad880d724eed2f6ce5b5e8a26f4f387928c
+    file_name: anstyle-parse-0.2.3.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/anstyle-query/anstyle-query-1.0.2.crate
+    sha256: e28923312444cdd728e4738b3f9c9cac739500909bb3d3c94b43551b16517648
+    file_name: anstyle-query-1.0.2.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/anstyle-wincon/anstyle-wincon-3.0.2.crate
+    sha256: 1cd54b81ec8d6180e24654d0b371ad22fc3dd083b6ff8ba325b72e00c87660a7
+    file_name: anstyle-wincon-3.0.2.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/arrayvec/arrayvec-0.7.4.crate
+    sha256: 96d30a06541fbafbc7f82ed10c06164cfbd2c401138f6addd8404629c4b16711
+    file_name: arrayvec-0.7.4.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/autocfg/autocfg-1.2.0.crate
+    sha256: f1fdabc7756949593fe60f30ec81974b613357de856987752631dea1e3394c80
+    file_name: autocfg-1.2.0.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/bindgen/bindgen-0.64.0.crate
+    sha256: c4243e6031260db77ede97ad86c27e501d646a27ab57b59a574f725d98ab1fb4
+    file_name: bindgen-0.64.0.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/bitflags/bitflags-1.3.2.crate
+    sha256: bef38d45163c2f1dde094a7dfd33ccf595c92905c8f8f4fdc18d06fb1037718a
+    file_name: bitflags-1.3.2.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/bytemuck/bytemuck-1.15.0.crate
+    sha256: 5d6d68c57235a3a081186990eca2867354726650f42f7516ca50c28d6281fd15
+    file_name: bytemuck-1.15.0.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/cc/cc-1.0.94.crate
+    sha256: 17f6e324229dc011159fcc089755d1e2e216a90d43a7dea6853ca740b84f35e7
+    file_name: cc-1.0.94.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/cexpr/cexpr-0.6.0.crate
+    sha256: 6fac387a98bb7c37292057cffc56d62ecb629900026402633ae9160df93a8766
+    file_name: cexpr-0.6.0.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/cfg-if/cfg-if-1.0.0.crate
+    sha256: baf1de4339761588bc0619e3cbc0120ee582ebb74b53b4efbf79117bd2da40fd
+    file_name: cfg-if-1.0.0.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/clang-sys/clang-sys-1.7.0.crate
+    sha256: 67523a3b4be3ce1989d607a828d036249522dd9c1c8de7f4dd2dae43a37369d1
+    file_name: clang-sys-1.7.0.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/clap/clap-4.5.4.crate
+    sha256: 90bc066a67923782aa8515dbaea16946c5bcc5addbd668bb80af688e53e548a0
+    file_name: clap-4.5.4.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/clap_builder/clap_builder-4.5.2.crate
+    sha256: ae129e2e766ae0ec03484e609954119f123cc1fe650337e155d03b022f24f7b4
+    file_name: clap_builder-4.5.2.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/clap_lex/clap_lex-0.7.0.crate
+    sha256: 98cc8fbded0c607b7ba9dd60cd98df59af97e84d24e49c8557331cfc26d301ce
+    file_name: clap_lex-0.7.0.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/colorchoice/colorchoice-1.0.0.crate
+    sha256: acbf1af155f9b9ef647e42cdc158db4b64a1b61f743629225fde6f3e0be2a7c7
+    file_name: colorchoice-1.0.0.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/crc32fast/crc32fast-1.4.0.crate
+    sha256: b3855a8a784b474f333699ef2bbca9db2c4a1f6d9088a90a2d25b1eb53111eaa
+    file_name: crc32fast-1.4.0.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/crossbeam-channel/crossbeam-channel-0.5.12.crate
+    sha256: ab3db02a9c5b5121e1e42fbdb1aeb65f5e02624cc58c43f2884c6ccac0b82f95
+    file_name: crossbeam-channel-0.5.12.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/crossbeam-deque/crossbeam-deque-0.8.5.crate
+    sha256: 613f8cc01fe9cf1a3eb3d7f488fd2fa8388403e97039e2f73692932e291a770d
+    file_name: crossbeam-deque-0.8.5.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/crossbeam-epoch/crossbeam-epoch-0.9.18.crate
+    sha256: 5b82ac4a3c2ca9c3460964f020e1402edd5753411d7737aa39c3714ad1b5420e
+    file_name: crossbeam-epoch-0.9.18.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/crossbeam-utils/crossbeam-utils-0.8.19.crate
+    sha256: 248e3bacc7dc6baa3b21e405ee045c3047101a49145e7e9eca583ab4c2ca5345
+    file_name: crossbeam-utils-0.8.19.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/dunce/dunce-1.0.4.crate
+    sha256: 56ce8c6da7551ec6c462cbaf3bfbc75131ebbfa1c944aeaa9dab51ca1c5f0c3b
+    file_name: dunce-1.0.4.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/either/either-1.11.0.crate
+    sha256: a47c1c47d2f5964e29c61246e81db715514cd532db6b5116a25ea3c03d6780a2
+    file_name: either-1.11.0.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/fallible_collections/fallible_collections-0.4.9.crate
+    sha256: a88c69768c0a15262df21899142bc6df9b9b823546d4b4b9a7bc2d6c448ec6fd
+    file_name: fallible_collections-0.4.9.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/ffmpeg-next/ffmpeg-next-6.1.1.crate
+    sha256: 4e72c72e8dcf638fb0fb03f033a954691662b5dabeaa3f85a6607d101569fccd
+    file_name: ffmpeg-next-6.1.1.crate
+    target_directory: crates
+  - git: https://github.com/kornelski/rust-ffmpeg-sys-1
+    rev: fd5784d645df2ebe022a204ac36582074da1edf7
+    target_directory: crates-git/ffmpeg-sys-next-6.1.0
+  - url: https://static.crates.io/crates/flate2/flate2-1.0.28.crate
+    sha256: 46303f565772937ffe1d394a4fac6f411c6013172fadde9dcdb1e147a086940e
+    file_name: flate2-1.0.28.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/gif/gif-0.13.1.crate
+    sha256: 3fb2d69b19215e18bb912fa30f7ce15846e301408695e44e0ef719f1da9e19f2
+    file_name: gif-0.13.1.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/gif-dispose/gif-dispose-5.0.0.crate
+    sha256: 781005a5985b4c723fd3e6586df79d823151846ebcbcf2fcc7e3d3fba18c2d51
+    file_name: gif-dispose-5.0.0.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/glob/glob-0.3.1.crate
+    sha256: d2fabcfbdc87f4758337ca535fb41a6d701b65693ce38287d856d1674551ec9b
+    file_name: glob-0.3.1.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/hashbrown/hashbrown-0.13.2.crate
+    sha256: 43a3c133739dddd0d2990f9a4bdf8eb4b21ef50e4851ca85ab661199821d510e
+    file_name: hashbrown-0.13.2.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/hermit-abi/hermit-abi-0.3.9.crate
+    sha256: d231dfb89cfffdbc30e7fc41579ed6066ad03abda9e567ccafae602b97ec5024
+    file_name: hermit-abi-0.3.9.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/imagequant/imagequant-4.3.0.crate
+    sha256: 85a7f142d232ccbdc00cbef49d17f45639aeb07d9bfe28e17c21dea3efac64e5
+    file_name: imagequant-4.3.0.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/imgref/imgref-1.10.1.crate
+    sha256: 44feda355f4159a7c757171a77de25daf6411e217b4cabd03bd6650690468126
+    file_name: imgref-1.10.1.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/lazy_static/lazy_static-1.4.0.crate
+    sha256: e2abad23fbc42b3700f2f279844dc832adb2b2eb069b2df918f455c4e18cc646
+    file_name: lazy_static-1.4.0.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/lazycell/lazycell-1.3.0.crate
+    sha256: 830d08ce1d1d941e6b30645f1a0eb5643013d835ce3779a5fc208261dbe10f55
+    file_name: lazycell-1.3.0.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/libc/libc-0.2.153.crate
+    sha256: 9c198f91728a82281a64e1f4f9eeb25d82cb32a5de251c6bd1b5154d63a8e7bd
+    file_name: libc-0.2.153.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/libloading/libloading-0.8.3.crate
+    sha256: 0c2a198fb6b0eada2a8df47933734e6d35d350665a33a3593d7164fa52c75c19
+    file_name: libloading-0.8.3.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/lodepng/lodepng-3.10.1.crate
+    sha256: a42d298694b14401847de29abd44adf278b42e989e516deac7b72018400002d8
+    file_name: lodepng-3.10.1.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/loop9/loop9-0.1.5.crate
+    sha256: 0fae87c125b03c1d2c0150c90365d7d6bcc53fb73a9acaef207d2d065860f062
+    file_name: loop9-0.1.5.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/memchr/memchr-2.7.2.crate
+    sha256: 6c8640c5d730cb13ebd907d8d04b52f55ac9a2eec55b440c8892f40d56c76c1d
+    file_name: memchr-2.7.2.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/minimal-lexical/minimal-lexical-0.2.1.crate
+    sha256: 68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a
+    file_name: minimal-lexical-0.2.1.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/miniz_oxide/miniz_oxide-0.7.2.crate
+    sha256: 9d811f3e15f28568be3407c8e7fdb6514c1cda3cb30683f15b6a1a1dc4ea14a7
+    file_name: miniz_oxide-0.7.2.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/natord/natord-1.0.9.crate
+    sha256: 308d96db8debc727c3fd9744aac51751243420e46edf401010908da7f8d5e57c
+    file_name: natord-1.0.9.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/nom/nom-7.1.3.crate
+    sha256: d273983c5a657a70a3e8f2a01329822f3b8c8172b73826411a55751e404a0a4a
+    file_name: nom-7.1.3.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/num-traits/num-traits-0.2.18.crate
+    sha256: da0df0e5185db44f69b44f26786fe401b6c293d1907744beaa7fa62b2e5a517a
+    file_name: num-traits-0.2.18.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/num_cpus/num_cpus-1.16.0.crate
+    sha256: 4161fcb6d602d4d2081af7c3a45852d875a03dd337a6bfdd6e06407b61342a43
+    file_name: num_cpus-1.16.0.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/once_cell/once_cell-1.19.0.crate
+    sha256: 3fdb12b2476b595f9358c5161aa467c2438859caa136dec86c26fdd2efe17b92
+    file_name: once_cell-1.19.0.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/ordered-channel/ordered-channel-1.1.0.crate
+    sha256: 4f0bc569ca0974cb90125f52cf76f7b6ad3a072301beba78eb0aa4174c4964ed
+    file_name: ordered-channel-1.1.0.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/pbr/pbr-1.1.1.crate
+    sha256: ed5827dfa0d69b6c92493d6c38e633bbaa5937c153d0d7c28bf12313f8c6d514
+    file_name: pbr-1.1.1.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/peeking_take_while/peeking_take_while-0.1.2.crate
+    sha256: 19b17cddbe7ec3f8bc800887bab5e717348c95ea2ca0b1bf0837fb964dc67099
+    file_name: peeking_take_while-0.1.2.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/pkg-config/pkg-config-0.3.30.crate
+    sha256: d231b230927b5e4ad203db57bbcbee2802f6bce620b1e4a9024a07d94e2907ec
+    file_name: pkg-config-0.3.30.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/proc-macro2/proc-macro2-1.0.79.crate
+    sha256: e835ff2298f5721608eb1a980ecaee1aef2c132bf95ecc026a11b7bf3c01c02e
+    file_name: proc-macro2-1.0.79.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/quick-error/quick-error-2.0.1.crate
+    sha256: a993555f31e5a609f617c12db6250dedcac1b0a85076912c436e6fc9b2c8e6a3
+    file_name: quick-error-2.0.1.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/quote/quote-1.0.36.crate
+    sha256: 0fa76aaf39101c457836aec0ce2316dbdc3ab723cdda1c6bd4e6ad4208acaca7
+    file_name: quote-1.0.36.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/rayon/rayon-1.10.0.crate
+    sha256: b418a60154510ca1a002a752ca9714984e21e4241e804d32555251faf8b78ffa
+    file_name: rayon-1.10.0.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/rayon-core/rayon-core-1.12.1.crate
+    sha256: 1465873a3dfdaa8ae7cb14b4383657caab0b3e8a0aa9ae8e04b044854c8dfce2
+    file_name: rayon-core-1.12.1.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/regex/regex-1.10.4.crate
+    sha256: c117dbdfde9c8308975b6a18d71f3f385c89461f7b3fb054288ecf2a2058ba4c
+    file_name: regex-1.10.4.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/regex-automata/regex-automata-0.4.6.crate
+    sha256: 86b83b8b9847f9bf95ef68afb0b8e6cdb80f498442f5179a29fad448fcc1eaea
+    file_name: regex-automata-0.4.6.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/regex-syntax/regex-syntax-0.8.3.crate
+    sha256: adad44e29e4c806119491a7f06f03de4d1af22c3a680dd47f1e6e179439d1f56
+    file_name: regex-syntax-0.8.3.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/resize/resize-0.8.4.crate
+    sha256: c3e29f584c07a8396c5e2eee0bd8d7aec5c8d9e0a3c2333806fd2ec1d2a5b080
+    file_name: resize-0.8.4.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/rgb/rgb-0.8.37.crate
+    sha256: 05aaa8004b64fd573fc9d002f4e632d51ad4f026c2b5ba95fcb6c2f32c2c47d8
+    file_name: rgb-0.8.37.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/rustc-hash/rustc-hash-1.1.0.crate
+    sha256: 08d43f7aa6b08d49f382cde6a7982047c3426db949b1424bc4b7ec9ae12c6ce2
+    file_name: rustc-hash-1.1.0.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/shlex/shlex-1.3.0.crate
+    sha256: 0fda2ff0d084019ba4d7c6f371c95d8fd75ce3524c3cb8fb653a3023f6323e64
+    file_name: shlex-1.3.0.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/strsim/strsim-0.11.1.crate
+    sha256: 7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f
+    file_name: strsim-0.11.1.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/syn/syn-1.0.109.crate
+    sha256: 72b64191b275b66ffe2469e8af2c1cfe3bafa67b529ead792a6d0160888b4237
+    file_name: syn-1.0.109.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/syn/syn-2.0.58.crate
+    sha256: 44cfb93f38070beee36b3fef7d4f5a16f27751d94b187b666a5cc5e9b0d30687
+    file_name: syn-2.0.58.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/thread_local/thread_local-1.1.8.crate
+    sha256: 8b9ef9bad013ada3808854ceac7b46812a6465ba368859a37e2100283d2d719c
+    file_name: thread_local-1.1.8.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/unicode-ident/unicode-ident-1.0.12.crate
+    sha256: 3354b9ac3fae1ff6755cb6db53683adb661634f67557942dea4facebec0fee4b
+    file_name: unicode-ident-1.0.12.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/utf8parse/utf8parse-0.2.1.crate
+    sha256: 711b9620af191e0cdc7468a8d14e709c3dcdb115b36f838e601583af800a370a
+    file_name: utf8parse-0.2.1.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/vcpkg/vcpkg-0.2.15.crate
+    sha256: accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426
+    file_name: vcpkg-0.2.15.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/version_check/version_check-0.9.4.crate
+    sha256: 49874b5167b65d7193b8aba1567f5c7d93d001cafc34600cee003eda787e483f
+    file_name: version_check-0.9.4.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/weezl/weezl-0.1.8.crate
+    sha256: 53a85b86a771b1c87058196170769dd264f66c0782acf1ae6cc51bfd64b39082
+    file_name: weezl-0.1.8.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/wild/wild-2.2.1.crate
+    sha256: a3131afc8c575281e1e80f36ed6a092aa502c08b18ed7524e86fbbb12bb410e1
+    file_name: wild-2.2.1.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/winapi/winapi-0.3.9.crate
+    sha256: 5c839a674fcd7a98952e593242ea400abe93992746761e38641405d28b00f419
+    file_name: winapi-0.3.9.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/winapi-i686-pc-windows-gnu/winapi-i686-pc-windows-gnu-0.4.0.crate
+    sha256: ac3b87c63620426dd9b991e5ce0329eff545bccbbb34f3be09ff6fb6ab51b7b6
+    file_name: winapi-i686-pc-windows-gnu-0.4.0.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/winapi-x86_64-pc-windows-gnu/winapi-x86_64-pc-windows-gnu-0.4.0.crate
+    sha256: 712e227841d057c1ee1cd2fb22fa7e5a5461ae8e48fa2ca79ec42cfc1931183f
+    file_name: winapi-x86_64-pc-windows-gnu-0.4.0.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/windows-sys/windows-sys-0.52.0.crate
+    sha256: 282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d
+    file_name: windows-sys-0.52.0.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/windows-targets/windows-targets-0.52.5.crate
+    sha256: 6f0713a46559409d202e70e28227288446bf7841d3211583a4b53e3f6d96e7eb
+    file_name: windows-targets-0.52.5.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/windows_aarch64_gnullvm/windows_aarch64_gnullvm-0.52.5.crate
+    sha256: 7088eed71e8b8dda258ecc8bac5fb1153c5cffaf2578fc8ff5d61e23578d3263
+    file_name: windows_aarch64_gnullvm-0.52.5.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/windows_aarch64_msvc/windows_aarch64_msvc-0.52.5.crate
+    sha256: 9985fd1504e250c615ca5f281c3f7a6da76213ebd5ccc9561496568a2752afb6
+    file_name: windows_aarch64_msvc-0.52.5.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/windows_i686_gnu/windows_i686_gnu-0.52.5.crate
+    sha256: 88ba073cf16d5372720ec942a8ccbf61626074c6d4dd2e745299726ce8b89670
+    file_name: windows_i686_gnu-0.52.5.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/windows_i686_gnullvm/windows_i686_gnullvm-0.52.5.crate
+    sha256: 87f4261229030a858f36b459e748ae97545d6f1ec60e5e0d6a3d32e0dc232ee9
+    file_name: windows_i686_gnullvm-0.52.5.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/windows_i686_msvc/windows_i686_msvc-0.52.5.crate
+    sha256: db3c2bf3d13d5b658be73463284eaf12830ac9a26a90c717b7f771dfe97487bf
+    file_name: windows_i686_msvc-0.52.5.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/windows_x86_64_gnu/windows_x86_64_gnu-0.52.5.crate
+    sha256: 4e4246f76bdeff09eb48875a0fd3e2af6aada79d409d33011886d3e1581517d9
+    file_name: windows_x86_64_gnu-0.52.5.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/windows_x86_64_gnullvm/windows_x86_64_gnullvm-0.52.5.crate
+    sha256: 852298e482cd67c356ddd9570386e2862b5673c85bd5f88df9ab6802b334c596
+    file_name: windows_x86_64_gnullvm-0.52.5.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/windows_x86_64_msvc/windows_x86_64_msvc-0.52.5.crate
+    sha256: bec47e5bfd1bff0eeaf6d8b485cc1074891a197ab4225d504cb7a1ab88b02bf0
+    file_name: windows_x86_64_msvc-0.52.5.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/y4m/y4m-0.8.0.crate
+    sha256: 7a5a4b21e1a62b67a2970e6831bc091d7b87e119e7f9791aef9702e3bef04448
+    file_name: y4m-0.8.0.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/yuv/yuv-0.1.5.crate
+    sha256: 157c9233496247738a5417ce7e8ecf953c3d4e1931374d16b0c6a95636572be4
+    file_name: yuv-0.1.5.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/zerocopy/zerocopy-0.7.32.crate
+    sha256: 74d4d3961e53fa4c9a25a8637fc2bfaf2595b3d3ae34875568a5cf64787716be
+    file_name: zerocopy-0.7.32.crate
+    target_directory: crates
+  - url: https://static.crates.io/crates/zerocopy-derive/zerocopy-derive-0.7.32.crate
+    sha256: 9ce1b18ccd8e73a9321186f97e46f9f04b778851177567b1975109d26a08d2a6
+    file_name: zerocopy-derive-0.7.32.crate
+    target_directory: crates
+  # crates: end
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+      RUST_VERSION: ${{ rust }}
+      RUST_TARGET: ${{ rt }}
+
+requirements:
+  build:
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # exact: puts rust in the hash (variants.yaml)
+    - rust ==${{ rust }}
+    - if: target_platform == "linux-aarch64"
+      then: rust-std-aarch64-unknown-linux-gnu ==${{ rust }}
+    - if: target_platform == "osx-64"
+      then: rust-std-x86_64-apple-darwin ==${{ rust }}
+    - if: target_platform == "osx-arm64"
+      then: rust-std-aarch64-apple-darwin ==${{ rust }}
+  run_exports:
+    weak:
+      - ${{ pin_subpackage("zig-libgifski", upper_bound="x.x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libgifski.a
+          - ${{ sub }}/include/gifski.h
+          - ${{ sub }}/lib/pkgconfig/gifski.pc
+          - ${{ sub }}/licenses/gifski/LICENSE
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
+  - script:
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --require -lgifski ${{ zt }} gifski zig-libs-tests/smoke/gifski.c
+      secrets:
+        - ZIG_BIN
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/gifski.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://gif.ski/
+  license: AGPL-3.0-or-later
+  license_file: LICENSE
+  summary: gifski's C library (Rust staticlib) built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/ImageOptim/gifski

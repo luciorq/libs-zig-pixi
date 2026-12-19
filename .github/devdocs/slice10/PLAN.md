@@ -586,3 +586,29 @@ zig-toolchain; zig-onetbb relinked. tests/onetbb-shared.zig now requires
 a FINI_ARRAY and a __cxa_finalize reference on linux, and its loader
 unloads both libraries before it returns.
 
+**S10-F27 V. zig-libgifski 1.32.0, the first Rust recipe (D314; omega,
+delta's win2025 VM, omicron's win11-arm VM and host macOS, 2026-12-19).**
+conda-forge rust 1.100.1 with its noarch rust-std for the linux and
+apple targets, and Rust's rust-std-1.100.1 tarballs for x86_64- and
+aarch64-pc-windows-gnullvm (copied into rustc's sysroot). cargo with
+zig-toolchain's wrappers as linker (target and linux-64 build host) and
+cc-rs compilers builds the staticlib on all six subdirs with the current
+wrapper (no rust_words rules needed for a staticlib: only build scripts
+link). Crates: all 96 packages of gifski's Cargo.lock as pinned sources
+(95 .crate files with Cargo.lock's checksum, one git package at its
+locked commit), written by .github/scripts/crate-sources.zig; cargo
+--offline --locked needs every package of the lock (an offline resolve
+without ffmpeg-sys-next, a git package of the unused `video` feature,
+failed). The first smoke links failed on _Unwind_* (linux, Windows),
+_GCC_specific_handler and WaitOnAddress (Windows): rustc's
+native-static-libs (linux `-lgcc_s -lutil -lrt -lpthread -lm -ldl -lc`,
+macOS `-lSystem -lc -lm`, gnullvm `-lkernel32 -lntdll -luserenv
+-lws2_32 -ldbghelp -lsynchronization`, no unwinder named) now go into
+gifski.pc in zig's names (-lunwind, the synch API set; -lc and -lSystem
+dropped); r-zig-pixi added the same rule to zig-toolchain-core
+(rust_words nativeStaticLibs, v0.6.0). Package tests (tests/smoke/
+gifski.c: three frames through the writer thread, a GIF89a out) pass and
+run natively on linux-64, osx-arm64, osx-64 (Rosetta), win-64 and
+win-arm64; linux-aarch64 built and linked only. Two clean builds of all
+six subdirs give identical payloads.
+
