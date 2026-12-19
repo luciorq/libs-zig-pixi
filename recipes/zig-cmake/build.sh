@@ -72,7 +72,7 @@ cp LICENSE.rst "$z/licenses/cmake/"; cp -R Licenses "$z/licenses/cmake/Licenses"
 # 2.0: LICENSE and NOTICE), the ELF headers (BSD-2-Clause, their header
 # comment) and, on Windows, Microsoft's Setup.Configuration.h (MIT, its
 # header comment). Every other bundled library is off (CMAKE_USE_SYSTEM_*
-# above), and the zig-* archives carry their own licences.
+# above); the linked zig-* packages' licences follow below (D311).
 lic="$z/licenses/cmake"
 for f in Source/kwsys/Copyright.txt:cmsys Utilities/KWIML/Copyright.txt:KWIML \
   Utilities/cmjsoncpp/LICENSE:cmjsoncpp Utilities/cmlibrhash/COPYING:cmlibrhash \
@@ -91,5 +91,57 @@ notice() {
 mkdir -p "$lic/cmelf"; notice Utilities/cmelf/elf_common.h > "$lic/cmelf/LICENSE"
 case "${target_platform}" in win-*) mkdir -p "$lic/cmvssetup"; notice Utilities/cmvssetup/Setup.Configuration.h > "$lic/cmvssetup/LICENSE" ;; esac
 for f in "$lic"/cm*/LICENSE; do grep -qi 'copyright' "$f" || { echo "zig-cmake: no notice in $f" >&2; exit 1; }; done
+# the zig-* packages whose archives bin/cmake links (slice10 D311): every
+# -l<x> of the link line above that names $z/lib/lib<x>.a, mapped to the
+# host package that installed it (conda-meta/<name>-<version>-<build>.json
+# lists it under "files"). They are not run dependencies (D310), so
+# licenses/cmake/LINKED records them ("name<TAB>version<TAB>build", sorted)
+# and licenses/cmake/linked/<name>/ holds a copy of their licences/ files.
+# Other -l names are system libraries (zig's libc and SDK import libraries).
+rel="${z#"$PREFIX"/}"
+# the top-level AND terms of an SPDX expression, one per line; a term with
+# a top-level OR gets parentheses
+terms() {
+  awk -v e="$1" 'function out(t) { gsub(/^ +| +$/, "", t); if (t != "") { if (top_or) t = "(" t ")"; print t } }
+    BEGIN { d = 0; cur = ""; top_or = 0; n = length(e)
+      for (i = 1; i <= n; i++) {
+        c = substr(e, i, 1)
+        if (c == "(") d++; else if (c == ")") d--
+        if (d == 0 && substr(e, i, 5) == " AND ") { out(cur); cur = ""; top_or = 0; i += 4; continue }
+        if (d == 0 && substr(e, i, 4) == " OR ") top_or = 1
+        cur = cur c
+      }
+      out(cur) }'
+}
+terms "$(sed -n 's/^  license: //p' "$RECIPE_DIR/recipe.yaml")" > about.terms
+: > linked.tmp
+for t in $pc_libs; do
+  case "$t" in -l*) a="$z/lib/lib${t#-l}.a" ;; *) continue ;; esac
+  [ -f "$a" ] || continue
+  owner=$(grep -lxF "    \"$rel/lib/${a##*/}\"," "$PREFIX"/conda-meta/*.json; grep -lxF "    \"$rel/lib/${a##*/}\"" "$PREFIX"/conda-meta/*.json) || true
+  [ "$(printf '%s\n' "$owner" | grep -c .)" = 1 ] || { echo "zig-cmake: ${a##*/}: owner '${owner}' (want one package)" >&2; exit 1; }
+  echo "$owner" >> linked.tmp
+done
+: > "$lic/LINKED"
+missing=
+for m in $(sort -u linked.tmp); do
+  nvb=$(basename "$m" .json); b=${nvb##*-}; nv=${nvb%-*}; ver=${nv##*-}; name=${nv%-*}
+  printf '%s\t%s\t%s\n' "$name" "$ver" "$b" >> "$lic/LINKED"
+  n=0
+  while IFS= read -r p; do
+    install -Dm644 "$PREFIX/$p" "$lic/linked/$name/${p#"$rel"/licenses/}"; n=$((n + 1))
+  done < <(sed -n "s|^    \"\\($rel/licenses/[^\"]*\\)\",\\{0,1\\}\$|\\1|p" "$m")
+  [ "$n" -gt 0 ] || { echo "zig-cmake: $name installs no file under licenses/" >&2; exit 1; }
+  # each top-level AND term of the package's licence (an ID or an OR
+  # group, as conda-meta spells it) must be a term of about.license
+  pl=$(sed -n 's/^  "license": "\(.*\)",\{0,1\}$/\1/p' "$m")
+  while IFS= read -r t; do
+    grep -qxF -- "$t" about.terms || missing="$missing $name:'$t'"
+  done < <(terms "$pl")
+done
+rm -f linked.tmp about.terms
+sort -o "$lic/LINKED" "$lic/LINKED"
+echo "zig-cmake: linked packages:"; cat "$lic/LINKED"
+[ -z "$missing" ] || { echo "zig-cmake: about.license lacks:$missing" >&2; exit 1; }
 ls -la "$z/bin"; du -sh "$z/bin" "$z/share" "$z/licenses"
 zig-toolchain provenance

@@ -138,7 +138,8 @@ they differ from this summary.
 - `include/`; `lib/lib<n>.a` only: every recipe test asserts no `.dll`,
   `.dll.a` or `.lib` (on linux and macOS also no `.so*` or `.dylib`),
   except zig-openblas's one shared library and its import library
-  (section "zig-openblas"); build scripts remove `.exe` (except zig-protobuf's
+  (section "zig-openblas") and, from zig-onetbb build 5, oneTBB's shared
+  tbb and tbbmalloc under `lib/shared/` (section "zig-onetbb"); build scripts remove `.exe` (except zig-protobuf's
   protoc and zig-cmake's cmake, below), `bin/` (except the config scripts
   and cmake, below) and GDAL's
   plugin directory, asserted in zig-gdal (all), zig-proj (`.exe`) and
@@ -207,7 +208,13 @@ they differ from this summary.
   and on Windows cmvssetup, one subdirectory each); not ctest, cpack,
   ccmake, cmake-gui or the Help pages. No run dependencies from build 1
   (D310): the zig-* libraries are linked in, so an env with zig-cmake
-  alone holds no other zig-* package. Static (zig's libc++
+  alone holds no other zig-* package. From build 2 (D311) the
+  linked packages are recorded instead: `licenses/cmake/LINKED`, one
+  line per zig-* package whose archive is on bin/cmake's link line
+  (the whole pkg-config closure), `name<TAB>version<TAB>build`, sorted
+  by name, and `licenses/cmake/linked/<name>/` holds a copy of that
+  package's `licenses/` files (relative paths kept); about.license
+  covers every linked package's licence. Static (zig's libc++
   and the zig-* libraries linked in), so it loads system libraries only:
   linux libc, libm, libpthread, libdl and the loader, nothing newer than
   GLIBC_2.17; Windows system DLLs and the UCRT's api-ms-win-* sets;
@@ -515,6 +522,29 @@ are not in it.
   win11-arm VM it reads MIDR_EL1 from the registry and picks the
   VORTEX kernels, and R's products through it match R's reference BLAS;
   r-zig-pixi decides whether to open it for zig-openblas only.
+
+### zig-onetbb: shared tbb and tbbmalloc (slice10 D312)
+
+From build 5, zig-onetbb ships next to its static archives (lib/libtbb.a,
+lib/libtbb12.a on Windows, and from build 5 lib/libtbbmalloc.a) oneTBB's
+shared tbb and tbbmalloc in `lib/shared/`, for RcppParallel's system-TBB
+mode (r-zig-pixi's request of 2026-12-19): RcppParallel loads libtbb and
+libtbbmalloc when it is loaded and links `-L$TBB_LIB -Wl,-rpath,$TBB_LIB
+-ltbb -ltbbmalloc` into itself and the packages built on it, so TBB is
+one copy in the process. A directory of its own, so `-ltbb` in `lib/`
+finds the static archive alone. oneTBB's names and links:
+- linux: libtbb.so.12 (soname) and libtbbmalloc.so.2, the versioned files
+  and the libtbb.so and libtbbmalloc.so links;
+- macOS: libtbb.12.dylib and libtbbmalloc.2.dylib (install names
+  `@rpath/<file>`), the versioned files and the libtbb.dylib and
+  libtbbmalloc.dylib links;
+- Windows: libtbb12.dll and libtbbmalloc.dll (MinGW names; RcppParallel's
+  default Windows names are tbb and tbbmalloc, its TBB_NAME sets the
+  first) and the import libraries libtbb12.dll.a and libtbbmalloc.dll.a.
+zig's libc++ is linked into each (no shared libc++), system libraries only
+(glibc 2.17, macOS 13.0), no RPATH, no build path; tests/onetbb-shared.zig
+checks them and loads both. No tbbmalloc_proxy. tbb.pc still describes
+the static archive.
 
 ## 3. pkg-config files
 

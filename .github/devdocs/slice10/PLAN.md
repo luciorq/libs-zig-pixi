@@ -58,6 +58,10 @@ What each CRAN package calls (their configure scripts, CRAN sources of
 | D308 | The shared register (D245, D302): .github/devdocs/ZIG-TOOLCHAIN.md | a * r-zig-pixi's merged register v3 copied unchanged (ASCII spelling), the core release table from core's git log, rows ZT-175 (M-21), ZT-176 (S10-F18), ZT-177 (S10-F17) after v3 (r-zig-pixi: free ids, nothing in its tree after ZT-174) | a, default 2026-12-19 | D302's plan; every v3 row checked unchanged (126 of 126) | default |
 | D309 | zig-libgnurx (Windows only) in `pixi run build-libs <linux or macOS subdir>`: its recipe had no skip, so the task built a Windows archive under that subdir (S10-F20) | a * `build: skip: [not win]` in the recipe (build number 3; the Windows payload is unchanged) and canonicalize.sh accepts "no package" only when rattler-build renders the recipe as skipped for that subdir; b leave it recorded; c a Windows-only list in pixi.toml | a, user 2026-12-19 ("Update zig-libgnurx if needed") | the recipe states its own platforms; any other missing package still fails canonicalize.sh | user |
 | D310 | r-zig-pixi's zig-cmake requests (One R session, 2026-12-19): 1 the licence texts of the code CMake compiles from its own tree, 2 the recipe repository and commit in about.json, 3 the static archives the linker took, 4 no run dependencies (bin/cmake is static) | a * build 1 with 1 and 4: licenses/cmake/<lib>/ for cmsys (KWSys), KWIML, cmjsoncpp, cmlibrhash, cmcppdap (LICENSE and NOTICE), cmelf (the BSD-2-Clause header comment; cmELF.cxx is compiled on every OS) and on Windows cmvssetup (Microsoft's MIT header comment), and `ignore_run_exports` for the nine zig-* host libraries; existing paths unchanged; b also 3, a link-map list in provenance; c also 2 for every recipe (no zig-* recipe records it today); d not now | a, user 2026-12-19 | every other bundled library is off (CMAKE_USE_SYSTEM_*=ON) and the zig-* archives carry their own licences; CMake's install rules put the same texts under doc/cmake (cmsys/Copyright.txt, cmcppdap/NOTICE, cmlibrhash/COPYING); 2 is a repo-wide change and 3 adds a link-map step for one consumer's record | user |
+| D311 | r-zig-pixi (its user, 2026-12-19, after build 1 was published): build 1 has no run dependencies, so r-zig's toolchain build, which reads the libraries in bin/cmake from conda-meta dependencies, finds none; r-zig also lost the linked packages' licence texts (with build 0 it copied them from the env) | a * build 2 ships licenses/cmake/LINKED (one line per zig-* package whose archive is on the link line, the whole pkg-config closure: `name<TAB>version<TAB>build`, sorted) built from the link line (each -l<x> naming lib<x>.a in the sub-prefix mapped to its owner through the host env's conda-meta, failing on no owner or two), licenses/cmake/linked/<name>/ with a copy of each such package's licenses/ files (failing on none), and about.license extended by every top-level AND term of their licences, checked by build.sh against recipe.yaml; b the same without the about.license change; c LINKED only (r-zig would download the packages for their licences); d restore the run dependencies (build 0); e decline (r-zig keeps the list by hand) | a, user 2026-12-19 (LINKED, then texts and SPDX field) | the list comes from the link line, so it follows a rebuild with no hand-kept copy; bin/cmake contains code under each of those licences, so the metadata describes the whole binary; depends stays [] (D310) | user |
+| D312 | r-zig-pixi (2026-12-19): RcppParallel's system-TBB stress row fails against zig-onetbb _4 (`-ltbbmalloc`: no tbbmalloc, slice1 D55); asks for tbbmalloc and whether shared libtbb/libtbbmalloc is possible. RcppParallel 6.2.2 (tools/config/configure.R, R/zzz.R, R/tbb.R) dyn.loads libtbb and libtbbmalloc at load and links -ltbb -ltbbmalloc with -rpath to TBB_LIB, so a static libtbbmalloc.a alone does not pass the row | a no change: static-only (D55), the row uses RcppParallel's bundled TBB; b * build 5: tbbmalloc, and shared tbb and tbbmalloc (oneTBB's names) in lib/shared/ next to the static archives, a second shared-library exception after zig-openblas; c static libtbbmalloc.a only | b, user 2026-12-19 | the row is a boundary row: one TBB shared by RcppParallel and the packages linking it needs a shared TBB; lib/shared/ keeps -ltbb in lib/ on the static archive; tests/onetbb-shared.zig after tests/openblas-shared.zig (pkgtest2 unchanged, slice9 D284) | user |
+| D313 | zig-onetbb build 5's shared libtbb on linux and macOS fails tests/onetbb-shared.zig: DWARF of zig's libunwind and libc++ names the build directory; toolchain/src/flags.zig gave -s to executable links (and Windows DLLs, D233) only, assuming no shipped linux or macOS shared library | a * fix the toolchain: -s also on -shared, -dynamiclib and -bundle links with no debug flag after the last -g0 (unit tests), zig-toolchain build number per D307 if only the shared libraries change; b strip in zig-onetbb's recipe only | a, user 2026-12-19 | the standing rule: core problems are fixed in core; every future shared library gets it | user |
+| D314 | A Rust build environment for libs (r-zig-pixi's gifski request; the user's review, 2026-12-19), as compatible with zig as cargo-zigbuild: cargo's linker and cc-rs's CC/CXX/AR are zig-toolchain's wrappers | 1 rustc's link-word rules: a * a rust_words module in zig-toolchain-core (pure functions over os, arch and words, from rzig's rust.zig; r-zig's user agreed to move the rules that apply to every project), b a copy in libs; 2 Windows target: a * x86_64- and aarch64-pc-windows-gnullvm, b windows-gnu on win-64; 3 Rust source: a * conda-forge rust and cargo with the gnullvm rust-std from static.rust-lang.org tarballs (sha256 pinned, the same version as conda-forge's rustc), b all upstream tarballs; 4 crates: a * every Cargo.lock crate as a sha256-pinned source (the windows_*_gnullvm crates included) and cargo --offline --locked, b one vendored tarball | 1a 2a 3a 4a, user 2026-12-19 | gnullvm is built for UCRT, libunwind and compiler-rt (zig's runtime) and is the only MinGW Rust target on aarch64; r-zig's evidence (b15-langs F16-F26): both gnu and gnullvm link with zig after the rules; core keeps one copy of the rules for libs, r-zig and flang-pixi; each wrapper keeps its own target policy (libs: its target and the build host) | user |
 
 ## Plan
 
@@ -504,3 +508,51 @@ packages build there through Makevars.win (hdf5r's configure.win is empty), so t
 user's "all six subdirs" needs no change. The same check on omicron osx-arm64
 (~/.pixi/libs-cfgcheck) gives the same results; each .so needs only libR.dylib and
 libSystem.
+
+**S10-F24 V. What bin/cmake links (zig-cmake build 2, 2026-12-19)**
+The link line is the pkg-config closure of the nine direct libraries, not
+the nine alone: the same 18 zig-* packages on all six subdirs (brotli, bzip2, expat, libarchive, libcurl,
+libiconv, libidn2, libpsl, libssh2, libunistring, libuv, libxml2, lz4,
+nghttp2, openssl, xz, zlib, zstd). Their conda-meta licences add
+ISC, MPL-2.0, Zlib, bzip2-1.0.6, curl, Unicode-TOU, LGPL-2.1-or-later
+(libiconv, from libxml2 through libarchive) and three OR groups (libidn2,
+libunistring, zstd) to CMake's own expression. libiconv's LGPL-2.1 and the
+LGPL-3.0 alternatives of libidn2 and libunistring are now linked statically
+into a program; zig-cmake ships their texts and the exact package
+versions, whose recipes give the sources (LINKED). The first build with
+the old expression failed on all six subdirs with the missing terms, as
+intended. On Windows libcurl uses Schannel, but -lcrypto (zig-openssl) is
+still on the link line (libarchive and libssh2). Build 2 on omega, all six
+subdirs: bin/cmake byte-identical to build 1, the only new files LINKED
+(18 lines) and 25 licence files under linked/, depends [], the new
+about.license.
+
+**S10-F25 V. manifest/universe.tsv is stale (r-zig-pixi, 2026-12-19,
+checked on main 5bcabb2).** 81 rows per subdir; universe has 89 zig-*
+names per subdir. zig-aom, zig-cmake, zig-imagemagick, zig-libde265,
+zig-libheif, zig-libraw, zig-openblas and zig-x265 are missing: the file
+was last regenerated after slice 8 (`pixi run manifest`, d9a841b).
+manifest.py's selection is correct (version, then build number, then
+timestamp). To regenerate after this branch's packages are published.
+
+**S10-F26 V. zig-toolchain 0.4.0 _2 (D313) changes no published payload
+(omega, 2026-12-19).** First form (-s on shared links) fixed linux's
+libtbb.so.12 (2.8 MB with DWARF naming the build directory, 0.66 MB
+without) but not macOS's libtbb.12.dylib: CMake's link passes
+`-install_name @rpath/libtbb.12.dylib`, and libs' own value-taking list
+lacked -install_name, so the `@rpath/...` word read as an `@file` and the
+link got no -s (traced with ZIG_TOOLCHAIN_TRACE). flags.zig now uses
+zig-toolchain-core's lib_words.takes_value (it has the macOS link
+options). With that: toolchain unit tests pass; zig-onetbb build 5's
+tests/onetbb-shared.zig passes on all six subdirs (the loader ran on
+linux-64: TBB_runtime_interface_version 12160, scalable_* calls); and
+the payload (pkg-*, provenance lines naming zig-toolchain removed) of
+zig-zlib, zig-sqlite, zig-expat, zig-openssl, zig-abseil, zig-geos,
+zig-proj, zig-gmp, zig-mpfr, zig-glpk, zig-nlopt, zig-udunits2,
+zig-protobuf (protoc), zig-gsl, zig-libpq and zig-hdf5 on linux-64,
+osx-arm64 and win-64, and zig-openblas on the four linux and macOS
+subdirs, equals the published file: 52 of 52. zig-openblas's shared
+library does not change because its own link line has no -g0, so core's
+-Wl,--strip-debug (M-6) already applied. So zig-toolchain 0.4.0 _2, a
+build number (as D307), and no other package is bumped.
+

@@ -8,6 +8,7 @@
 const std = @import("std");
 const mem = std.mem;
 const target = @import("target.zig");
+const core = @import("zig_toolchain_core");
 
 /// Added before the caller's arguments (the caller's own flags come later
 /// and win where clang lets the last one win):
@@ -133,16 +134,12 @@ fn takesRawValue(x: []const u8) bool {
 /// register M-2), which runs before compilerArgs (shared.zig); libs' own
 /// copy of that filter is gone (slice8 D273).
 /// Options that read the next argument as their value, so that it is no
-/// input file (the C family's subset of rzig's cmdline.zig takes_value,
-/// r-zig-pixi origin/main).
-const takes_value = std.StaticStringMap(void).initComptime(.{
-    .{"-Xlinker"},  .{"-Xclang"},          .{"-Xpreprocessor"}, .{"-Xassembler"}, .{"-x"},        .{"-MF"},
-    .{"-MT"},       .{"-MQ"},              .{"-MJ"},            .{"-include"},    .{"-imacros"},  .{"-include-pch"},
-    .{"-isystem"},  .{"-idirafter"},       .{"-iquote"},        .{"-iprefix"},    .{"-isysroot"}, .{"-I"},
-    .{"-L"},        .{"-D"},               .{"-U"},             .{"-l"},          .{"-B"},        .{"-target"},
-    .{"-z"},        .{"-u"},               .{"-T"},             .{"-e"},          .{"-mllvm"},    .{"--param"},
-    .{"--sysroot"}, .{"-dependency-file"},
-});
+/// input file: zig-toolchain-core's list (lib_words.zig, clang's and
+/// flang's separate forms, -o included; every use here handles -o first).
+/// libs kept a C-family subset of it until slice10 D313, which lacked the
+/// macOS link options: `-install_name @rpath/<lib>` read as an `@file`
+/// kept the strip off zig-onetbb's dylibs.
+const takes_value = core.lib_words.takes_value;
 
 /// A C-family or assembler source, by its extension (clang's).
 fn isSource(x: []const u8) bool {
@@ -247,13 +244,13 @@ fn debugFlag(x: []const u8) ?bool {
     return null;
 }
 
-/// Whether the command links an executable (on Windows also a DLL,
-/// -shared) without debug info: no -c, -S, -E, -M, -MM, -fsyntax-only,
-/// -r, -dynamiclib or -bundle, and no -shared off Windows; at least one
-/// input (a file, or `-` for stdin); no debug flag after the last -g0
-/// (the activation's CFLAGS have -g0); and no `@file` (response files
-/// are not read: one could hold -c or -g, and -s on a compile is clang's
-/// "argument unused" warning). Such a link gets -s.
+/// Whether the command links an executable or a shared library (-shared;
+/// on macOS also -dynamiclib and -bundle) without debug info: no -c, -S,
+/// -E, -M, -MM, -fsyntax-only or -r; at least one input (a file, or `-`
+/// for stdin); no debug flag after the last -g0 (the activation's CFLAGS
+/// have -g0); and no `@file` (response files are not read: one could hold
+/// -c or -g, and -s on a compile is clang's "argument unused" warning).
+/// Such a link gets -s.
 ///
 /// Windows (slice8 D233): zig cc writes a .pdb next to every executable
 /// and DLL even with -g0 and hashes it into the image (COFF
@@ -261,18 +258,20 @@ fn debugFlag(x: []const u8) ?bool {
 /// differ per link, also at the same path; -Wl,--build-id=none does not
 /// help). With -s there is no PDB and two links are byte-identical
 /// (zig-protobuf's protoc.exe, slice8 repro audit F10; flang-pixi found
-/// the same). linux and macOS shared objects keep their debug info as
-/// asked: nothing we ship is one.
-fn strippedExeLink(windows: bool, caller: []const []const u8) bool {
-    const debug = exeLink(windows, caller) orelse return false;
+/// the same). linux and macOS shared libraries too (slice10 D313): zig
+/// links its libc++, libunwind and compiler-rt into them with the same
+/// DWARF, which names the build directory (zig-onetbb's shared libtbb);
+/// until zig-onetbb build 5 no package shipped one with C++ in it.
+fn strippedExeLink(caller: []const []const u8) bool {
+    const debug = exeLink(caller) orelse return false;
     return !debug;
 }
 
-/// For an executable link (on Windows also a DLL link), as strippedExeLink
-/// describes it but with or without debug info: whether it has debug
-/// info. null for anything else (a compile, a preprocess, a relocatable
-/// or macOS dynamic link, no input, an `@file`).
-fn exeLink(windows: bool, caller: []const []const u8) ?bool {
+/// For an executable or shared library link, as strippedExeLink describes
+/// it but with or without debug info: whether it has debug info. null for
+/// anything else (a compile, a preprocess, a relocatable link, no input,
+/// an `@file`).
+fn exeLink(caller: []const []const u8) ?bool {
     var input = false;
     var debug = false;
     var i: usize = 0;
@@ -282,9 +281,8 @@ fn exeLink(windows: bool, caller: []const []const u8) ?bool {
             i += 1;
             continue;
         }
-        const no_exe = [_][]const u8{ "-c", "-S", "-E", "-M", "-MM", "-fsyntax-only", "-r", "-dynamiclib", "-bundle" };
-        for (no_exe) |n| if (mem.eql(u8, x, n)) return null;
-        if (!windows and mem.eql(u8, x, "-shared")) return null;
+        const no_link = [_][]const u8{ "-c", "-S", "-E", "-M", "-MM", "-fsyntax-only", "-r" };
+        for (no_link) |n| if (mem.eql(u8, x, n)) return null;
         if (x.len > 0 and x[0] == '@') return null;
         if (mem.eql(u8, x, "-o")) {
             i += 1;
@@ -323,12 +321,13 @@ pub fn shimWords(a: mem.Allocator, caller: []const []const u8, path: []const u8)
 pub fn wantsSetjmpShim(t: target.Target, caller: []const []const u8) bool {
     if (t.os != .windows or t.arch != .x86_64) return false;
     for (caller) |x| for ([_][]const u8{ "-nostdlib", "-nodefaultlibs", "-nolibc" }) |n| if (mem.eql(u8, x, n)) return false;
-    return exeLink(true, caller) != null;
+    return exeLink(caller) != null;
 }
 
 /// `zig cc|c++ -target <t> <defaults> <caller's, rewritten>` after zig's
-/// path, and -s for an executable (on Windows also a DLL; D233) linked
-/// without debug info: zig links
+/// path, and -s for an executable or shared library (Windows DLLs D233,
+/// linux and macOS shared libraries D313) linked without debug info: zig
+/// links
 /// its own libc++, libunwind, compiler-rt and C start files with DWARF
 /// that names the build env's lib/zig and zig's cache (a C++ hello on
 /// linux: 34 such strings, none with -s), which -g0 on the caller's
@@ -369,7 +368,7 @@ pub fn compilerArgs(a: mem.Allocator, lang: []const u8, t: target.Target, caller
         } else try out.append(a, x);
     }
     if (added) |o| try out.appendSlice(a, &o);
-    if (strippedExeLink(t.os == .windows, caller)) try out.append(a, "-s");
+    if (strippedExeLink(caller)) try out.append(a, "-s");
     return out.items;
 }
 
@@ -569,7 +568,7 @@ test "-Xarch_<arch> <arg>: <arg> for the target's arch (clang's names), else not
     try expectArgs(&.{ "-fPIC", "-Xclang", "-Xarch_arm64", "-Xarch_host", "-march=armv8-a", "-c", "a.cc", "-o", "a.o" }, tail(try compilerArgs(a, "c++", target.fromGnu("x86_64-linux-gnu").?, &.{ "-Xclang", "-Xarch_arm64", "-Xarch_host", "-march=armv8-a", "-c", "a.cc", "-o", "a.o" }), 9));
 }
 
-test "executable links (and Windows DLLs) without debug info get -s; compiles, -r, -g and unix shared links do not (S7-F43, D233)" {
+test "executable and shared library links without debug info get -s; compiles, -r and -g links do not (S7-F43, D233, D313)" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -581,14 +580,16 @@ test "executable links (and Windows DLLs) without debug info get -s; compiles, -
         &.{ "-g", "-g0", "a.o" }, // the last debug flag decides
         &.{ "-x", "c", "-", "-o", "conftest" },
         &.{ "-ggdb0", "a.o" },
+        &.{ "-shared", "a.o", "-o", "a.so" },
+        &.{ "-g0", "-fPIC", "-shared", "-Wl,-soname,libtbb.so.12", "-o", "libtbb.so.12.16", "a.o" },
     };
     for (strip) |args| try expectArgs(try mem.concat(a, []const u8, &.{ &pre, args, &.{"-s"} }), try compilerArgs(a, "c++", t, args));
     const keep = [_][]const []const u8{
-        &.{ "-c", "a.cpp", "-o", "a.o" },     &.{ "-E", "a.cpp" },                   &.{ "-S", "a.cpp", "-o", "a.s" },
-        &.{ "-shared", "a.o", "-o", "a.so" }, &.{ "-r", "a.o", "b.o", "-o", "c.o" }, &.{ "-g", "a.o", "-o", "a" },
-        &.{ "-g0", "-ggdb3", "a.o" },         &.{ "-gdwarf-4", "a.o" },              &.{"--version"},
-        &.{"-print-file-name=libc++.a"},      &.{"-dumpmachine"},                    &.{ "-o", "a", "-lz", "-L", "lib" },
-        &.{ "-fsyntax-only", "a.cpp" },       &.{ "-M", "a.cpp" },                   &.{ "-MM", "a.cpp" },
+        &.{ "-c", "a.cpp", "-o", "a.o" },           &.{ "-E", "a.cpp" },                   &.{ "-S", "a.cpp", "-o", "a.s" },
+        &.{ "-shared", "-g", "a.o", "-o", "a.so" }, &.{ "-r", "a.o", "b.o", "-o", "c.o" }, &.{ "-g", "a.o", "-o", "a" },
+        &.{ "-g0", "-ggdb3", "a.o" },               &.{ "-gdwarf-4", "a.o" },              &.{"--version"},
+        &.{"-print-file-name=libc++.a"},            &.{"-dumpmachine"},                    &.{ "-o", "a", "-lz", "-L", "lib" },
+        &.{ "-fsyntax-only", "a.cpp" },             &.{ "-M", "a.cpp" },                   &.{ "-MM", "a.cpp" },
         &.{ "@objects.rsp", "-o", "a" },
     };
     for (keep) |args| try expectArgs(try mem.concat(a, []const u8, &.{ &pre, args }), try compilerArgs(a, "c++", t, args));
@@ -597,7 +598,7 @@ test "executable links (and Windows DLLs) without debug info get -s; compiles, -
     try testing.expectEqualStrings("-s", m[m.len - 1]);
     const w = try compilerArgs(a, "cc", target.fromGnu("x86_64-w64-mingw32").?, &.{ "a.c", "-o", "a.exe" });
     try testing.expectEqualStrings("-s", w[w.len - 1]);
-    // Windows DLLs too (D233); not a linux or macOS shared object, not -r
+    // Windows DLLs (D233), linux and macOS shared libraries (D313); not -r
     for ([_][]const u8{ "x86_64-w64-mingw32", "aarch64-w64-mingw32" }) |g| {
         const d = try compilerArgs(a, "cc", target.fromGnu(g).?, &.{ "-shared", "a.o", "-o", "a.dll", "-Wl,--out-implib,liba.dll.a" });
         try testing.expectEqualStrings("-s", d[d.len - 1]);
@@ -606,7 +607,19 @@ test "executable links (and Windows DLLs) without debug info get -s; compiles, -
     }
     for ([_][]const u8{ "x86_64-linux-gnu", "aarch64-apple-darwin" }) |g| {
         const d = try compilerArgs(a, "cc", target.fromGnu(g).?, &.{ "-shared", "a.o", "-o", "a.so" });
-        try testing.expectEqualStrings("a.so", d[d.len - 1]);
+        try testing.expectEqualStrings("-s", d[d.len - 1]);
+        const r = try compilerArgs(a, "cc", target.fromGnu(g).?, &.{ "-r", "a.o", "b.o", "-o", "c.o" });
+        try testing.expectEqualStrings("c.o", r[r.len - 1]);
+    }
+    // CMake's macOS shared library link: -install_name's @rpath value is no
+    // @file (zig-onetbb's libtbb, D313)
+    const cm = try compilerArgs(a, "c++", target.fromGnu("aarch64-apple-darwin").?, &.{ "-g0", "-O3", "-dynamiclib", "-Wl,-headerpad_max_install_names", "-compatibility_version", "12.0.0", "-current_version", "12.16.0", "-o", "libtbb.12.16.dylib", "-install_name", "@rpath/libtbb.12.dylib", "a.o" });
+    try testing.expectEqualStrings("-s", cm[cm.len - 1]);
+    for ([_][]const u8{ "-dynamiclib", "-bundle" }) |kind| {
+        const d = try compilerArgs(a, "cc", target.fromGnu("aarch64-apple-darwin").?, &.{ kind, "a.o", "-o", "liba.dylib" });
+        try testing.expectEqualStrings("-s", d[d.len - 1]);
+        const g = try compilerArgs(a, "cc", target.fromGnu("aarch64-apple-darwin").?, &.{ kind, "-g", "a.o", "-o", "liba.dylib" });
+        try testing.expectEqualStrings("liba.dylib", g[g.len - 1]);
     }
 }
 

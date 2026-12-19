@@ -54,7 +54,12 @@ build:
   # word (S10-F18), so it exits 0; Result.run (Emscripten) is refused.
   # A build number, not a version: the payload of 60 rebuilt packages
   # equals the published one (S10-F19).
-  number: 1
+  # 0.4.0 _2 (slice10 D313): -s also on linux and macOS shared library
+  # links without debug info (zig's runtimes carry DWARF naming the build
+  # directory), and core's value-taking option list (-install_name's
+  # @rpath value is no @file). A build number: 52 rebuilt packages, 16
+  # recipes and zig-openblas, have the published payload (S10-F26).
+  number: 2
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
