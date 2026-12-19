@@ -148,6 +148,17 @@ rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib "$z"/lib/*.so* "$z"/lib/*.dylib
 # build's absolute paths of libz.a, libbrotlidec.a, libbrotlicommon.a and
 # libzstd.a (LIBCURL_PC_LIBS_PRIVATE_LIST), so it is not relocatable.
 # CMake's own FindCURL module reads libcurl.pc.
+# what upstream's curl-config reports about this build (its own lists,
+# not its paths), for the recipe's bin/curl-config below (slice10 D316)
+case "${target_platform}" in
+  win-*) ;;
+  *)
+    cc_features=$(sh "$z/bin/curl-config" --features)
+    cc_protocols=$(sh "$z/bin/curl-config" --protocols)
+    cc_ssl=$(sh "$z/bin/curl-config" --ssl-backends)
+    cc_vernum=$(sh "$z/bin/curl-config" --vernum)
+    ;;
+esac
 rm -rf "$z/bin" "$z/share" "$z/lib/cmake/CURL"
 rmdir "$z/lib/cmake" 2>/dev/null || true
 
@@ -188,6 +199,70 @@ req=$(sed -n -E 's/^Requires: *//p' "$pcf" | tr ', ' '\n\n' | sed '/^$/d' | sort
   || { echo "zig-libcurl: unexpected Requires in libcurl.pc ($req):" >&2; cat "$pcf" >&2; exit 1; }
 zig-toolchain close-pc "$pcf"
 install -Dm644 COPYING "$z/licenses/libcurl/COPYING"
+
+# bin/curl-config on linux and macOS (slice10 D316, as gsl-config, D285):
+# CRAN's RCurl configures only through it (--cflags, --libs, --version).
+# Upstream's options, the flags from the closed libcurl.pc (the static
+# closure, -DCURL_STATICLIB) with every path relative to the script's
+# directory (zig-libs/<dir>/bin), the feature, protocol and TLS lists
+# from upstream's own curl-config of this build. Windows packages
+# configure through Makevars and get none.
+case "${target_platform}" in
+  win-*) ;;
+  *)
+    rel() { sed -e "s|$z/lib/pkgconfig/\.\./\.\.|\${prefix}|g" -e "s|$z|\${prefix}|g"; }
+    cflags=$(pkg-config --cflags libcurl | rel)
+    libs=$(pkg-config --libs libcurl | rel)
+    case "$cflags $libs" in
+      *"${PREFIX}"*|*"${BUILD_PREFIX}"*|*"${SRC_DIR}"*) echo "zig-libcurl: a build path in curl-config's flags: $cflags $libs" >&2; exit 1 ;;
+    esac
+    mkdir -p "$z/bin"
+    {
+      echo '#!/bin/sh'
+      echo '# curl-config for zig-libcurl (slice10 D316): the flags of the static'
+      echo '# libcurl.a and its closure, relative to this script (zig-libs/<dir>/bin).'
+      echo 'prefix=$(cd "$(dirname "$0")/.." && pwd -P)'
+      printf 'version="%s"\n' "${PKG_VERSION}"
+      printf 'vernum="%s"\n' "$cc_vernum"
+      printf 'cflags="%s"\n' "$cflags"
+      printf 'libs="%s"\n' "$libs"
+      printf 'features="%s"\n' "$cc_features"
+      printf 'protocols="%s"\n' "$cc_protocols"
+      printf 'ssl="%s"\n' "$cc_ssl"
+      cat <<'SCRIPT'
+usage() {
+  echo "Usage: curl-config [--built-shared] [--ca] [--cc] [--cflags] [--checkfor version] [--configure] [--features] [--help] [--libs] [--prefix] [--protocols] [--ssl-backends] [--static-libs] [--version] [--vernum]"
+}
+[ $# -gt 0 ] || { usage >&2; exit 1; }
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --built-shared) echo no ;;
+    --ca) echo "" ;;
+    --cc) echo cc ;;
+    --cflags) echo "$cflags" ;;
+    --checkfor)
+      shift; [ -n "${1:-}" ] || { usage >&2; exit 1; }
+      want=$(echo "$1" | awk -F. '{ printf "%02x%02x%02x", $1, $2, $3 }')
+      [ "$((0x$vernum))" -ge "$((0x$want))" ] || { echo "requested version $1 is newer than existing $version"; exit 1; } ;;
+    --configure) echo "" ;;
+    --features) echo "$features" ;;
+    --help) usage ;;
+    --libs|--static-libs) echo "$libs" ;;
+    --prefix) echo "$prefix" ;;
+    --protocols) echo "$protocols" ;;
+    --ssl-backends) echo "$ssl" ;;
+    --version) echo "libcurl $version" ;;
+    --vernum) echo "$vernum" ;;
+    *) usage >&2; exit 1 ;;
+  esac
+  shift
+done
+SCRIPT
+    } > "$z/bin/curl-config"
+    chmod 755 "$z/bin/curl-config"
+    echo "zig-libcurl: bin/curl-config:"; cat "$z/bin/curl-config"
+    ;;
+esac
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

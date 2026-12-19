@@ -200,6 +200,26 @@ they differ from this summary.
   otherwise it runs `$CC` (`cc` when unset) with the flags. Consumers
   put `<envdir>/zig-libs/<triple>/bin` on PATH, as for protoc. Windows
   packages have no `bin/` (their R packages configure through Makevars).
+  The same kind, from slice10 D316 (r-zig-pixi's compat rerun): zig-libpq
+  build 6 `bin/pg_config` (RPostgreSQL): no option lists BINDIR,
+  INCLUDEDIR, PKGINCLUDEDIR, LIBDIR, PKGLIBDIR, CC, CPPFLAGS, CFLAGS,
+  LDFLAGS, LIBS, VERSION (`PostgreSQL 16.10`), each also as `--<name>`;
+  `--libs` is what libpq needs besides `-lpq` (the closed libpq.pc's
+  words: -lpgcommon -lpgport, OpenSSL, system libraries). RPostgreSQL
+  itself links only `-L<libdir> -lpq`: under r-zig's R that is enough
+  (its zig-cc completes the static closure; S10-F28), another builder
+  adds `pg_config --libs` (R's LIBS). zig-mariadb-connector-c build 4 `bin/mariadb_config`
+  and the same script as `bin/mysql_config` (RMariaDB, RMySQL):
+  `--cflags` (-I include/mariadb, where mysql.h is), `--include`,
+  `--libs`, `--libs_r` (the closure), `--libs_sys`, `--version`
+  (mariadb_version.h's server version), `--cc_version` (3.2.7), `--port`,
+  `--socket`, `--plugindir`, `--variable=`. zig-libcurl build 6
+  `bin/curl-config` (RCurl): `--cflags` (with -DCURL_STATICLIB),
+  `--libs` and `--static-libs` (the closure), `--version` (`libcurl
+  8.18.0`), `--vernum`, `--checkfor`, `--features`, `--protocols`,
+  `--ssl-backends` (upstream's curl-config of the same build),
+  `--built-shared` (no), `--prefix`, `--ca` and `--configure` (empty),
+  `--cc` (`cc`).
 - zig-cmake ships the cmake program (slice10 D287): `bin/cmake`
   (`.exe` on Windows) and `share/cmake-<maj>.<min>/{Modules,Templates}`
   (CMake finds them as its CMAKE_ROOT next to bin/), licenses/cmake/

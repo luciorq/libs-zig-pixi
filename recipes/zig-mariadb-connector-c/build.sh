@@ -194,5 +194,74 @@ else
 fi
 install -Dm644 COPYING.LIB "$z/licenses/mariadb-connector-c/COPYING.LIB"
 
+# bin/mariadb_config and bin/mysql_config on linux and macOS (slice10
+# D316, as gsl-config, D285): CRAN's RMariaDB and RMySQL configure through
+# them (--cflags, --libs), mariadb_config first. Upstream's options, the
+# flags from the closed libmariadbclient.pc (the static closure) with every
+# path relative to the script's directory (zig-libs/<dir>/bin), the
+# version, port, socket and plugin directory from mariadb_version.h.
+# mysql_config is the same script. Windows packages configure through
+# Makevars.win (pkg-config) and get none.
+case "${target_platform}" in
+  win-*) ;;
+  *)
+    rel() { sed -e "s|$z/lib/pkgconfig/\.\./\.\.|\${prefix}|g" -e "s|$z|\${prefix}|g"; }
+    cflags=$(pkg-config --cflags libmariadbclient | rel)
+    libs=$(pkg-config --libs libmariadbclient | rel)
+    case "$cflags $libs" in
+      *"${PREFIX}"*|*"${BUILD_PREFIX}"*|*"${SRC_DIR}"*) echo "zig-mariadb-connector-c: a build path in mariadb_config's flags: $cflags $libs" >&2; exit 1 ;;
+    esac
+    hv() { sed -n -E "s/^#define[[:space:]]+$1[[:space:]]+\"?([^\"]*)\"?[[:space:]]*\$/\1/p" "$h"; }
+    sv=$(hv MARIADB_CLIENT_VERSION_STR); port=$(hv MARIADB_PORT); sock=$(hv MARIADB_UNIX_ADDR)
+    [ -n "$sv" ] && [ -n "$port" ] && [ -n "$sock" ] \
+      || { echo "zig-mariadb-connector-c: version, port or socket missing in $h" >&2; exit 1; }
+    mkdir -p "$z/bin"
+    {
+      echo '#!/bin/sh'
+      echo '# mariadb_config (and mysql_config) for zig-mariadb-connector-c (slice10'
+      echo '# D316): the flags of the static libmariadbclient.a and its closure,'
+      echo '# relative to this script (zig-libs/<dir>/bin).'
+      echo 'prefix=$(cd "$(dirname "$0")/.." && pwd -P)'
+      printf 'version="%s"\n' "$sv"
+      printf 'cc_version="%s"\n' "${PKG_VERSION}"
+      printf 'port="%s"\n' "$port"
+      printf 'socket="%s"\n' "$sock"
+      printf 'cflags="%s"\n' "$cflags"
+      printf 'libs="%s"\n' "$libs"
+      cat <<'SCRIPT'
+plugindir="$prefix/lib/mariadb/plugin"
+# (the patterns' leading parenthesis: macOS's /bin/sh, bash 3.2, cannot
+# parse a case pattern's lone ) inside $(...))
+include=$(for w in $cflags; do case "$w" in (-I*) printf '%s ' "$w" ;; esac; done)
+libs_sys=$(for w in $libs; do case "$w" in (-L*|-lmariadbclient) ;; (*) printf '%s ' "$w" ;; esac; done)
+usage() {
+  echo "Usage: $(basename "$0") [--cflags] [--include] [--libs] [--libs_r] [--libs_sys] [--plugindir] [--socket] [--port] [--version] [--cc_version] [--variable=pkgincludedir|pkglibdir|plugindir]"
+}
+[ $# -gt 0 ] || { usage >&2; exit 1; }
+for a in "$@"; do
+  case "$a" in
+    --cflags) echo "$cflags" ;;
+    --include) echo "${include% }" ;;
+    --libs|--libs_r) echo "$libs" ;;
+    --libs_sys) echo "${libs_sys% }" ;;
+    --plugindir|--variable=plugindir) echo "$plugindir" ;;
+    --socket) echo "$socket" ;;
+    --port) echo "$port" ;;
+    --version) echo "$version" ;;
+    --cc_version) echo "$cc_version" ;;
+    --variable=pkgincludedir) echo "$prefix/include/mariadb" ;;
+    --variable=pkglibdir) echo "$prefix/lib" ;;
+    --help) usage ;;
+    *) usage >&2; exit 1 ;;
+  esac
+done
+SCRIPT
+    } > "$z/bin/mariadb_config"
+    chmod 755 "$z/bin/mariadb_config"
+    cp "$z/bin/mariadb_config" "$z/bin/mysql_config"
+    echo "zig-mariadb-connector-c: bin/mariadb_config:"; cat "$z/bin/mariadb_config"
+    ;;
+esac
+
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance
