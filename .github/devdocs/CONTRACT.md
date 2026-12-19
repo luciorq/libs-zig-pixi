@@ -14,9 +14,10 @@ they differ from this summary.
 - Channel: prefix.dev `universe` (`https://prefix.dev/universe`), public,
   no login for downloads (m5/PLAN.md M5-F25). universe has no base
   relation, so a consumer lists it before conda-forge (DESIGN.md 2).
-- Names: `zig-<upstream name>` (CONVENTIONS.md). Built today for win-64
-  and win-arm64: zig-zlib, zig-sqlite, zig-expat, zig-openssl,
-  zig-abseil, zig-onetbb, zig-geos, zig-proj, zig-gdal; from slice 2
+- Names: `zig-<upstream name>` (CONVENTIONS.md). Every library is built
+  for all six subdirs except zig-libgnurx (win-64 and win-arm64 only;
+  slice10 D304). By slice: first slice zig-zlib, zig-sqlite,
+  zig-expat, zig-openssl, zig-abseil, zig-onetbb, zig-geos, zig-proj, zig-gdal; from slice 2
   batch 1 (slice2/PLAN.md) also zig-gmp (with gmpxx), zig-mpfr,
   zig-glpk; from batch 2 zig-nlopt, zig-udunits2; from batch 3 zig-gsl
   (libgsl.a and GSL's own CBLAS, libgslcblas.a); zig-libpq (libpq.a with
@@ -71,9 +72,17 @@ they differ from this summary.
   zig-libssh2, zig-libidn2, zig-libpsl, zig-libcurl, zig-freetype,
   zig-harfbuzz, zig-fontconfig, zig-cairo, zig-libjpeg, zig-libwebp,
   zig-libtiff, zig-libxml2; new: zig-libffi 3.8.3, zig-icu 78.3,
-  zig-glib 2.88.4, zig-pango 1.58.3, zig-ncurses 6.6, zig-readline 8.3.
-  The other recipes are still Windows-only until ported.
-  From slice 10 (slice10/PLAN.md) zig-openblas 0.3.34 (BLAS and CBLAS,
+  zig-glib 2.88.4, zig-pango 1.58.3, zig-ncurses 6.6, zig-readline 8.3;
+  later in slice 7 the recipes of slices 1 to 6 were ported to the six
+  subdirs too (D204-D214). From slice 8 (slice8/PLAN.md) zig-libltdl 2.6.2 (libltdl.pc),
+  the gpgme stack zig-libgpg-error 1.62, zig-libassuan 3.0.2,
+  zig-libgcrypt 1.12.5 and zig-gpgme 2.3.1 (section 2), zig-libuv 1.53.0
+  (libuv.pc, libuv-static.pc; D239). From slice 9 (slice9/PLAN.md)
+  zig-imagemagick 6.9.13-63 Q16 (MagickCore, MagickWand, Magick++;
+  section "zig-imagemagick") with zig-libde265 1.1.3, zig-x265 4.2,
+  zig-aom 3.15.3, zig-libheif 1.23.7 and zig-libraw 0.22.3 (libraw.pc,
+  libraw_r.pc). From slice 10 (slice10/PLAN.md) zig-cmake 4.4.5 (the
+  cmake program, section 2; D287) and zig-openblas 0.3.34 (BLAS and CBLAS,
   DYNAMIC_ARCH, pthreads; openblas.pc, openblas_zig.pc and the one
   shared library, section "zig-openblas" below; D297-D303), all six
   subdirs.
@@ -127,7 +136,9 @@ they differ from this summary.
   without the floor (D171; CONVENTIONS.md; recipes' `zdir` and `sub`;
   toolchain/src/target.zig).
 - `include/`; `lib/lib<n>.a` only: every recipe test asserts no `.dll`,
-  `.dll.a` or `.lib` (a ported recipe also no `.so*` or `.dylib`); build scripts remove `.exe` (except zig-protobuf's
+  `.dll.a` or `.lib` (on linux and macOS also no `.so*` or `.dylib`),
+  except zig-openblas's one shared library and its import library
+  (section "zig-openblas"); build scripts remove `.exe` (except zig-protobuf's
   protoc and zig-cmake's cmake, below), `bin/` (except the config scripts
   and cmake, below) and GDAL's
   plugin directory, asserted in zig-gdal (all), zig-proj (`.exe`) and
@@ -550,11 +561,11 @@ Written by `zig-toolchain close-pc` (toolchain/src/closepc.zig):
   and pkgtest2's smoke links do too. A consumer that links with raw
   conda-forge zig adds the object itself (`zig build-obj -target
   x86_64-windows-gnu setjmp.zig`). aarch64 Windows needs nothing.
-- Built and published with conda-forge zig (exact pin in variants.yaml;
-  after slice 7 is published, development builds move to upstream
-  ziglang and conda-forge zig is the once-per-wave check, D194);
-  every recipe also builds with upstream ziglang in the gated
-  `upstream-zig` leg, which never publishes.
+- Built and published with upstream zig 0.17.1, the ziglang.org archive,
+  sha256 pinned (slice8 D242, D250; each package's
+  `provenance/zig-<pkg>.txt` names it); every recipe also builds with
+  conda-forge's zig (exact pin in variants.yaml) in the gated
+  `conda-forge-zig` leg, which never publishes.
 
 ## 5. Versions, run_exports, build numbers
 
@@ -570,7 +581,10 @@ Written by `zig-toolchain close-pc` (toolchain/src/closepc.zig):
   subdirs (CONVENTIONS.md; R15). The publish job fails when a published
   file's `info/recipe` files or test files differ from the new build
   without a bump (m5/PLAN.md D96); a `toolchain/` change is caught by the
-  `zig_toolchain` bump instead (D100).
+  `zig_toolchain` bump instead (D100), unless rebuilt packages show the
+  same payload as the published ones, when only zig-toolchain's build
+  number is bumped (slice8 D266, slice10 D307: zig-toolchain-core v0.5.1
+  as 0.4.0 _1).
 
 ## 6. What r-zig-pixi does with them (consumer side)
 
@@ -597,7 +611,9 @@ Build 17 (2026-12-12, r-zig-pixi run 48990738855; win-64 r-zig-slim
 `hb04b5bb_17`, r-zig-toolchain `h1dde4a1_17`; win-arm64 `he73fba8_17`,
 `h148761a_17`) adds zig-toolchain-core's setjmp shim to rzig's x86_64
 Windows links (register M-3), which zig-* archives built with upstream
-zig need (slice8 D250). This repo's r-consumer pins `*_17` (slice8 D251).
+zig need (slice8 D250). This repo's r-consumer pinned `*_17` (slice8
+D251) and pins `*_18` since 2026-12-17, when r-zig deleted builds 15 to
+17 from universe (slice10 D289).
 
 - rzig (`zigbuild/tools/rzig/environment.zig`), environment order: R's
   own env's `zig-libs/<triple>` (when it exists), R's env, the
@@ -658,8 +674,8 @@ libcurl's undefined symbols;
 its name: Rhtslib names `-lregex`, rzig never drops it, and a missing
 archive is a link error (lld: unable to find library -lregex).
 
-- zig-font-ttf-liberation (planned for r-zig build 16, else 17; slice6
-  S6-F3, as r-zig-pixi described it): on every OS, R's own graphics
+- zig-font-ttf-liberation (from r-zig build 16, 2026-12-07; slice6
+  S6-F3; r-zig B16-D39 to D44, D47): on every OS, R's own graphics
   devices use the bundled Liberation fonts for sans, serif and mono
   unless `R_ZIG_SYSTEM_FONTS=true`. On Windows R loads
   `<prefix>\fonts\liberation\*.ttf` privately
@@ -668,7 +684,7 @@ archive is a link error (lld: unable to find library -lregex).
   fonts and includes the alias file. R packages that use fontconfig
   (Cairo, unigd, systemfonts) keep their own fonts (r-zig B16-D42).
 
-### Unix (linux, macOS), from r-zig build 16 (T9; build 17 if slice 7 is not on universe by then)
+### Unix (linux, macOS), from r-zig build 16 (T9)
 
 Text from r-zig-pixi-ed (2026-12-06). Its user confirmed the switch,
 its name and -lc++ on C links, and removed R_ZIG_SYSTEM_LIBS
@@ -696,14 +712,28 @@ its name and -lc++ on C links, and removed R_ZIG_SYSTEM_LIBS
   only puts the env's libraries before zig-libs. Otherwise libc++ is
   rzig's only linux C++ runtime (no build option). From r-zig build
   18 `R_ZIG_SYSTEM_LIBS` is gone (rzig warns when it is set).
-- Not in build 16: R itself (libR, its modules) still links its
-  conda-forge/vendored libraries; moving R's own build to zig-*
-  (readline with `-lncursesw`) is wave 17.
+- R itself: from r-zig build 17 on unix (wave 17, "one R") and build
+  18 on Windows (wave 18), build.zig links libs' static zig-* archives
+  by path into libR, internet, grDevices, utils and the cairo module
+  (unix cairo.so, Windows winCairo.dll; on Windows also Riconv.dll from
+  zig-libiconv). Their licences go to the packages'
+  info/licenses/zig-libs. Build 19's host set is zig-zlib, zig-bzip2,
+  zig-xz, zig-zstd, zig-pcre2 10.47, zig-libiconv, zig-libcurl, zig-icu
+  78.3, zig-libdeflate, zig-libpng, zig-libjpeg, zig-libtiff, zig-cairo,
+  zig-pango, zig-harfbuzz, zig-fontconfig, zig-freetype, zig-glib, plus
+  zig-libxml2 and zig-libuv for packages. readline: builds 17 and 18
+  had no readline (the published R is the slim variant); from build 19
+  (merged 2026-12-19, r-zig PR #88, not yet released) unix links
+  zig-readline and zig-ncurses statically into libR. (Text from r-zig-pixi,
+  2026-12-19, checked against r-zig's recipe at builds 16 to 19:
+  1de5d01, be37986, b70fdcf, e5753e9.)
 
 ## 7. Testing responsibilities
 
 - libs-zig-pixi verifies a build before it is published: recipe tests
-  and `tests/pkgtest.zig` on linux and on Windows of both arches, and
+  (`tests/pkgtest2.zig`; zig-libgnurx `tests/pkgtest.zig`) on each
+  subdir's own runner (Windows x86_64 and arm64, linux x86_64 and
+  aarch64, macOS x86_64 and arm64), and
   (from slice 2 on, DESIGN.md 9.1 item 4) R packages built from source
   against the new packages with r-zig from universe: the `r-consumer`
   job (build.yml; slice2/PLAN.md D113), `tests/r/install.R` then
@@ -712,7 +742,7 @@ its name and -lc++ on C links, and removed R_ZIG_SYSTEM_LIBS
   textshaping, ragg, xml2, hdf5r, ncdf4, RNetCDF, protolite, RProtoBuf,
   on both arches; RPostgres' queries against a throwaway PostgreSQL
   server on win-64), with r-zig-slim and r-zig-toolchain pinned to
-  build 14 (slice2 D116, slice3 D133, D134). The publish job needs it, and it fails the
+  build 18 (slice2 D116, slice3 D133, D134, slice10 D289). The publish job needs it, and it fails the
   run.
 - r-zig-pixi verifies the published builds in its stress suite after it
   updates its lock, and reports anything that breaks this contract to

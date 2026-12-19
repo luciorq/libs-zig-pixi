@@ -283,7 +283,8 @@ fn runTool(init: std.process.Init, c: Call, rest: []const []const u8) !u8 {
                 else => |e| return e,
             };
             zig_env = s.env;
-            break :blk try flags.compilerArgs(a, lang, c.target, s.words);
+            // a query's target without the glibc floor (M-21)
+            break :blk try flags.compilerArgs(a, lang, shared.queryTarget(c.target, s.words), s.words);
         },
         .ar => try mem.concat(a, []const u8, &.{ &.{"ar"}, rest }),
         .ranlib => try mem.concat(a, []const u8, &.{ &.{"ranlib"}, rest }),

@@ -3,5 +3,5 @@
 # CI runs `zig run zig-toolchain-core/tools/tree-hash.zig -- zig-toolchain-core`
 # and compares the result with `tree`. To update: replace the directory
 # with the new release's whole tree (with .gitattributes), set both lines.
-tag v0.3.3
-tree 3536cd04e05472f9b07104a4f1f24321ac79917b22cd4183e0be0191989c0388
+tag v0.5.1
+tree 9f02140d3600cd87618300f1d4803b4044d5def2c2890f8423cc8f982925f231

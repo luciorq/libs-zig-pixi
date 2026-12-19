@@ -1,6 +1,6 @@
 # Project conventions
 
-Rules that hold across branches. The design is in `DESIGN.md` here; each branch keeps its own record in `.github/devdocs/<branch>/PLAN.md`. Rules carried over from r-zig-pixi's `.github/devdocs/CONVENTIONS.md` and its standing decisions.
+Rules that hold across branches. The design is in `DESIGN.md` here, the promises to consumers in `CONTRACT.md`, the zig toolchain register shared with r-zig-pixi and flang-pixi in `ZIG-TOOLCHAIN.md`; each branch keeps its own record in `.github/devdocs/<branch>/PLAN.md`. Rules carried over from r-zig-pixi's `.github/devdocs/CONVENTIONS.md` and its standing decisions.
 
 ## Git
 
@@ -28,21 +28,22 @@ No agent-instruction file (such as `AGENTS.md`) anywhere in the repo. Rules go h
 
 ## Decisions and findings
 
-- Every question to the user is a lettered menu with the recommended option marked ★, never open-ended. The user may answer with a shortcut ("all recommended except D3B").
+- Every question to the user is a lettered menu with the recommended option marked (`*` in records), never open-ended. The user may answer with a shortcut ("all recommended except D3B").
 - Every decision goes into the branch `PLAN.md` "Decisions" section: the question, the options, the choice, the reason, who (user, or "default (user may revisit)") and the date, with the user's words when given. Design-wide decisions also go into `DESIGN.md`.
 - Every finding goes into the branch `PLAN.md` "Findings" section: one entry per fact, with evidence (command and an output excerpt, file:line, run id), the date, and a tag: **V** verified, **I** inferred, **A** assumption. Each `PLAN.md` keeps a "Not verified" list.
 - Secrets and tokens are never printed or recorded.
 
 ## Both zigs
 
-- Published packages are built with conda-forge `zig ==0.17.1`. Upstream zig (PyPI `ziglang`, byte-identical to ziglang.org) is the reference.
-- The gated CI leg (`full-ci` label or dispatch) rebuilds the packages with upstream zig through `ZIG_BIN` and checks that R packages link against them. Those artifacts are never uploaded.
-- Every `build.sh` checks `"${ZIG_BIN:-zig}" version` against the variant's zig and prints one line `<pkg>: ZIG_BIN='<value>' zig version: <v> (<path>)`; CI lists those lines and fails unless each names the env's zig (`.github/actions/which-zig`, m0 D25, D41). In build.yml the gated leg also runs on the `upstream-zig` label.
+- Published packages are built with upstream zig 0.17.1: the ziglang.org archive, sha256 pinned, fetched into `.zig-upstream/` and passed as `ZIG_BIN` (slice8 D242, D250). Upstream zig (PyPI `ziglang` is byte-identical to the ziglang.org build) is the reference. Each package records the zig that built it in `zig-libs/<dir>/provenance/<pkg>.txt`.
+- The gated CI leg (a pull request labelled `conda-forge-zig` or `full-ci`, or a dispatch with `conda_forge_zig`) rebuilds the packages with conda-forge's `zig ==0.17.1` (the `conda-forge-zig` pixi env, `ZIG_BIN` empty). Those artifacts are never uploaded.
+- Every `build.sh` checks `"${ZIG_BIN:-zig}" version` against the variant's zig and prints one line `<pkg>: ZIG_BIN='<value>' zig version: <v> (<path>)`; CI lists those lines and fails unless each names the env's zig (`.github/actions/which-zig`, m0 D25, D41).
 - A failure under upstream zig is fixed in the design. A conda-forge quirk gets only a small, isolated, removable workaround inside `zig-toolchain`, never a design change.
 
 ## Versions and build numbers
 
 - zig is pinned exactly (`==0.17.1`) in `variants.yaml` and again in `zig-toolchain`. A zig bump rebuilds every package and bumps every build number.
+- A change to `toolchain/` bumps `zig_toolchain` in `variants.yaml` (it is in every build string's hash, so every package is rebuilt), unless rebuilt packages show the same payload as the published ones: then only zig-toolchain's build number is bumped (slice8 D266, slice10 D307).
 - Bump a package's build number on any change to its recipe, the zig pin, or a dependency's version. `--skip-existing` keys on the build string, so an unbumped rebuild is silently skipped at upload.
 - One build number per package across all subdirs (`zig-toolchain check-alignment`).
 - Build strings are `zig_<hash>_<build_number>`.
@@ -50,8 +51,8 @@ No agent-instruction file (such as `AGENTS.md`) anywhere in the repo. Rules go h
 ## Packages
 
 - Names are `zig-<upstream name>`.
-- Static archives `lib<n>.a` only: no DLL, no `lib<n>.dll.a`, no `<n>.lib`. The recipe test asserts their absence.
-- Everything installs under `<envdir>/zig-libs/<dir>/` (`<envdir>` = `$PREFIX/Library` on Windows, `$PREFIX` on linux and macOS; `<dir>` is zig's triple without the glibc/macOS floor, slice7 D168, D171). A recipe ported to linux and macOS (slice 7) is built for all six subdirs with one build number, its context maps `target_platform` to `zt` (the -target) and `zdir`, and its tests run `tests/pkgtest2.zig` (D177). The one exception is a noarch data package that follows conda-forge's layout for its kind (zig-font-ttf-liberation: `fonts/`, `etc/fonts/conf.avail/`; CONTRACT.md 2, slice6 D162). No file in common with any conda-forge package; no header name that zig itself ships.
+- Static archives `lib<n>.a` only: no DLL, no `lib<n>.dll.a`, no `<n>.lib`, no `.so` or `.dylib`. The recipe test asserts their absence. One exception: zig-openblas also ships the one shared library R's BLAS dispatcher loads (`libopenblas_zig`, its import library on Windows; CONTRACT.md "zig-openblas", slice8 D275).
+- Everything installs under `<envdir>/zig-libs/<dir>/` (`<envdir>` = `$PREFIX/Library` on Windows, `$PREFIX` on linux and macOS; `<dir>` is zig's triple without the glibc/macOS floor, slice7 D168, D171). Every library recipe is built for all six subdirs with one build number: its context maps `target_platform` to `zt` (the -target) and `zdir`, and its tests run `tests/pkgtest2.zig` (slice7 D177). Only zig-libgnurx (regex for Windows) is built for win-64 and win-arm64 alone; its test still runs the frozen `tests/pkgtest.zig`, which is how the planner tells it apart (slice10 D304). The one exception is a noarch data package that follows conda-forge's layout for its kind (zig-font-ttf-liberation: `fonts/`, `etc/fonts/conf.avail/`; CONTRACT.md 2, slice6 D162). No file in common with any conda-forge package; no header name that zig itself ships.
 - Host requirements contain only zig-* packages.
 - Licence files in `about.license_file` and under `zig-libs/<triple>/licenses/<pkg>/`.
 
@@ -66,13 +67,14 @@ Written by `zig-toolchain close-pc` after install:
 ## Tooling
 
 - Simplicity first: one build path, minimal shell trickery. Workarounds go into the `zig-toolchain` program, not into more bash or post-processing.
-- Tools are written in Zig (subcommands of `zig-toolchain` or a small Zig tool), not Python or assembly. `llvm-nm` is allowed in the build/test env only, since zig has no `nm`.
+- Tools are written in Zig (subcommands of `zig-toolchain` or a small Zig tool), not Python or assembly. `llvm-nm` is allowed in the build/test env only, since zig has no `nm`. CI glue under `.github/scripts/` (plan-recipes.py, manifest.py, macos-weak.py, canonicalize.sh, fetch-zig.sh) runs in CI and pixi tasks only, never inside a package build.
+- The wrapper rules shared with r-zig-pixi and flang-pixi are zig-toolchain-core (https://github.com/luciorq/zig-toolchain-core), checked in under `toolchain/vendor/zig-toolchain-core/` as a byte copy of a signed tag; `toolchain/vendor/zig-toolchain-core.txt` records the tag and tree hash, which `recipes/zig-toolchain/build.sh` checks. A problem in a shared rule is fixed in zig-toolchain-core (a pull request there, a new tag, then each repository re-vendors), never by a workaround in this repo's wrapper (the users' rule, 2026-12-19). Never build or test inside the vendored directory: its caches would change the tree hash. Behaviour is recorded by row id in `ZIG-TOOLCHAIN.md`.
 - Each recipe uses the library's own build system; zig ports are references or fallbacks, each recorded in PLAN.md.
 
 ## Environments and scratch
 
 - pixi envs stay small. Do not write `pixi.lock` from CI or from parallel test agents; a lock change is its own reported step.
-- Large scratch (rattler-build output, caches, downloads) on the build host goes under `/data/gamma/luciorq/workspaces/temp/r-zig-pixi/<task>/`, with `RATTLER_CACHE_DIR` and `ZIG_GLOBAL_CACHE_DIR` there.
+- Large scratch (rattler-build output, caches, downloads) on the build host goes under `/data/gamma/luciorq/workspaces/temp/libs-zig-pixi/<task>/` (worktrees under its `wt/`), with `RATTLER_CACHE_DIR` and `ZIG_GLOBAL_CACHE_DIR` there.
 
 ## Publishing
 
