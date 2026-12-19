@@ -201,8 +201,13 @@ they differ from this summary.
   packages have no `bin/` (their R packages configure through Makevars).
 - zig-cmake ships the cmake program (slice10 D287): `bin/cmake`
   (`.exe` on Windows) and `share/cmake-<maj>.<min>/{Modules,Templates}`
-  (CMake finds them as its CMAKE_ROOT next to bin/), licenses/cmake/; not
-  ctest, cpack, ccmake, cmake-gui or the Help pages. Static (zig's libc++
+  (CMake finds them as its CMAKE_ROOT next to bin/), licenses/cmake/
+  (from build 1, slice10 D310, also the texts of the code CMake compiles
+  from its own tree: cmsys, KWIML, cmjsoncpp, cmlibrhash, cmcppdap, cmelf
+  and on Windows cmvssetup, one subdirectory each); not ctest, cpack,
+  ccmake, cmake-gui or the Help pages. No run dependencies from build 1
+  (D310): the zig-* libraries are linked in, so an env with zig-cmake
+  alone holds no other zig-* package. Static (zig's libc++
   and the zig-* libraries linked in), so it loads system libraries only:
   linux libc, libm, libpthread, libdl and the loader, nothing newer than
   GLIBC_2.17; Windows system DLLs and the UCRT's api-ms-win-* sets;

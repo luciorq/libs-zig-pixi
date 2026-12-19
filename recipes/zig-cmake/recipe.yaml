@@ -34,7 +34,9 @@ source:
       - patches/0001-macos-without-corefoundation.patch
 
 build:
-  number: 0
+  # 1 (slice10 D310): the bundled libraries' licence texts, no run
+  # dependencies
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   # bin/cmake links no library of the env (static libc++ and zig-*
   # libraries; system libraries only), so nothing to relocate, and the
@@ -70,6 +72,20 @@ requirements:
     - zig-xz
     - zig-bzip2
     - zig-nghttp2
+  # bin/cmake links them all statically and reads no file of theirs at run
+  # time, so none becomes a run dependency (slice10 D310; r-zig-pixi asked
+  # 2026-12-19: an env with cmake alone stays small)
+  ignore_run_exports:
+    by_name:
+      - zig-libcurl
+      - zig-libarchive
+      - zig-libuv
+      - zig-expat
+      - zig-zlib
+      - zig-zstd
+      - zig-xz
+      - zig-bzip2
+      - zig-nghttp2
 
 tests:
   - package_contents:
@@ -79,6 +95,13 @@ tests:
           - ${{ sub }}/share/cmake-4.4/Modules/FindZLIB.cmake
           - ${{ sub }}/share/cmake-4.4/Templates/**
           - ${{ sub }}/licenses/cmake/LICENSE.rst
+          - ${{ sub }}/licenses/cmake/cmsys/Copyright.txt
+          - ${{ sub }}/licenses/cmake/KWIML/Copyright.txt
+          - ${{ sub }}/licenses/cmake/cmjsoncpp/LICENSE
+          - ${{ sub }}/licenses/cmake/cmlibrhash/COPYING
+          - ${{ sub }}/licenses/cmake/cmcppdap/LICENSE
+          - ${{ sub }}/licenses/cmake/cmcppdap/NOTICE
+          - ${{ sub }}/licenses/cmake/cmelf/LICENSE
         not_exists:
           - ${{ sub }}/bin/ctest*
           - ${{ sub }}/bin/cpack*
@@ -112,7 +135,11 @@ tests:
 
 about:
   homepage: https://cmake.org/
-  license: BSD-3-Clause
+  # CMake, and the code it compiles from its own tree (D310): KWSys and
+  # KWIML BSD-3-Clause, librhash 0BSD, jsoncpp MIT (or public domain),
+  # cppdap Apache-2.0, the ELF headers BSD-2-Clause; on Windows also
+  # Microsoft's Setup.Configuration.h (MIT). Texts: licenses/cmake/<lib>/
+  license: BSD-3-Clause AND 0BSD AND MIT AND Apache-2.0 AND BSD-2-Clause
   license_file: LICENSE.rst
   summary: CMake (the cmake program and its modules) built with zig, static, system libraries only (private zig-libs sub-prefix)
   repository: https://gitlab.kitware.com/cmake/cmake

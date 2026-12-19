@@ -57,6 +57,7 @@ What each CRAN package calls (their configure scripts, CRAN sources of
 | D307 | How zig-toolchain's change (queries only) reaches the packages: variants.yaml asks a zig_toolchain version bump for any wrapper change (every package rebuilt and republished); D266 used a build number when no library changed | a * check first: every linux/macOS recipe built on omega with the new toolchain, each package's sha256 against the published file of the same name; all equal: build number (0.4.0 _1), else version (0.5.0); b version now; c build number now | a, user 2026-12-19; the user then narrowed it to a few important recipes (17 recipes, 60 packages) | Windows cannot change (no glibc floor; the strip rule is linux/macOS only); a package's whole sha256 always differs (provenance names the core release), so the payload is compared; result S10-F19: build number 0.4.0 _1 | user |
 | D308 | The shared register (D245, D302): .github/devdocs/ZIG-TOOLCHAIN.md | a * r-zig-pixi's merged register v3 copied unchanged (ASCII spelling), the core release table from core's git log, rows ZT-175 (M-21), ZT-176 (S10-F18), ZT-177 (S10-F17) after v3 (r-zig-pixi: free ids, nothing in its tree after ZT-174) | a, default 2026-12-19 | D302's plan; every v3 row checked unchanged (126 of 126) | default |
 | D309 | zig-libgnurx (Windows only) in `pixi run build-libs <linux or macOS subdir>`: its recipe had no skip, so the task built a Windows archive under that subdir (S10-F20) | a * `build: skip: [not win]` in the recipe (build number 3; the Windows payload is unchanged) and canonicalize.sh accepts "no package" only when rattler-build renders the recipe as skipped for that subdir; b leave it recorded; c a Windows-only list in pixi.toml | a, user 2026-12-19 ("Update zig-libgnurx if needed") | the recipe states its own platforms; any other missing package still fails canonicalize.sh | user |
+| D310 | r-zig-pixi's zig-cmake requests (One R session, 2026-12-19): 1 the licence texts of the code CMake compiles from its own tree, 2 the recipe repository and commit in about.json, 3 the static archives the linker took, 4 no run dependencies (bin/cmake is static) | a * build 1 with 1 and 4: licenses/cmake/<lib>/ for cmsys (KWSys), KWIML, cmjsoncpp, cmlibrhash, cmcppdap (LICENSE and NOTICE), cmelf (the BSD-2-Clause header comment; cmELF.cxx is compiled on every OS) and on Windows cmvssetup (Microsoft's MIT header comment), and `ignore_run_exports` for the nine zig-* host libraries; existing paths unchanged; b also 3, a link-map list in provenance; c also 2 for every recipe (no zig-* recipe records it today); d not now | a, user 2026-12-19 | every other bundled library is off (CMAKE_USE_SYSTEM_*=ON) and the zig-* archives carry their own licences; CMake's install rules put the same texts under doc/cmake (cmsys/Copyright.txt, cmcppdap/NOTICE, cmlibrhash/COPYING); 2 is a repo-wide change and 3 adds a link-map step for one consumer's record | user |
 
 ## Plan
 
@@ -485,3 +486,21 @@ ECB (FIPS-197 C.1), CBC both ways (SP800-38A F.2.1, F.2.2) and CTR
 which keeps their blocks; zig-openblas lost blocks reached only by
 falling through (its .L101). Scripts: scratchpad machoscan.sh,
 arflags.py.
+
+**S10-F23 V. The config scripts r-zig-pixi asked for again (2026-12-19)
+were already on universe (D285, S10-F1).** r-zig-pixi asked for gsl-config, h5cc and
+nc-config and cited zig-gsl _2, zig-hdf5 _2 and zig-netcdf _3 with no bin/: it had sorted
+universe by timestamp, and the reproducible builds all carry 1700000000000. The published
+zig-gsl 2.7.1 _3, zig-hdf5 1.12.1 _3 and zig-netcdf 4.9.2 _5 (linux-64, linux-aarch64,
+osx-64, osx-arm64) ship the three scripts. The CRAN configure scripts were read again
+(gsl 2.1-9, ncdf4 1.24, hdf5r 1.3.16; the same calls as listed under Why). S10-F1 used
+conda-forge's R and gcc; this check used r-zig's R. On omega linux-64, in `pixi exec`
+with r-zig-slim and r-zig-toolchain 4.6.2 *_18 and only zig-gsl, zig-hdf5 and zig-netcdf
+for the libraries, R CMD's PATH found zig-libs/x86_64-linux-gnu/bin/gsl-config, and the
+three packages installed from source and loaded: bessel_J0(1) = 0.7651976866, a deflated
+netCDF-4 variable and an HDF5 matrix written and read back. Each package's .so needs only
+libc, libm, libdl and libpthread. Windows has no scripts: the three
+packages build there through Makevars.win (hdf5r's configure.win is empty), so the
+user's "all six subdirs" needs no change. The same check on omicron osx-arm64
+(~/.pixi/libs-cfgcheck) gives the same results; each .so needs only libR.dylib and
+libSystem.
