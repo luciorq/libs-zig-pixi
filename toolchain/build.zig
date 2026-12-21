@@ -58,6 +58,24 @@ pub fn build(b: *std.Build) void {
     });
     b.getInstallStep().dependOn(&b.addInstallFile(shim.getEmittedBin(), "lib/zig-toolchain/x86_64-windows-gnu/setjmp-shim.o").step);
 
+    // the dso_fini object that the wrappers put first on every linux-gnu
+    // shared link (zig-toolchain-core's src/shim/dso_fini.zig, slice10
+    // D323, S10-F32), one per linux arch, built as that repository's
+    // build.zig builds it: ReleaseSmall, stripped, position independent
+    for ([_]std.Target.Cpu.Arch{ .x86_64, .aarch64 }) |arch| {
+        const fini = b.addObject(.{
+            .name = "dso_fini",
+            .root_module = b.createModule(.{
+                .root_source_file = b.path("vendor/zig-toolchain-core/src/shim/dso_fini.zig"),
+                .target = b.resolveTargetQuery(.{ .cpu_arch = arch, .os_tag = .linux, .abi = .gnu }),
+                .optimize = .ReleaseSmall,
+                .strip = true,
+                .pic = true,
+            }),
+        });
+        b.getInstallStep().dependOn(&b.addInstallFile(fini.getEmittedBin(), b.fmt("lib/zig-toolchain/{t}-linux-gnu/dso_fini.o", .{arch})).step);
+    }
+
     const tests = b.addTest(.{ .root_module = mod });
     const run_tests = b.addRunArtifact(tests);
     b.step("test", "Run the unit tests").dependOn(&run_tests.step);

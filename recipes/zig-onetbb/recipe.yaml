@@ -1,11 +1,13 @@
-# zig-onetbb: oneTBB (the tbb library only), static, for Windows (win-64,
-# win-arm64), linux (linux-64, linux-aarch64) and macOS (osx-64,
+# zig-onetbb: oneTBB (tbb and, from build 5, tbbmalloc), static, and from
+# build 5 also shared under lib/shared/ for RcppParallel (slice10 D312),
+# for Windows (win-64, win-arm64), linux (linux-64, linux-aarch64) and macOS (osx-64,
 # osx-arm64), cross-built on linux with zig-toolchain, libc++ as zig links
 # it on every OS (slice7 D170). Installed under the private sub-prefix
 # zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7 D168):
 # lib/libtbb12.a on Windows (terra links -ltbb12), lib/libtbb.a on linux and
 # macOS (oneTBB's unix name, tbb.pc -ltbb), include/{tbb,oneapi},
-# lib/pkgconfig/tbb.pc (closed, relocatable), licenses/onetbb/.
+# lib/libtbbmalloc.a, lib/pkgconfig/tbb.pc (closed, relocatable),
+# licenses/onetbb/, lib/shared/ (CONTRACT "zig-onetbb").
 #
 # Static oneTBB has no DllMain: a consumer DLL gets no DLL_THREAD_DETACH /
 # DLL_PROCESS_DETACH cleanup of TBB's threads (upstream calls a static
@@ -23,6 +25,12 @@ context:
   # the archive name: oneTBB's OUTPUT_NAME is tbb${TBB_BINARY_VERSION} on
   # Windows only, plain tbb elsewhere
   tbblib: ${{ "tbb12" if target_platform in ["win-64", "win-arm64"] else "tbb" }}
+  # the shared libraries (D312), oneTBB's names: the loadable file and the
+  # name -ltbb / -ltbbmalloc finds in lib/shared/
+  shtbb: '${{ {"win-64": "tbb.dll", "win-arm64": "tbb.dll", "linux-64": "libtbb.so.12", "linux-aarch64": "libtbb.so.12", "osx-64": "libtbb.12.dylib", "osx-arm64": "libtbb.12.dylib"}[target_platform] }}'
+  shmalloc: '${{ {"win-64": "tbbmalloc.dll", "win-arm64": "tbbmalloc.dll", "linux-64": "libtbbmalloc.so.2", "linux-aarch64": "libtbbmalloc.so.2", "osx-64": "libtbbmalloc.2.dylib", "osx-arm64": "libtbbmalloc.2.dylib"}[target_platform] }}'
+  devtbb: '${{ {"win-64": "libtbb.dll.a", "win-arm64": "libtbb.dll.a", "linux-64": "libtbb.so", "linux-aarch64": "libtbb.so", "osx-64": "libtbb.dylib", "osx-arm64": "libtbb.dylib"}[target_platform] }}'
+  devmalloc: '${{ {"win-64": "libtbbmalloc.dll.a", "win-arm64": "libtbbmalloc.dll.a", "linux-64": "libtbbmalloc.so", "linux-aarch64": "libtbbmalloc.so", "osx-64": "libtbbmalloc.dylib", "osx-arm64": "libtbbmalloc.dylib"}[target_platform] }}'
 
 package:
   name: zig-onetbb
@@ -36,14 +44,24 @@ source:
       - patches/onetbb-msys2-fixes.patch
       # static build: no __declspec(dllexport) (the patch says why)
       - patches/0002-static-build-exports-nothing.patch
+      # the shared build's Windows name tbb.dll (D318; the patch says why)
+      - patches/0003-windows-output-name.patch
   # the package test (tests/pkgtest2.zig, tests/smoke/onetbb.cpp), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 4
+  # 5 (slice10 D312): tbbmalloc, and the shared libraries under lib/shared/;
+  # 6 (D323, S10-F32): linked with zig-toolchain 0.4.0 _3 (dso_fini: the
+  # linux libraries' C++ destructors run at dlclose)
+  number: 6
   string: zig_${{ hash }}_${{ build_number }}
+  # the shared libraries (D312) need no prefix patching (no RPATH, @rpath
+  # install names), and rattler-build would run install_name_tool on the
+  # dylibs, which the linux build host lacks (as zig-openblas)
+  dynamic_linking:
+    binary_relocation: false
   script:
     file: build.sh
     env:
@@ -74,20 +92,28 @@ tests:
       files:
         exists:
           - ${{ sub }}/lib/lib${{ tbblib }}.a
+          - ${{ sub }}/lib/libtbbmalloc.a
+          - ${{ sub }}/lib/shared/${{ shtbb }}
+          - ${{ sub }}/lib/shared/${{ shmalloc }}
+          - ${{ sub }}/lib/shared/${{ devtbb }}
+          - ${{ sub }}/lib/shared/${{ devmalloc }}
           - ${{ sub }}/include/tbb/tbb.h
           - ${{ sub }}/include/oneapi/tbb.h
           - ${{ sub }}/include/oneapi/tbb/parallel_for.h
           - ${{ sub }}/lib/pkgconfig/tbb.pc
           - ${{ sub }}/licenses/onetbb/LICENSE.txt
-        # static only (D3): no DLL, no import library, no MSVC-named
-        # library, no shared object or dylib
+        # shared libraries only in lib/shared/ (D312), so -ltbb in lib/
+        # finds the static archive (exact names: a glob's * also matches
+        # lib/shared/); no MSVC-named library, no tbbmalloc_proxy library
+        # (oneTBB installs its header anyway), no programs
         not_exists:
-          - "**/*.dll"
-          - "**/*.dll.a"
+          - ${{ sub }}/lib/${{ shtbb }}
+          - ${{ sub }}/lib/${{ shmalloc }}
+          - ${{ sub }}/lib/${{ devtbb }}
+          - ${{ sub }}/lib/${{ devmalloc }}
           - "**/*.lib"
-          - "**/*.so*"
-          - "**/*.dylib"
-          - ${{ sub }}/lib/libtbbmalloc*.a
+          - ${{ sub }}/lib/**/*tbbmalloc_proxy*
+          - ${{ sub }}/bin/**
   # tests/pkgtest2.zig (its header says what it checks): the relocated tbb.pc
   # resolves to existing paths, no absolute prefix in it, no build path in
   # the archive, libc++ symbols only (--libcxx), no -export: directive in
@@ -111,10 +137,29 @@ tests:
         - zig ==${{ zig }}
         - pkgconf
         - llvm-tools
+  # tests/onetbb-shared.zig (its header says what it checks): the shared
+  # tbb and tbbmalloc under lib/shared/ (D312): format and machine, no
+  # build path, their exports, system libraries only (glibc 2.17, macOS
+  # 13.0, soname or install name), and smoke/onetbb-dl.c loading both by
+  # full path as RcppParallel does (run where the host has the target's
+  # OS and arch).
+  - script:
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/onetbb-shared.zig -- ${{ zt }} zig-libs-tests/smoke/onetbb-dl.c
+      secrets:
+        - ZIG_BIN
+    files:
+      source:
+        - zig-libs-tests/onetbb-shared.zig
+        - zig-libs-tests/smoke/onetbb-dl.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - llvm-tools
 
 about:
   homepage: https://uxlfoundation.github.io/oneTBB/
   license: Apache-2.0
   license_file: LICENSE.txt
-  summary: oneTBB (tbb only), static library built with zig (private zig-libs sub-prefix)
+  summary: oneTBB (tbb and tbbmalloc) built with zig, static, and shared under lib/shared/ (private zig-libs sub-prefix)
   repository: https://github.com/uxlfoundation/oneTBB

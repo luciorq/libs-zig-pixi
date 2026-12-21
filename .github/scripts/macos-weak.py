@@ -19,7 +19,8 @@ ALLOWED (slice8 D254): exact (archive, member, symbol) entries that are
 weak on purpose. oneTBB's ittnotify (x86 only) declares the dl and
 pthread calls `#pragma weak` and checks them for NULL before use
 (PTHREAD_SYMBOLS, DL_SYMBOLS in ittnotify_static.c); libSystem has all
-of them far below the 13.0 floor.
+of them far below the 13.0 floor. From zig-onetbb build 5 the same
+object is also in libtbbmalloc.a (slice10 D315).
 """
 import io
 import os
@@ -31,7 +32,10 @@ import zipfile
 
 ITT = "itt_notify.cpp.o"
 ALLOWED = {
-    ("libtbb.a", ITT, s)
+    (archive, ITT, s)
+    # zig-onetbb build 5 compiles the same itt_notify.cpp into tbbmalloc
+    # (slice10 D315)
+    for archive in ("libtbb.a", "libtbbmalloc.a")
     for s in (
         "_dlclose", "_dlerror", "_dlopen", "_dlsym",
         "_pthread_mutex_destroy", "_pthread_mutex_init",

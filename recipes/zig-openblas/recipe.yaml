@@ -51,7 +51,7 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   # the shared library needs system libraries only: no RPATH (rattler-build
   # would add $ORIGIN/../../../lib) and no prefix in a binary to replace
