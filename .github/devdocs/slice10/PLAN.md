@@ -65,6 +65,7 @@ What each CRAN package calls (their configure scripts, CRAN sources of
 | D315 | PR #53's cross-a osx-64 job: macos-weak.py fails zig-onetbb build 5 on the 12 weak imports of itt_notify.cpp.o in the new libtbbmalloc.a, the same object and symbols slice8 D254 allows in libtbb.a | a * allow the same 12 (archive, member, symbol) entries for libtbbmalloc.a; b build tbbmalloc without ITT | a, default 2026-12-19 | D254's reasons hold unchanged (oneTBB compiles the same itt_notify.cpp into tbbmalloc; `#pragma weak`, NULL-checked, in libSystem far below 13.0); any other weak import still fails | default |
 | D317 | PR #53's test jobs on osx-64, osx-arm64, win-64 and win-arm64: rattler-build cannot unpack zig-cmake build 2 ("failed to cache package"): licenses/cmake/LINKED (a file) and licenses/cmake/linked/ (a directory) are one name on case-insensitive file systems; linux passed | a * the directory becomes licenses/cmake/linked-licenses/<name>/ (LINKED keeps its path and format, r-zig told) and build.sh fails on any two paths that differ only in case; b rename LINKED instead | a, default 2026-12-19 | LINKED is the path r-zig reads; the case check catches the class of bug at build time on linux | default |
 | D318 | r-zig-pixi's user (4a, relayed 2026-12-19, the libs user away under a keep-moving mandate): RcppParallel's Windows loader looks for tbb.dll and tbbmalloc.dll; zig-onetbb build 5 had libtbb12.dll and libtbbmalloc.dll | a copies tbb.dll/tbbmalloc.dll beside the MinGW-named DLLs (r-zig's first ask); b * the Windows shared libraries are tbb.dll and tbbmalloc.dll with libtbb.dll.a and libtbbmalloc.dll.a (patch 0003: TBB_WINDOWS_OUTPUT_NAME, empty DLL prefix in the shared build only), static libtbb12.a unchanged | b, default on evidence 2026-12-19, r-zig agreed | with copies, RcppParallel.dll would import the DLL its import library names (libtbb12.dll) while the loader had loaded tbb.dll: two TBB runtimes, or a DLL not found (lib/shared is not on the DLL path); with b RcppParallel's defaults work (no TBB_NAME) and there is one runtime; tests/onetbb-shared.zig checks the import libraries name the DLLs | default (mandate) |
+| D322 | r-zig-pixi (2026-12-20, delta win2025 evidence, S10-F33): CRAN gifski on win-64 stops at `lld-link: error: undefined symbol: gifski_add_frame_png_file`; the C API has it only with the crate's png feature, and zig-libgifski build 0 used --no-default-features --features gifsicle | a * zig-libgifski build 1 adds the png feature (lodepng, already in Cargo.lock; gifski.h unchanged), the smoke resolves the symbol at link time, and build.sh drops rustc's -liconv on macOS when the archive names no _iconv symbol (S10-F34); b keep build 0 and patch CRAN gifski | a, default on evidence (mandate) | CRAN gifski calls the png entry point on every platform; one feature, no new crate | default (mandate) |
 | D323 | S10-F32's fix: r-zig-pixi moved rzig's dso_fini object into zig-toolchain-core (src/shim/dso_fini.zig) in the v0.6.0-pre tree (commit 5023836, with M-22 rust_words), untagged while the users are away | a * vendor that exact tree (tree 4e8141e8...93e3, byte-identical to r-zig-pixi's build-19 copy), recorded as tag v0.6.0-pre and re-recorded when v0.6.0 exists; zig-toolchain builds dso_fini.o per linux arch and puts it first on every linux-gnu -shared link (not -nostartfiles/-nostdlib, executables, archives, @file links, macOS, Windows); zig-toolchain 0.4.0 _3; zig-onetbb build 6; builds go to delta's local channel only until the tag; b wait for the tag | a, default under the mandate 2026-12-20 | the crash is real (RcppParallel after unloadNamespace); the bytes are the ones core will tag; the recipe test checks a C++ shared library's destructor runs at dlclose | default (mandate) |
 | D324 | zig-toolchain _3 changes one published payload: zig-openblas's linux .so (linux-64 and linux-aarch64) gains the dso_fini .fini_array entry (FINI_ARRAYSZ 8 to 16, weak __cxa_finalize; the same 491 exports, NEEDED and .text size); osx payloads and the zlib, protobuf, libxml2 controls (linux-64, win-64) are equal | a * zig-openblas build 1 on its four subdirs (one build number across subdirs), so the published _0 names keep their bytes; b leave build 0 (a rebuild would publish different bytes under a published name) | a, default under the mandate 2026-12-20 | a file name is final for its bytes (CONVENTIONS) | default (mandate) |
 
@@ -585,4 +586,48 @@ is r-zig's dso_fini object (rzig Z9), moved into zig-toolchain-core
 zig-toolchain; zig-onetbb relinked. tests/onetbb-shared.zig now requires
 a FINI_ARRAY and a __cxa_finalize reference on linux, and its loader
 unloads both libraries before it returns.
+
+**S10-F27 V. zig-libgifski 1.32.0, the first Rust recipe (D314; omega,
+delta's win2025 VM, omicron's win11-arm VM and host macOS, 2026-12-19).**
+conda-forge rust 1.100.1 with its noarch rust-std for the linux and
+apple targets, and Rust's rust-std-1.100.1 tarballs for x86_64- and
+aarch64-pc-windows-gnullvm (copied into rustc's sysroot). cargo with
+zig-toolchain's wrappers as linker (target and linux-64 build host) and
+cc-rs compilers builds the staticlib on all six subdirs with the current
+wrapper (no rust_words rules needed for a staticlib: only build scripts
+link). Crates: all 96 packages of gifski's Cargo.lock as pinned sources
+(95 .crate files with Cargo.lock's checksum, one git package at its
+locked commit), written by .github/scripts/crate-sources.zig; cargo
+--offline --locked needs every package of the lock (an offline resolve
+without ffmpeg-sys-next, a git package of the unused `video` feature,
+failed). The first smoke links failed on _Unwind_* (linux, Windows),
+_GCC_specific_handler and WaitOnAddress (Windows): rustc's
+native-static-libs (linux `-lgcc_s -lutil -lrt -lpthread -lm -ldl -lc`,
+macOS `-lSystem -lc -lm`, gnullvm `-lkernel32 -lntdll -luserenv
+-lws2_32 -ldbghelp -lsynchronization`, no unwinder named) now go into
+gifski.pc in zig's names (-lunwind, the synch API set; -lc and -lSystem
+dropped); r-zig-pixi added the same rule to zig-toolchain-core
+(rust_words nativeStaticLibs, v0.6.0). Package tests (tests/smoke/
+gifski.c: three frames through the writer thread, a GIF89a out) pass and
+run natively on linux-64, osx-arm64, osx-64 (Rosetta), win-64 and
+win-arm64; linux-aarch64 built and linked only. Two clean builds of all
+six subdirs give identical payloads.
+
+**S10-F33 V. zig-libgifski 0 lacked gifski_add_frame_png_file
+(r-zig-pixi, delta win2025, 2026-12-20).** CRAN gifski on win-64 links
+libgifski.a and stops at `lld-link: error: undefined symbol:
+gifski_add_frame_png_file`: the C API has it only with the crate's png
+feature, and build 0 used --no-default-features --features gifsicle.
+D322 (default on evidence under the mandate): build 1 adds png (lodepng,
+already in the lock; gifski.h unchanged), and the smoke resolves the
+symbol at link time.
+
+**S10-F34 V. The png feature adds -liconv on macOS (omega, 2026-12-20).**
+zig-libgifski build 1's osx-64 and osx-arm64 smoke links stopped at
+"unable to find dynamic system library iconv": rustc's native-static-libs
+became `-liconv -lSystem -lc -lm` (the libc crate's #[link(name =
+"iconv")] on apple targets), yet llvm-nm -u lists no iconv symbol in
+either archive. build.sh drops -liconv for apple targets when the archive
+names no _iconv symbol and keeps it otherwise (a real use then fails the
+smoke link).
 

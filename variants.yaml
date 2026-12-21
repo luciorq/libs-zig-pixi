@@ -37,6 +37,11 @@ cmake:
   - "4.5.1"
 ninja:
   - "1.13.2"
+# Rust (slice10 D314): conda-forge's rustc and cargo, and the rust-std
+# of every target but the two gnullvm ones (static.rust-lang.org tarballs
+# of the same version, sha256-pinned in each Rust recipe)
+rust:
+  - "1.100.1"
 # x265's and aom's x86_64 assembly (slice9 D278)
 nasm:
   - "2.16.03"
@@ -94,6 +99,8 @@ gdal_version:
   - "3.12.4"
 abseil_version:
   - "20250127.0"
+gifski_version:
+  - "1.32.0"
 onetbb_version:
   - "2022.2.0"
 openssl_version:

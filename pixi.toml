@@ -196,6 +196,8 @@ depends-on = [
   { task = "build", args = ["zig-imagemagick", "{{ subdir }}"] },
   # slice 10 (D287): the cmake program for r-zig-pixi's toolchain
   { task = "build", args = ["zig-cmake", "{{ subdir }}"] },
+  # slice 10 (D314): the first Rust recipe, gifski's C library
+  { task = "build", args = ["zig-libgifski", "{{ subdir }}"] },
 ]
 
 # One build number per package across subdirs (D17, CONVENTIONS.md).
@@ -219,6 +221,11 @@ cmd = "zig build --build-file toolchain/build.zig --prefix toolchain/zig-out && 
 [tasks.manifest]
 description = "Write manifest/universe.tsv: every zig-* library on universe (newest build per subdir) with sha256, pkg-config modules, archives and zig-* requirements"
 cmd = "python3 -I .github/scripts/manifest.py --out manifest/universe.tsv"
+
+[tasks.crate-sources]
+description = "Write a Rust recipe's crate sources from its Cargo.lock (slice10 D314): pixi run crate-sources <Cargo.lock> recipes/<recipe>/recipe.yaml"
+args = ["lock", "recipe"]
+cmd = "zig run --cache-dir .zig-local-cache .github/scripts/crate-sources.zig -- {{ lock }} {{ recipe }}"
 
 [tasks.test]
 description = "Re-run a built package's tests (the parts that run on linux)"
