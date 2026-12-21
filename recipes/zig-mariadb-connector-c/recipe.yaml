@@ -26,6 +26,9 @@ context:
   zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
   zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
   sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # the host (uname -s, -m) that runs this subdir's programs (the Unix
+  # config-script test links everywhere and runs only there)
+  native: '${{ {"win-64": "", "win-arm64": "", "linux-64": "Linux-x86_64", "linux-aarch64": "Linux-aarch64", "osx-64": "Darwin-x86_64", "osx-arm64": "Darwin-arm64"}[target_platform] }}'
   # Windows system libraries the .pc files name (pkgtest2 --require)
   winreq: ${{ "--require -lws2_32 --require -lcrypt32 --require -lbcrypt --require -lsecur32 --require -lshlwapi " if target_platform in ["win-64", "win-arm64"] else "" }}
 
@@ -55,7 +58,8 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 3
+  # 4 (slice10 D316): bin/mariadb_config, bin/mysql_config on linux and macOS
+  number: 4
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -101,6 +105,10 @@ tests:
           - ${{ sub }}/lib/pkgconfig/libmariadbclient.pc
           - ${{ sub }}/lib/pkgconfig/libmariadb.pc
           - ${{ sub }}/licenses/mariadb-connector-c/COPYING.LIB
+          - if: not win
+            then:
+              - ${{ sub }}/bin/mariadb_config
+              - ${{ sub }}/bin/mysql_config
         # static only (D3): no DLL (libmariadb.dll, plugin DLLs), no
         # import library, no MSVC-named library, no mariadb_config, no
         # plugin directory, no CMake config
@@ -111,7 +119,9 @@ tests:
           - "**/*.so*"
           - "**/*.dylib"
           - "**/*.exe"
-          - ${{ sub }}/bin/**
+          - if: win
+            then:
+              - ${{ sub }}/bin/**
           - ${{ sub }}/share/**
           - ${{ sub }}/lib/mariadb/**
           - ${{ sub }}/lib/cmake/**
@@ -144,6 +154,44 @@ tests:
         - zig ==${{ zig }}
         - pkgconf
         - llvm-tools
+
+  # bin/mariadb_config and bin/mysql_config (linux and macOS, slice10
+  # D316), as CRAN's RMariaDB and RMySQL call them: --cflags and --libs,
+  # the other options answer; the paths exist under the installed
+  # sub-prefix, mysql.h is found through --cflags, and
+  # tests/smoke/mariadb-v2.c links with exactly those flags and runs (on
+  # the subdir's own OS and arch).
+  - if: not win
+    then:
+      script:
+        interpreter: bash
+        content: |
+          set -euo pipefail
+          for n in mariadb_config mysql_config; do
+            c="$PREFIX/${{ sub }}/bin/$n"
+            for o in --version --cc_version --port --socket --plugindir --cflags --include --libs --libs_r --libs_sys; do echo "$n $o: $("$c" $o)"; done
+            [ "$("$c" --cc_version)" = "${{ version }}" ]
+            for w in $("$c" --cflags) $("$c" --libs); do
+              case "$w" in -I*|-L*) [ -d "${w:2}" ] || { echo "missing: $w"; exit 1; } ;; esac
+            done
+            f=0; for w in $("$c" --cflags); do case "$w" in -I*) [ -f "${w:2}/mysql.h" ] && f=1 ;; esac; done
+            [ "$f" = 1 ] || { echo "$n --cflags: no directory with mysql.h"; exit 1; }
+            "${ZIG_BIN:-zig}" cc -target ${{ zt }} -O2 zig-libs-tests/smoke/mariadb-v2.c $("$c" --cflags) $("$c" --libs) -o "$n-smoke"
+            if [ "$(uname -s)-$(uname -m)" = "${{ native }}" ]; then
+              "./$n-smoke" | tee out.txt
+              grep -qx OK out.txt
+            else
+              echo "$n-smoke: linked; not run on $(uname -s)-$(uname -m)"
+            fi
+          done
+        secrets:
+          - ZIG_BIN
+      files:
+        source:
+          - zig-libs-tests/smoke/mariadb-v2.c
+      requirements:
+        build:
+          - zig ==${{ zig }}
 
 about:
   homepage: https://mariadb.com/kb/en/mariadb-connector-c/

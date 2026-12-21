@@ -24,6 +24,9 @@ context:
   zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
   zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
   sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # the host (uname -s, -m) that runs this subdir's programs (the Unix
+  # config-script test links everywhere and runs only there)
+  native: '${{ {"win-64": "", "win-arm64": "", "linux-64": "Linux-x86_64", "linux-aarch64": "Linux-aarch64", "osx-64": "Darwin-x86_64", "osx-arm64": "Darwin-arm64"}[target_platform] }}'
   # libcurl.pc's TLS library on linux and macOS (pkgtest2 --require)
   osreq: ${{ "" if target_platform in ["win-64", "win-arm64"] else "--require -lssl " }}
 
@@ -47,7 +50,8 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 5
+  # 6 (slice10 D316): bin/curl-config on linux and macOS
+  number: 6
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -102,6 +106,9 @@ tests:
           - ${{ sub }}/include/curl/urlapi.h
           - ${{ sub }}/lib/pkgconfig/libcurl.pc
           - ${{ sub }}/licenses/libcurl/COPYING
+          - if: not win
+            then:
+              - ${{ sub }}/bin/curl-config
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no shared object or dylib; no curl tool, no curl-config
         # or wcurl script, no man pages, no CMake config
@@ -112,7 +119,9 @@ tests:
           - "**/*.so*"
           - "**/*.dylib"
           - "**/*.exe"
-          - ${{ sub }}/bin/**
+          - if: win
+            then:
+              - ${{ sub }}/bin/**
           - ${{ sub }}/share/**
           - ${{ sub }}/lib/cmake/**
   # tests/pkgtest2.zig (its header says what it checks): libcurl.pc pulls
@@ -145,6 +154,44 @@ tests:
         - zig ==${{ zig }}
         - pkgconf
         - llvm-tools
+
+  # bin/curl-config (linux and macOS, slice10 D316), as CRAN's RCurl
+  # calls it: --cflags, --libs and --version, the other options answer;
+  # the paths exist under the installed sub-prefix, and
+  # tests/smoke/libcurl-v2.c links with exactly those flags and runs (on
+  # the subdir's own OS and arch).
+  - if: not win
+    then:
+      script:
+        interpreter: bash
+        content: |
+          set -euo pipefail
+          c="$PREFIX/${{ sub }}/bin/curl-config"
+          for o in --version --vernum --prefix --cflags --libs --static-libs --features --protocols --ssl-backends --built-shared; do echo "curl-config $o: $("$c" $o | tr '\n' ' ')"; done
+          [ "$("$c" --version)" = "libcurl ${{ version }}" ]
+          [ "$("$c" --prefix)" = "$(cd "$PREFIX/${{ sub }}" && pwd -P)" ]
+          "$c" --checkfor 7.0.0
+          ! "$c" --checkfor 99.0.0
+          case " $("$c" --cflags) " in *" -DCURL_STATICLIB "*) ;; *) echo "no -DCURL_STATICLIB"; exit 1 ;; esac
+          "$c" --features | grep -qx SSL
+          for w in $("$c" --cflags) $("$c" --libs); do
+            case "$w" in -I*|-L*) [ -d "${w:2}" ] || { echo "missing: $w"; exit 1; } ;; esac
+          done
+          "${ZIG_BIN:-zig}" cc -target ${{ zt }} -O2 zig-libs-tests/smoke/libcurl-v2.c $("$c" --cflags) $("$c" --libs) -o curl-config-smoke
+          if [ "$(uname -s)-$(uname -m)" = "${{ native }}" ]; then
+            ./curl-config-smoke | tee out.txt
+            grep -qx OK out.txt
+          else
+            echo "curl-config-smoke: linked; not run on $(uname -s)-$(uname -m)"
+          fi
+        secrets:
+          - ZIG_BIN
+      files:
+        source:
+          - zig-libs-tests/smoke/libcurl-v2.c
+      requirements:
+        build:
+          - zig ==${{ zig }}
 
 about:
   homepage: https://curl.se/

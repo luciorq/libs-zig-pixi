@@ -7,7 +7,7 @@
 # sub-prefix zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7
 # D168): lib/libgsl.a, lib/libgslcblas.a (GSL's own CBLAS), include/gsl/,
 # lib/pkgconfig/gsl.pc (upstream's, closed and relocatable),
-# licenses/gsl/; on linux and macOS bin/gsl-config (the recipe's,
+# licenses/gsl/; bin/gsl-config (the recipe's; Windows from build 4, D320;
 # relative paths, slice10 D285).
 context:
   # Rtools45 build 6768 (slice2 S2-F1), variants.yaml
@@ -36,7 +36,8 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 3
+  # 4 (slice10 D320): bin/gsl-config on Windows too
+  number: 4
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -60,6 +61,10 @@ requirements:
     # (variants.yaml). llvm-nm is configure's NM (zig-toolchain configure).
     - make ==${{ make }}
     - llvm-tools ==${{ llvm_tools }}
+    # gsl-config's flags from the closed gsl.pc (D285, D320; exact: in the
+    # hash). The linux and macOS builds found a pkg-config by chance; the
+    # Windows build had none
+    - pkgconf ==${{ pkgconf }}
   run_exports:
     weak:
       - ${{ pin_subpackage("zig-gsl", upper_bound="x.x") }}
@@ -74,12 +79,10 @@ tests:
           - ${{ sub }}/include/gsl/gsl_cblas.h
           - ${{ sub }}/lib/pkgconfig/gsl.pc
           - ${{ sub }}/licenses/gsl/COPYING
-          - if: not win
-            then:
-              - ${{ sub }}/bin/gsl-config
+          - ${{ sub }}/bin/gsl-config
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no shared object or dylib; no libtool archive, no
-        # programs; bin/ holds only gsl-config on linux and macOS
+        # programs; bin/ holds only gsl-config
         not_exists:
           - "**/*.dll"
           - "**/*.dll.a"
@@ -91,9 +94,6 @@ tests:
           - ${{ sub }}/bin/gsl-histogram
           - ${{ sub }}/bin/gsl-randist
           - ${{ sub }}/share/**
-          - if: win
-            then:
-              - ${{ sub }}/bin/**
   # tests/pkgtest2.zig (its header says what it checks): gsl.pc names
   # -lgslcblas next to -lgsl; the relocated .pc resolves to existing
   # paths, no absolute prefix in it, no build path in the archives, no C
@@ -118,7 +118,8 @@ tests:
         - zig ==${{ zig }}
         - pkgconf
         - llvm-tools
-  # bin/gsl-config (linux and macOS, slice10 D285), as CRAN's gsl calls
+  # bin/gsl-config (slice10 D285; this test on linux and macOS, the Windows
+  # script checked natively under R's busybox sh, D320), as CRAN's gsl calls
   # it: --cflags and --libs name existing paths under the installed
   # sub-prefix (no build path), and tests/smoke/gsl.c links with exactly
   # those flags and runs (the test runs on the subdir's own OS and arch).

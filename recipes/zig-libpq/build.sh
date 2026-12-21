@@ -87,5 +87,71 @@ install -Dm644 _build/meson-private/libpq.pc "$p/lib/pkgconfig/libpq.pc"
 zig-toolchain close-pc "$p/lib/pkgconfig/libpq.pc"
 install -Dm644 COPYRIGHT "$p/licenses/libpq/COPYRIGHT"
 
+# bin/pg_config on linux and macOS (slice10 D316, as gsl-config, D285):
+# CRAN's RPostgreSQL lists it (no option) and takes --includedir and
+# --libdir. Upstream's options for the client part this package has,
+# every path relative to the script's directory (zig-libs/<dir>/bin; no
+# --includedir-server: no server headers here): --libs is what libpq
+# needs besides -lpq (the closed libpq.pc's words after -L and -lpq:
+# -lpgcommon -lpgport, OpenSSL, the system libraries),
+# as upstream's LIBS. RPostgreSQL itself links only -L<libdir> -lpq, so it
+# still needs those words from its builder (D316). Windows packages
+# configure through Makevars.win and get none.
+case "${target_platform}" in
+  win-*) ;;
+  *)
+    z="$p"
+    rel() { sed -e "s|$z/lib/pkgconfig/\.\./\.\.|\${prefix}|g" -e "s|$z|\${prefix}|g"; }
+    cflags=$(pkg-config --cflags libpq | rel)
+    pclibs=$(pkg-config --libs libpq | rel)
+    libs=$(for w in $pclibs; do case "$w" in -L*|-lpq) ;; *) printf '%s ' "$w" ;; esac; done)
+    libs="${libs% }"
+    case "$cflags $pclibs" in
+      *"${PREFIX}"*|*"${BUILD_PREFIX}"*|*"${SRC_DIR}"*) echo "zig-libpq: a build path in pg_config's flags: $cflags $pclibs" >&2; exit 1 ;;
+    esac
+    mkdir -p "$z/bin"
+    {
+      echo '#!/bin/sh'
+      echo '# pg_config for zig-libpq (slice10 D316): the client library (static'
+      echo '# libpq.a, libpgcommon.a, libpgport.a), relative to this script'
+      echo '# (zig-libs/<dir>/bin).'
+      echo 'prefix=$(cd "$(dirname "$0")/.." && pwd -P)'
+      printf 'version="PostgreSQL %s"\n' "${PKG_VERSION}"
+      printf 'cflags="%s"\n' "$cflags"
+      printf 'libs="%s"\n' "$libs"
+      cat <<'SCRIPT'
+value() {
+  case "$1" in
+    --bindir) echo "$prefix/bin" ;;
+    --includedir|--pkgincludedir) echo "$prefix/include" ;;
+    --libdir|--pkglibdir) echo "$prefix/lib" ;;
+    --cppflags) echo "$cflags" ;;
+    --cflags) echo "$cflags" ;;
+    --ldflags) echo "-L$prefix/lib" ;;
+    --libs) echo "$libs" ;;
+    --cc) echo cc ;;
+    --version) echo "$version" ;;
+    *) return 1 ;;
+  esac
+}
+if [ $# -eq 0 ]; then
+  for o in bindir includedir pkgincludedir libdir pkglibdir cc cppflags cflags ldflags libs version; do
+    printf '%s = %s\n' "$(echo "$o" | tr 'a-z-' 'A-Z_')" "$(value --$o)"
+  done
+  exit 0
+fi
+for a in "$@"; do
+  case "$a" in
+    --help|-\?) echo "Usage: pg_config [--bindir] [--includedir] [--pkgincludedir] [--libdir] [--pkglibdir] [--cc] [--cppflags] [--cflags] [--ldflags] [--libs] [--version]"; exit 0 ;;
+  esac
+  value "$a" || { echo "pg_config: invalid argument: $a" >&2; exit 1; }
+done
+SCRIPT
+    } > "$z/bin/pg_config"
+    chmod 755 "$z/bin/pg_config"
+    echo "zig-libpq: bin/pg_config:"; cat "$z/bin/pg_config"; "$z/bin/pg_config"
+    ;;
+esac
+
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance
