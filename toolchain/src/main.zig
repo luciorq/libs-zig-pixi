@@ -283,8 +283,13 @@ fn runTool(init: std.process.Init, c: Call, rest: []const []const u8) !u8 {
                 else => |e| return e,
             };
             zig_env = s.env;
+            // the dso_fini object first on linux shared links (D323)
+            const words: []const []const u8 = if (flags.wantsDsoFini(c.target, rest))
+                try mem.concat(a, []const u8, &.{ &.{dsoFiniPath(io, a, c.target.arch) orelse return 1}, s.words })
+            else
+                s.words;
             // a query's target without the glibc floor (M-21)
-            break :blk try flags.compilerArgs(a, lang, shared.queryTarget(c.target, s.words), s.words);
+            break :blk try flags.compilerArgs(a, lang, shared.queryTarget(c.target, words), words);
         },
         .ar => try mem.concat(a, []const u8, &.{ &.{"ar"}, rest }),
         .ranlib => try mem.concat(a, []const u8, &.{ &.{"ranlib"}, rest }),
@@ -391,6 +396,23 @@ fn realNasm(io: Io, a: mem.Allocator, env: *const std.process.Environ.Map) ?[]co
 fn cannotRunNasm(err: anyerror) u8 {
     std.debug.print("zig-toolchain: cannot run nasm: {t} (add nasm to the build env)\n", .{err});
     return if (err == error.FileNotFound) 127 else 126;
+}
+
+/// <prefix>/lib/zig-toolchain/<arch>-linux-gnu/dso_fini.o (build.zig,
+/// D323), from this binary's own path, or null with a message when it is
+/// missing.
+fn dsoFiniPath(io: Io, a: mem.Allocator, arch: target.Arch) ?[]const u8 {
+    const bin = std.process.executableDirPathAlloc(io, a) catch |err| {
+        std.debug.print("zig-toolchain: cannot find its own path: {t}\n", .{err});
+        return null;
+    };
+    const rel = std.fmt.allocPrint(a, "lib/zig-toolchain/{s}-linux-gnu/dso_fini.o", .{@tagName(arch)}) catch return null;
+    const p = std.fs.path.join(a, &.{ std.fs.path.dirname(bin) orelse bin, rel }) catch return null;
+    Io.Dir.cwd().access(io, p, .{}) catch |err| {
+        std.debug.print("zig-toolchain: missing {s} ({t}); reinstall zig-toolchain\n", .{ p, err });
+        return null;
+    };
+    return p;
 }
 
 /// Where the build installs the setjmp shim, relative to the install

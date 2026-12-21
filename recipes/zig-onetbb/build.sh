@@ -41,8 +41,17 @@ tbbcmake() { # <build dir> <BUILD_SHARED_LIBS> <install prefix> [cmake args]
 }
 z="${ZIG_LIBS_PREFIX}"
 tbbcmake _build OFF "$z"
+# Windows: the shared libraries are tbb.dll and tbbmalloc.dll (no
+# DLL prefix, patch 0003's TBB_WINDOWS_OUTPUT_NAME), with libtbb.dll.a and
+# libtbbmalloc.dll.a, the names RcppParallel loads and links (D318).
 case "${target_platform}" in
   linux-*) tbbcmake _build_shared ON "$SRC_DIR/_shared_install" -DCMAKE_SHARED_LINKER_FLAGS=-Wl,--undefined-version ;;
+  win-*)
+    # CMake's Windows-GNU platform file sets the DLL prefix "lib" after
+    # the command line; a rules override (read last) clears it
+    printf 'set(CMAKE_SHARED_LIBRARY_PREFIX "")\n' > "$SRC_DIR/_no_dll_prefix.cmake"
+    tbbcmake _build_shared ON "$SRC_DIR/_shared_install" -DTBB_WINDOWS_OUTPUT_NAME=tbb \
+      -DCMAKE_USER_MAKE_RULES_OVERRIDE="$SRC_DIR/_no_dll_prefix.cmake" ;;
   *) tbbcmake _build_shared ON "$SRC_DIR/_shared_install" ;;
 esac
 
@@ -61,11 +70,11 @@ rmdir "$z/share" 2>/dev/null || true
 # the shared libraries with oneTBB's own names and links: linux
 # libtbb.so.12* and libtbbmalloc.so.2* with their soname and dev links,
 # macOS libtbb.12*.dylib and libtbbmalloc.2*.dylib (install names
-# @rpath/...), Windows libtbb12.dll and libtbbmalloc.dll (MinGW names) with
-# their import libraries libtbb12.dll.a and libtbbmalloc.dll.a
+# @rpath/...), Windows tbb.dll and tbbmalloc.dll with their import
+# libraries libtbb.dll.a and libtbbmalloc.dll.a (D318)
 sh="$SRC_DIR/_shared_install"; mkdir -p "$z/lib/shared"
 case "${target_platform}" in
-  win-*) cp "$sh"/bin/libtbb12.dll "$sh"/bin/libtbbmalloc.dll "$sh"/lib/libtbb12.dll.a "$sh"/lib/libtbbmalloc.dll.a "$z/lib/shared/" ;;
+  win-*) cp "$sh"/bin/tbb.dll "$sh"/bin/tbbmalloc.dll "$sh"/lib/libtbb.dll.a "$sh"/lib/libtbbmalloc.dll.a "$z/lib/shared/" ;;
   osx-*) cp -P "$sh"/lib/libtbb.*dylib "$sh"/lib/libtbbmalloc.*dylib "$z/lib/shared/" ;;
   *) cp -P "$sh"/lib/libtbb.so* "$sh"/lib/libtbbmalloc.so* "$z/lib/shared/" ;;
 esac

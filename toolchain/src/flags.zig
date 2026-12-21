@@ -324,6 +324,23 @@ pub fn wantsSetjmpShim(t: target.Target, caller: []const []const u8) bool {
     return exeLink(caller) != null;
 }
 
+/// Whether the command gets zig-toolchain-core's dso_fini object as its
+/// first input (slice10 D323, S10-F32): a linux-gnu shared library link
+/// (-shared, with at least one input, no compile and no `@file`), not
+/// with -nostartfiles or -nostdlib (the link picks its own startup files;
+/// gcc leaves crtbeginS.o out there too). zig links such a library
+/// without crtbeginS.o, so nothing calls __cxa_finalize at dlclose and
+/// the C++ destructors it registered run at exit, after it is unmapped.
+pub fn wantsDsoFini(t: target.Target, caller: []const []const u8) bool {
+    if (t.os != .linux) return false;
+    var shared_link = false;
+    for (caller) |x| {
+        if (mem.eql(u8, x, "-shared")) shared_link = true;
+        for ([_][]const u8{ "-nostartfiles", "-nostdlib" }) |n| if (mem.eql(u8, x, n)) return false;
+    }
+    return shared_link and exeLink(caller) != null;
+}
+
 /// `zig cc|c++ -target <t> <defaults> <caller's, rewritten>` after zig's
 /// path, and -s for an executable or shared library (Windows DLLs D233,
 /// linux and macOS shared libraries D313) linked without debug info: zig
@@ -621,6 +638,25 @@ test "executable and shared library links without debug info get -s; compiles, -
         const g = try compilerArgs(a, "cc", target.fromGnu("aarch64-apple-darwin").?, &.{ kind, "-g", "a.o", "-o", "liba.dylib" });
         try testing.expectEqualStrings("liba.dylib", g[g.len - 1]);
     }
+}
+
+test "dso_fini: linux shared library links only (D323)" {
+    const l64 = target.fromGnu("x86_64-linux-gnu").?;
+    const a64 = target.fromGnu("aarch64-linux-gnu").?;
+    for ([_]target.Target{ l64, a64 }) |t| {
+        try testing.expect(wantsDsoFini(t, &.{ "-shared", "a.o", "-o", "liba.so" }));
+        try testing.expect(wantsDsoFini(t, &.{ "-g0", "-fPIC", "-shared", "-Wl,-soname,libtbb.so.12", "-o", "libtbb.so.12.16", "a.o", "-ldl" }));
+        try testing.expect(wantsDsoFini(t, &.{ "-shared", "-g", "a.o", "-o", "liba.so" }));
+        try testing.expect(wantsDsoFini(t, &.{ "-shared", "-nodefaultlibs", "a.o", "-o", "liba.so" }));
+        try testing.expect(!wantsDsoFini(t, &.{ "a.o", "-o", "a" }));
+        try testing.expect(!wantsDsoFini(t, &.{ "-c", "-shared", "a.c", "-o", "a.o" }));
+        try testing.expect(!wantsDsoFini(t, &.{ "-shared", "-nostartfiles", "a.o", "-o", "liba.so" }));
+        try testing.expect(!wantsDsoFini(t, &.{ "-shared", "-nostdlib", "a.o", "-o", "liba.so" }));
+        try testing.expect(!wantsDsoFini(t, &.{ "-shared", "@objects.rsp", "-o", "liba.so" }));
+        try testing.expect(!wantsDsoFini(t, &.{ "-r", "a.o", "b.o", "-o", "c.o" }));
+    }
+    try testing.expect(!wantsDsoFini(target.fromGnu("aarch64-apple-darwin").?, &.{ "-shared", "a.o", "-o", "liba.dylib" }));
+    try testing.expect(!wantsDsoFini(target.fromGnu("x86_64-w64-mingw32").?, &.{ "-shared", "a.o", "-o", "a.dll" }));
 }
 
 test "setjmp shim: x86_64 Windows executable and DLL links only, with or without -g" {

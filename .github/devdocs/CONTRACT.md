@@ -538,9 +538,12 @@ finds the static archive alone. oneTBB's names and links:
 - macOS: libtbb.12.dylib and libtbbmalloc.2.dylib (install names
   `@rpath/<file>`), the versioned files and the libtbb.dylib and
   libtbbmalloc.dylib links;
-- Windows: libtbb12.dll and libtbbmalloc.dll (MinGW names; RcppParallel's
-  default Windows names are tbb and tbbmalloc, its TBB_NAME sets the
-  first) and the import libraries libtbb12.dll.a and libtbbmalloc.dll.a.
+- Windows: tbb.dll and tbbmalloc.dll and the import libraries libtbb.dll.a
+  and libtbbmalloc.dll.a, which name those DLLs (D318, patch 0003): the
+  names RcppParallel's loader (tbbLibraryPath) and link (-ltbb
+  -ltbbmalloc) use by default, so RcppParallel and every package linking
+  it share one TBB runtime; the static archive keeps upstream's
+  libtbb12.a (terra).
 zig's libc++ is linked into each (no shared libc++), system libraries only
 (glibc 2.17, macOS 13.0), no RPATH, no build path; tests/onetbb-shared.zig
 checks them and loads both. No tbbmalloc_proxy. tbb.pc still describes

@@ -14,19 +14,22 @@
 //!   1. the file: libtbb.so.12 and libtbbmalloc.so.2 (linux, with
 //!      libtbb.so and libtbbmalloc.so), libtbb.12.dylib and
 //!      libtbbmalloc.2.dylib (macOS, with libtbb.dylib and
-//!      libtbbmalloc.dylib), libtbb12.dll and libtbbmalloc.dll (Windows, with
-//!      libtbb12.dll.a and libtbbmalloc.dll.a); its format and machine are
+//!      libtbbmalloc.dylib), tbb.dll and tbbmalloc.dll (Windows, with
+//!      libtbb.dll.a and libtbbmalloc.dll.a, which name those DLLs;
+//!      slice10 D318); its format and machine are
 //!      the triple's; no build path in it (pkgtest2's markers);
 //!   2. the exports: TBB_runtime_interface_version (tbb), scalable_malloc,
 //!      scalable_free, scalable_realloc (tbbmalloc);
 //!   3. what it needs: system libraries only (linux NEEDED libc, libm,
 //!      libpthread, libdl, librt, the loader; no GLIBC_ symbol version above
-//!      2.17; the soname is the file name; no RPATH or RUNPATH; macOS
+//!      2.17; the soname is the file name; no RPATH or RUNPATH; a
+//!      FINI_ARRAY and a __cxa_finalize reference (S10-F32); macOS
 //!      dylibs under /usr/lib/ or /System/Library/, install name
 //!      @rpath/<file>, minos 13.0 or lower; Windows system DLLs only);
 //!   4. the loader program (smoke/onetbb-dl.c) built for the triple loads
 //!      both libraries by full path where the host runs the triple (same
-//!      OS and arch), calls tbbmalloc and tbb through them and prints OK.
+//!      OS and arch), calls tbbmalloc and tbb through them, unloads both,
+//!      returns (an exit crash fails it) and prints OK.
 //!      Elsewhere it is built only.
 //! Exit 0 when everything passes, 1 otherwise, 2 on usage.
 const std = @import("std");
@@ -117,8 +120,8 @@ fn libs(os: Os) [2]Lib {
             .{ .file = "libtbb.12.dylib", .dev = "libtbb.dylib", .exports = tbb_exports },
         },
         .windows => .{
-            .{ .file = "libtbbmalloc.dll", .dev = "libtbbmalloc.dll.a", .exports = malloc_exports },
-            .{ .file = "libtbb12.dll", .dev = "libtbb12.dll.a", .exports = tbb_exports },
+            .{ .file = "tbbmalloc.dll", .dev = "libtbbmalloc.dll.a", .exports = malloc_exports },
+            .{ .file = "tbb.dll", .dev = "libtbb.dll.a", .exports = tbb_exports },
         },
     };
 }
@@ -130,7 +133,14 @@ fn checkLib(a: mem.Allocator, io: Io, os: Os, arch: std.Target.Cpu.Arch, libdir:
         failed("{s}: {t}", .{ lib, e });
         return;
     };
-    Io.Dir.cwd().access(io, try std.fs.path.join(a, &.{ libdir, l.dev }), .{}) catch failed("no {s} in {s}", .{ l.dev, libdir });
+    const dev_path = try std.fs.path.join(a, &.{ libdir, l.dev });
+    Io.Dir.cwd().access(io, dev_path, .{}) catch failed("no {s} in {s}", .{ l.dev, libdir });
+    // Windows: the import library names the DLL a consumer will import
+    // (tbb.dll, not upstream's libtbb12.dll; D318)
+    if (os == .windows) {
+        const implib = Io.Dir.cwd().readFileAlloc(io, dev_path, a, .limited(1 << 26)) catch "";
+        if (mem.indexOf(u8, implib, l.file) == null) failed("{s} does not name {s}", .{ l.dev, l.file }) else note("{s} names {s}", .{ l.dev, l.file });
+    }
     const machine_ok = switch (os) {
         .linux => image.len > 20 and mem.eql(u8, image[0..4], "\x7fELF") and mem.readInt(u16, image[18..20], .little) == @as(u16, if (arch == .x86_64) 62 else 183),
         .macos => image.len > 8 and mem.readInt(u32, image[0..4], .little) == 0xfeedfacf and mem.readInt(u32, image[4..8], .little) == @as(u32, if (arch == .x86_64) 0x01000007 else 0x0100000c),
@@ -183,7 +193,14 @@ fn checkLib(a: mem.Allocator, io: Io, os: Os, arch: std.Target.Cpu.Arch, libdir:
             const want = try std.fmt.allocPrint(a, "Library soname: [{s}]", .{l.file});
             if (mem.indexOf(u8, dyn, want) == null) failed("{s}: soname is not {s}", .{ l.file, l.file });
             if (mem.indexOf(u8, dyn, "RPATH") != null or mem.indexOf(u8, dyn, "RUNPATH") != null) failed("{s}: RPATH or RUNPATH set", .{l.file});
+            // the destructors a library registers with __cxa_atexit must
+            // run at dlclose: a .fini_array entry calling __cxa_finalize
+            // (gcc's crtbeginS.o; zig-toolchain-core's dso_fini shim),
+            // else glibc runs them at exit after the code is unmapped
+            // (slice10 S10-F32)
+            if (mem.indexOf(u8, dyn, "FINI_ARRAY") == null) failed("{s}: no FINI_ARRAY (no __cxa_finalize at dlclose)", .{l.file});
             const syms = try run(a, io, &.{ "llvm-readelf", "--dyn-syms", "-W", lib });
+            if (mem.indexOf(u8, syms, "__cxa_finalize") == null) failed("{s}: does not reference __cxa_finalize", .{l.file});
             const minor = maxGlibcMinor(syms);
             if (minor > 17) failed("{s}: needs GLIBC_2.{d} (floor 2.17)", .{ l.file, minor });
             note("{s}: {d} NEEDED, all system; highest GLIBC_2.{d}", .{ l.file, n, minor });

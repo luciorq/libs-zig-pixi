@@ -3,7 +3,10 @@
    argv[2] as RcppParallel's system-TBB mode does (dlopen RTLD_NOW |
    RTLD_GLOBAL; LoadLibraryExW on Windows), calls scalable_malloc,
    scalable_realloc and scalable_free through tbbmalloc and
-   TBB_runtime_interface_version through tbb. Prints the version and OK. */
+   TBB_runtime_interface_version through tbb, then unloads both (dlclose,
+   FreeLibrary) and returns: a library whose C++ static destructors stay
+   registered after the unload (no __cxa_finalize from its .fini_array,
+   linux) crashes the exit (slice10 S10-F32). Prints the version and OK. */
 #include <stdio.h>
 #include <stddef.h>
 #include <string.h>
@@ -17,12 +20,14 @@ static lib_t lib_open(const char *p) {
 }
 static void *lib_sym(lib_t h, const char *n) { return (void *)GetProcAddress(h, n); }
 static void lib_err(const char *p) { printf("FAIL load %s (error %lu)\n", p, (unsigned long)GetLastError()); }
+static int lib_close(lib_t h) { return FreeLibrary(h) ? 0 : 1; }
 #else
 #include <dlfcn.h>
 typedef void *lib_t;
 static lib_t lib_open(const char *p) { return dlopen(p, RTLD_NOW | RTLD_GLOBAL); }
 static void *lib_sym(lib_t h, const char *n) { return dlsym(h, n); }
 static void lib_err(const char *p) { printf("FAIL load %s: %s\n", p, dlerror()); }
+static int lib_close(lib_t h) { return dlclose(h); }
 #endif
 
 typedef void *(*malloc_t)(size_t);
@@ -54,6 +59,8 @@ int main(int argc, char **argv) {
   int v = rv();
   printf("TBB_runtime_interface_version %d\n", v);
   if (v < 12000) { printf("FAIL version %d (oneTBB 2021+ is 12000 or more)\n", v); return 1; }
+  if (lib_close(t) != 0 || lib_close(m) != 0) { printf("FAIL unload\n"); return 1; }
   printf("OK\n");
+  fflush(stdout);
   return 0;
 }

@@ -54,12 +54,14 @@ build:
   # word (S10-F18), so it exits 0; Result.run (Emscripten) is refused.
   # A build number, not a version: the payload of 60 rebuilt packages
   # equals the published one (S10-F19).
+  # 0.4.0 _3 (slice10 D323): zig-toolchain-core v0.6.0-pre (M-22
+  # rust_words, the dso_fini object first on linux shared links, S10-F32).
   # 0.4.0 _2 (slice10 D313): -s also on linux and macOS shared library
   # links without debug info (zig's runtimes carry DWARF naming the build
   # directory), and core's value-taking option list (-install_name's
   # @rpath value is no @file). A build number: 52 rebuilt packages, 16
   # recipes and zig-openblas, have the published payload (S10-F26).
-  number: 2
+  number: 3
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -100,6 +102,8 @@ tests:
         - share/zig-toolchain/aarch64-apple-darwin.ini
         - etc/conda/activate.d/zig-toolchain_activate.sh
         - lib/zig-toolchain/x86_64-windows-gnu/setjmp-shim.o
+        - lib/zig-toolchain/x86_64-linux-gnu/dso_fini.o
+        - lib/zig-toolchain/aarch64-linux-gnu/dso_fini.o
         - lib/zig-toolchain/nasm/nasm
         - share/zig-toolchain/provenance.txt
   - script:
@@ -226,6 +230,18 @@ tests:
       - if ZIG_TOOLCHAIN_TRACE=1 x86_64-w64-mingw32-cc -c sj.c -o sj.o 2>&1 | grep 'setjmp-shim'; then exit 1; fi
       - if ZIG_TOOLCHAIN_TRACE=1 aarch64-w64-mingw32-cc -O2 sj.c -o sj-aarch64.exe 2>&1 | grep 'setjmp-shim'; then exit 1; fi
       - zig-toolchain pe-machine sj-x86_64.exe sj-aarch64.exe
+      # the dso_fini object (D323, S10-F32): first on linux shared links
+      # (both arches), not on executables or with -nostartfiles; a C++
+      # shared library's static destructor runs at dlclose (before
+      # "closed"), not at exit after the library is unmapped
+      - printf 'struct S{~S(){__builtin_printf("dtor\\n");}};static S s;extern "C" int f(void){return 7;}\n' > df.cpp
+      - ZIG_TOOLCHAIN_TRACE=1 x86_64-linux-gnu-c++ -shared -fPIC df.cpp -o libdf.so 2>&1 | grep -q 'x86_64-linux-gnu/dso_fini\.o'
+      - ZIG_TOOLCHAIN_TRACE=1 aarch64-linux-gnu-c++ -shared -fPIC df.cpp -o libdf-a64.so 2>&1 | grep -q 'aarch64-linux-gnu/dso_fini\.o'
+      - if ZIG_TOOLCHAIN_TRACE=1 x86_64-linux-gnu-cc hello.c -o h-l64 2>&1 | grep dso_fini; then exit 1; fi
+      - if ZIG_TOOLCHAIN_TRACE=1 x86_64-linux-gnu-c++ -shared -nostartfiles -fPIC df.cpp -o libdf-ns.so 2>&1 | grep dso_fini; then exit 1; fi
+      - printf '#include <dlfcn.h>\n#include <stdio.h>\nint main(void){void*h=dlopen("./libdf.so",RTLD_NOW);if(!h){puts(dlerror());return 1;}int(*f)(void)=(int(*)(void))dlsym(h,"f");printf("f=%%d\\n",f());fflush(stdout);dlclose(h);puts("closed");return 0;}\n' > dfm.c
+      - x86_64-linux-gnu-cc dfm.c -o dfm -ldl
+      - test "$(./dfm | tr '\n' ' ')" = "f=7 dtor closed "
       # a configure probe's stdin link with -x c: the shim object after it
       # is not read as C (-x none before it)
       - printf 'int main(void){return 0;}\n' | x86_64-w64-mingw32-cc -x c - -o stdin-x86_64.exe

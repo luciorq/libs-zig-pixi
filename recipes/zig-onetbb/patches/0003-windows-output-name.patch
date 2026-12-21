@@ -1,0 +1,24 @@
+Settable Windows output name for tbb (zig-onetbb, slice10 D318). Upstream
+names the Windows library tbb${TBB_BINARY_VERSION} (tbb12) in every build.
+zig-onetbb keeps that for its static libtbb12.a (terra links -ltbb12) and
+builds its shared tbb with -DTBB_WINDOWS_OUTPUT_NAME=tbb and an empty DLL
+prefix: tbb.dll with libtbb.dll.a, the names RcppParallel loads and links
+(tbbLibraryPath, -ltbb), so one TBB runtime serves RcppParallel and the
+packages linking it.
+
+--- a/src/tbb/CMakeLists.txt	2026-12-19 19:10:17.182214022 -0500
++++ b/src/tbb/CMakeLists.txt	2026-12-19 19:10:17.220213865 -0500
+@@ -50,7 +50,12 @@
+ 
+ if (WIN32)
+     target_sources(tbb PRIVATE tbb.rc)
+-    set_target_properties(tbb PROPERTIES OUTPUT_NAME "tbb${TBB_BINARY_VERSION}")
++    # zig-onetbb: the Windows name settable; the shared build (lib/shared/)
++    # is tbb.dll, the name RcppParallel loads and links (-ltbb)
++    if (NOT DEFINED TBB_WINDOWS_OUTPUT_NAME)
++        set(TBB_WINDOWS_OUTPUT_NAME "tbb${TBB_BINARY_VERSION}")
++    endif()
++    set_target_properties(tbb PROPERTIES OUTPUT_NAME "${TBB_WINDOWS_OUTPUT_NAME}")
+ endif()
+ 
+ # TODO: Add statistics.cpp
