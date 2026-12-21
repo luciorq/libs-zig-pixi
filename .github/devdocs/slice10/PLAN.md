@@ -730,3 +730,21 @@ second minutes later, and `gh run rerun --failed` published all 80 files
 and constrains equal the local channel's (0 differences, 77 files), so
 `rz-push.sh sync` replaced the local builds and r-zig relocked hashes
 only.
+
+**S10-F36 V. Non-ASCII text in the repo (2026-12-21).** The rule is
+ASCII repo text; 27 files broke it. Changed: DESIGN.md and the m0, m5,
+slice1, slice2, slice5, slice6, slice7 and slice8 PLAN.md files (the
+recommended-option star becomes `*` as in the later menus, the section
+sign `section `, arrows `->`, the ellipsis `...`, the multiplication
+sign `x`, dashes `-` and `--`, `>=`, `!=`; quoted text samples as code
+points), and tests/r/smoke.R (its UTF-8 test strings as R `\u` escapes:
+the same strings, checked with R). Left for each package's next build
+number, because these files are recorded in published packages
+(info/recipe and the test files) and R15 forbids a change under a
+published name: the comments of recipes/zig-poppler-data/recipe.yaml
+and recipes/zig-libpsl/recipe.yaml, and the comments and labels of
+tests/smoke/{libiconv,libiconv-v2,libpsl,libunistring,pcre2,pcre2-v2,
+glib,poppler-data,poppler-data-v2,icu,icu-coll,libidn2,libxml2,
+oniguruma}.{c,cpp}. Not changed: recipes/zig-readline/patches/0006
+(readline's own patch, applied byte for byte) and the vendored
+zig-toolchain-core tree (its tree hash; one README there).

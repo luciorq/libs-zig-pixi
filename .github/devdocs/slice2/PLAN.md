@@ -49,7 +49,7 @@ candidate, not in the first batches.
 
 ## Decisions
 
-All dated 2026-11-23. The user accepted every ★ option of the brief
+All dated 2026-11-23. The user accepted every * option of the brief
 (D102A, D103A, D105A, D106A, D107A) and changed D104 (A with an early
 per-library fallback, text below).
 

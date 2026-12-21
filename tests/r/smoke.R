@@ -465,7 +465,7 @@ if ("arrow" %in% pkgs) {
     if (identical(b, "mimalloc") && "mimalloc" %in% arrow::arrow_info()$memory_pool$available_backends) TRUE else b
   })
   chk("arrow: parquet round trip with each codec", {
-    df <- data.frame(x = 1:5, s = c("a", "Bücher", NA, "zig", "arrow"))
+    df <- data.frame(x = 1:5, s = c("a", "B\u00fccher", NA, "zig", "arrow"))
     ok <- vapply(c("uncompressed", "snappy", "gzip", "brotli", "zstd", "lz4"), function(codec) {
       f <- tempfile(fileext = ".parquet")
       on.exit(unlink(f))
@@ -475,7 +475,7 @@ if ("arrow" %in% pkgs) {
     if (all(ok)) TRUE else names(ok)[!ok]
   })
   chk("arrow: compute (utf8 upper, regex), csv, json, dataset", {
-    t <- arrow::arrow_table(s = c("Bücher", "arrow"))
+    t <- arrow::arrow_table(s = c("B\u00fccher", "arrow"))
     up <- as.vector(arrow::call_function("utf8_upper", t$s))
     rx <- as.vector(arrow::call_function("match_substring_regex", t$s, options = list(pattern = "^a.*w$")))
     csv <- tempfile(fileext = ".csv"); json <- tempfile(fileext = ".json"); d <- tempfile()
@@ -490,7 +490,7 @@ if ("arrow" %in% pkgs) {
     }
     ds <- as.data.frame(arrow::open_dataset(d))
     n <- sum(ds$v > 1)
-    identical(up, c("BÜCHER", "ARROW")) && identical(rx, c(FALSE, TRUE)) &&
+    identical(up, c("B\u00dcCHER", "ARROW")) && identical(rx, c(FALSE, TRUE)) &&
       nrow(arrow::read_csv_arrow(csv)) == 2 && nrow(arrow::read_json_arrow(json)) == 2 && n == 2L && identical(sort(unique(ds$g)), 1:2)
   })
 }
@@ -552,14 +552,14 @@ if ("archive" %in% pkgs) {
   # (local(): on.exit inside a chk() block would run in the global env)
   chk("archive: tar.gz, tar.zst, tar.xz and zip round trips", local({
     d <- tempfile(); dir.create(d); on.exit(unlink(d, recursive = TRUE))
-    writeLines(c("zig-libs", "Bücher"), file.path(d, "a.txt"))
+    writeLines(c("zig-libs", "B\u00fccher"), file.path(d, "a.txt"))
     ok <- vapply(c("tar.gz", "tar.zst", "tar.xz", "zip"), function(ext) {
       a <- file.path(d, paste0("x.", ext))
       # the entry name is the path as given: write it relative to d
       old <- setwd(d); on.exit(setwd(old), add = TRUE)
       archive::archive_write_files(a, "a.txt")
       con <- archive::archive_read(a, "a.txt"); on.exit(close(con), add = TRUE)
-      identical(readLines(con, encoding = "UTF-8"), c("zig-libs", "Bücher"))
+      identical(readLines(con, encoding = "UTF-8"), c("zig-libs", "B\u00fccher"))
     }, logical(1))
     if (all(ok)) TRUE else names(ok)[!ok]
   }))
