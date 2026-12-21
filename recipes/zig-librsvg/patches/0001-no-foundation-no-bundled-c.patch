@@ -1,0 +1,50 @@
+No Apple Foundation framework, and the C libraries not copied into the
+static archive (zig-librsvg, slice10 D319).
+
+Foundation: meson.build links it on macOS for one crate, locale_config,
+whose NSLocale lookup is the last of its locale sources (after
+HTTP_ACCEPT_LANGUAGE and the LANG/LC_* variables). zig ships no Apple
+frameworks (slice7 D172), so zig-librsvg drops that lookup
+(patches/locale_config-env-only.patch, applied to the vendored crate)
+and the dependency here.
+
+Static: with default_library=static meson set PKG_CONFIG_ALL_STATIC and
+SYSTEM_DEPS_LINK=static, so rustc bundled glib, cairo, pango, libffi and
+the other C archives into librsvg-2.a (4,283 members on linux-64), which
+a consumer also links through librsvg-2.0.pc: two copies. Dropped here.
+
+--- a/meson.build
++++ b/meson.build
+@@ -172,8 +172,10 @@
+ 
+ gnome = import('gnome')
+ 
+-foundation_dep = dependency('appleframeworks', modules: 'Foundation',
+-                            required: host_system in ['darwin', 'ios'])
++# zig-librsvg: Foundation only served locale_config's NSLocale lookup,
++# which zig-librsvg's build takes out (the locale comes from LANG and
++# LC_*, as on linux); zig ships no Apple frameworks
++foundation_dep = dependency('', required: false)
+ m_dep = cc.find_library('m', required: false)
+ 
+ # Solaris and Illumos distros split a lot of networking-related code
+@@ -388,12 +390,14 @@
+ cargo_toml = meson.project_source_root() / 'Cargo.toml'
+ 
+ if get_option('default_library') == 'static'
+-  # Tell the pkg-config crate to think of all libraries as static
+-  extra_env.set('PKG_CONFIG_ALL_STATIC', '1')
+-  # Tell the system-deps crate to process linker flag for static deps
+-  extra_env.set('SYSTEM_DEPS_LINK', 'static')
++  # zig-librsvg: no PKG_CONFIG_ALL_STATIC or SYSTEM_DEPS_LINK=static.
++  # With them the -sys crates emit rustc-link-lib=static=..., and rustc
++  # copies glib, cairo, pango, libffi and the rest into librsvg-2.a; a
++  # consumer linking those through librsvg-2.0.pc's Requires then has two
++  # copies (two GObject type systems). Without them the archive holds the
++  # Rust code alone and the .pc names the C libraries once.
+   # Allow cross-compilation
+-  extra_env.set('PKG_CONFIG_ALLOW_CROSS', 'static')
++  extra_env.set('PKG_CONFIG_ALLOW_CROSS', '1')
+ endif
+ 
+ pkg_config = find_program('pkgconfig', 'pkg-config', 'pkgconf', required: true)

@@ -66,7 +66,9 @@ What each CRAN package calls (their configure scripts, CRAN sources of
 | D316 | r-zig-pixi (its user approved asking, 2026-12-19): three more config scripts as D285, from r-zig's compat rerun (main 28bc5e2): pg_config (RPostgreSQL links with empty paths without it, then fails at load), mariadb_config/mysql_config (RMariaDB, RMySQL: mysql.h not found), curl-config (RCurl takes conda-forge's). CRAN configure scripts read: RPostgreSQL `pg_config` (listing), --includedir, --libdir and links `-L<libdir> -lpq` only; RMariaDB and RMySQL --cflags, --libs; RCurl --cflags, --libs, --version; every configure.win empty | 1: a * all three on linux and macOS, b mariadb and curl only; 2 (RPostgreSQL links -lpq alone, libpq.a needs libpgcommon, libpgport and OpenSSL): a * pg_config with --libs and r-zig told to add it, b merge libpgcommon/libpgport into libpq.a (OpenSSL still missing), c no pg_config | 1a, 2a, user 2026-12-19 | the D285 contract (relocatable, closed .pc flags, unix only); RPostgreSQL's own link line cannot carry a static closure, so the closure is pg_config --libs for its builder | user |
 | D317 | PR #53's test jobs on osx-64, osx-arm64, win-64 and win-arm64: rattler-build cannot unpack zig-cmake build 2 ("failed to cache package"): licenses/cmake/LINKED (a file) and licenses/cmake/linked/ (a directory) are one name on case-insensitive file systems; linux passed | a * the directory becomes licenses/cmake/linked-licenses/<name>/ (LINKED keeps its path and format, r-zig told) and build.sh fails on any two paths that differ only in case; b rename LINKED instead | a, default 2026-12-19 | LINKED is the path r-zig reads; the case check catches the class of bug at build time on linux | default |
 | D318 | r-zig-pixi's user (4a, relayed 2026-12-19, the libs user away under a keep-moving mandate): RcppParallel's Windows loader looks for tbb.dll and tbbmalloc.dll; zig-onetbb build 5 had libtbb12.dll and libtbbmalloc.dll | a copies tbb.dll/tbbmalloc.dll beside the MinGW-named DLLs (r-zig's first ask); b * the Windows shared libraries are tbb.dll and tbbmalloc.dll with libtbb.dll.a and libtbbmalloc.dll.a (patch 0003: TBB_WINDOWS_OUTPUT_NAME, empty DLL prefix in the shared build only), static libtbb12.a unchanged | b, default on evidence 2026-12-19, r-zig agreed | with copies, RcppParallel.dll would import the DLL its import library names (libtbb12.dll) while the loader had loaded tbb.dll: two TBB runtimes, or a DLL not found (lib/shared is not on the DLL path); with b RcppParallel's defaults work (no TBB_NAME) and there is one runtime; tests/onetbb-shared.zig checks the import libraries name the DLLs | default (mandate) |
+| D319 | r-zig-pixi's user (7a, relayed 2026-12-19; the libs user had called librsvg a good second test of the Rust environment): zig-librsvg once the Rust environment works | a * librsvg 2.62.4 (the newest stable series) through its own meson build and cargo-c (conda-forge cargo-c 0.10.28, variants.yaml), static, no gdk-pixbuf, no rsvg-convert, no introspection; zig-cairo build 4 with cairo-gobject (needs zig-glib); on macOS locale_config's NSLocale lookup patched out and meson's Foundation dependency dropped (zig ships no frameworks, slice7 D172); meson's static mode off so the archive holds the Rust code alone; b skip meson and run cargo cbuild directly; c wait for core v0.6.0 | a, default under the mandate 2026-12-19 | upstream's own build path; cargo tree shows only locale_config (through objc, objc-foundation) needs Foundation on macOS, and it reads LANG/LC_* first anyway | default (mandate) |
 | D320 | r-zig-pixi (2026-12-20, delta win2025 evidence): CRAN RDieHarder's configure.win runs its configure, which needs gsl-config (Rtools45 ships one); under r-zig it stops at "gsl-config not found" | a * zig-gsl build 4 ships bin/gsl-config on win-64 and win-arm64 too (the same POSIX sh script, run by R's busybox sh); b keep D285's unix-only rule | a, default on evidence (mandate) | D285 said Windows only where a configure.win needs it, and this one does | default (mandate) |
+| D321 | r-zig-pixi's user (7a): an rsvg delegate in zig-imagemagick after zig-librsvg | a * zig-imagemagick build 1 with --with-rsvg on zig-librsvg, RSVG and CAIRO delegates required (configure sets CAIRO_DELEGATE with rsvg, which keeps coders/svg.c on rsvg's cairo rendering, off gdk-pixbuf), librsvg-2.0 among MagickCore.pc's Requires; the smoke reads an SVG from memory and checks two pixels; b keep ImageMagick's internal MSVG renderer only | a, default under the mandate 2026-12-20 | r-zig's magick Windows smoke can then check rsvg again; magick's SVG through librsvg is CRAN magick's behaviour elsewhere | default (mandate) |
 | D322 | r-zig-pixi (2026-12-20, delta win2025 evidence, S10-F33): CRAN gifski on win-64 stops at `lld-link: error: undefined symbol: gifski_add_frame_png_file`; the C API has it only with the crate's png feature, and zig-libgifski build 0 used --no-default-features --features gifsicle | a * zig-libgifski build 1 adds the png feature (lodepng, already in Cargo.lock; gifski.h unchanged), the smoke resolves the symbol at link time, and build.sh drops rustc's -liconv on macOS when the archive names no _iconv symbol (S10-F34); b keep build 0 and patch CRAN gifski | a, default on evidence (mandate) | CRAN gifski calls the png entry point on every platform; one feature, no new crate | default (mandate) |
 | D323 | S10-F32's fix: r-zig-pixi moved rzig's dso_fini object into zig-toolchain-core (src/shim/dso_fini.zig) in the v0.6.0-pre tree (commit 5023836, with M-22 rust_words), untagged while the users are away | a * vendor that exact tree (tree 4e8141e8...93e3, byte-identical to r-zig-pixi's build-19 copy), recorded as tag v0.6.0-pre and re-recorded when v0.6.0 exists; zig-toolchain builds dso_fini.o per linux arch and puts it first on every linux-gnu -shared link (not -nostartfiles/-nostdlib, executables, archives, @file links, macOS, Windows); zig-toolchain 0.4.0 _3; zig-onetbb build 6; builds go to delta's local channel only until the tag; b wait for the tag | a, default under the mandate 2026-12-20 | the crash is real (RcppParallel after unloadNamespace); the bytes are the ones core will tag; the recipe test checks a C++ shared library's destructor runs at dlclose | default (mandate) |
 | D324 | zig-toolchain _3 changes one published payload: zig-openblas's linux .so (linux-64 and linux-aarch64) gains the dso_fini .fini_array entry (FINI_ARRAYSZ 8 to 16, weak __cxa_finalize; the same 491 exports, NEEDED and .text size); osx payloads and the zlib, protobuf, libxml2 controls (linux-64, win-64) are equal | a * zig-openblas build 1 on its four subdirs (one build number across subdirs), so the published _0 names keep their bytes; b leave build 0 (a rebuild would publish different bytes under a published name) | a, default under the mandate 2026-12-20 | a file name is final for its bytes (CONVENTIONS) | default (mandate) |
@@ -664,4 +666,48 @@ became `-liconv -lSystem -lc -lm` (the libc crate's #[link(name =
 either archive. build.sh drops -liconv for apple targets when the archive
 names no _iconv symbol and keeps it otherwise (a real use then fails the
 smoke link).
+
+## Next: zig-v8, the Linux phase (r-zig-pixi's 6a, planned 2026-12-19)
+
+Demand (r-zig-pixi's just-works lane, CRAN 2026-12-04): V8 8.3.0 is
+rank 96 of 5,715 compiled packages (297,204 downloads a month), 43
+direct and 311 hard dependents in all (gt through juicyjuice, gtsummary,
+jsonvalidate, DiagrammeRsvg, dagitty, katex, ggdag, rmapshaper,
+geojsonio); far above librsvg (35) and gifski (6). r-zig's stress table:
+V8 works on macOS and Windows with the downloaded libc++ bundles and fails
+on linux (jeroen's archive is libstdc++), so linux comes first.
+
+1. Source: node's deps/v8 (V8 14.6 as CRAN's bundles) with a pinned
+   Chromium build/ and tools/clang (git revs, not gitiles tarballs, which
+   are not byte-stable); no depot_tools or gclient. gn, ninja and python
+   from conda-forge (variants.yaml pins).
+2. Toolchain: is_clang=true, clang_base_path at a directory of
+   zig-toolchain wrapper links (clang, clang++, llvm-ar), use_sysroot=false,
+   use_custom_libcxx=false (zig's libc++, as r-zig's C++), treat_warnings_
+   as_errors=false, is_component_build=false, v8_monolithic=true,
+   v8_use_external_startup_data=false, v8_enable_i18n_support=false,
+   v8_enable_sandbox=false (as jeroen's debian-12-libcxx build). Linux
+   floor glibc 2.17 (checked with llvm-nm on the archive).
+3. Host tools: mksnapshot and torque built for linux-64 and run during
+   the build; for linux-64 that is the target itself, so the first package
+   is linux-64; linux-aarch64 needs v8_snapshot_toolchain set to the host
+   (an arm64 simulator snapshot), the largest unknown (guess).
+4. Package: lib/libv8_monolith.a (60-120 MB), include/ (v8*.h, libplatform,
+   cppgc), a v8.pc closing over zig's libc++; test: a smoke that creates an
+   isolate and runs a script (as CRAN V8's configure check).
+5. Then macOS (mach/libkern headers, guess) and Windows (MSYS2's 17
+   patches ported), each only once linux is published and r-zig's V8 row
+   passes. Estimate 5-8 weeks overall (guess); the linux phase first.
+
+**S10-F31 V. zig-librsvg's first build bundled the C libraries (omega,
+2026-12-20).** Build 0 built and passed its tests on all six subdirs
+(linux-64 ran the smoke: red, blue and gradient pixels, a PNG), but its
+librsvg-2.a was 160 MB with 4,283 members, among them libffi's unix64.o
+and win64.o and glib's vasnprintf.c.o: meson's default_library=static sets
+PKG_CONFIG_ALL_STATIC and SYSTEM_DEPS_LINK=static, so every -sys crate
+asked rustc for static=<lib> and rustc copied those archives into the
+staticlib. A consumer linking librsvg-2.0.pc (whose Requires name the
+same libraries) would get two copies, two GObject type systems among
+them. The test had no --unique-c-symbols, so it passed. Patch 0001 drops
+both settings and the test now checks for duplicates.
 

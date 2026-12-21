@@ -4,7 +4,8 @@
  *   1. the build: QuantumDepth 16, no HDRI (slice9 D277), no OpenMP
  *      (D279), no coder modules, zero-configuration; the version string;
  *   2. the delegate list (GetMagickDelegates) names every delegate of
- *      slice9 D278 and no X11;
+ *      slice9 D278 and no X11, and from zig-imagemagick build 1 rsvg and
+ *      cairo (slice10 D321; an SVG read from memory, two pixels checked);
  *      (zstd, which it does not list: MAGICKCORE_ZSTD_DELEGATE);
  *   3. a 64x64 gradient written to memory and read back as PNG, JPEG,
  *      TIFF, WebP, JPEG 2000, HEIC (x265 encodes, libde265 decodes) and
@@ -83,7 +84,7 @@ int main(int argc, char **argv) {
     std::string delegates = MagickCore::GetMagickDelegates();
     std::printf("delegates: %s\n", delegates.c_str());
     const char *want[] = {"bzlib", "fftw", "fontconfig", "freetype", "heic", "jng", "jp2", "jpeg", "lcms",
-                          "lzma", "pangocairo", "png", "raw", "tiff", "webp", "xml", "zlib"};
+                          "lzma", "pangocairo", "png", "raw", "tiff", "webp", "xml", "zlib", "rsvg", "cairo"};
     for (const char *w : want) CHECK(has_word(delegates, w), "delegate %s missing", w);
     /* zstd is a delegate (MIFF's Zstd compression) that ImageMagick 6's
        GetMagickDelegates does not list */
@@ -117,6 +118,24 @@ int main(int argc, char **argv) {
         } catch (const Magick::Exception &e) {
             CHECK(false, "MIFF compression %d: %s", (int)c, e.what());
         }
+    }
+
+    /* SVG through the rsvg delegate (librsvg on cairo, slice10 D321): a
+       red square on a blue background, read from memory */
+    try {
+        const char svg[] = "<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20'>"
+                           "<rect width='20' height='20' fill='#0000ff'/><rect x='5' y='5' width='10' height='10' fill='#ff0000'/></svg>";
+        Magick::Blob sb(svg, sizeof svg - 1);
+        Magick::Image si;
+        si.magick("SVG");
+        si.read(sb);
+        Magick::ColorRGB c = si.pixelColor(10, 10), b = si.pixelColor(1, 1);
+        CHECK(si.columns() == 20 && si.rows() == 20, "SVG: %zux%zu", (size_t)si.columns(), (size_t)si.rows());
+        CHECK(c.red() > 0.9 && c.blue() < 0.1 && b.blue() > 0.9 && b.red() < 0.1, "SVG pixels: centre %.2f,%.2f,%.2f corner %.2f,%.2f,%.2f",
+              c.red(), c.green(), c.blue(), b.red(), b.green(), b.blue());
+        std::printf("SVG (rsvg): %zux%zu, centre red, corner blue\n", (size_t)si.columns(), (size_t)si.rows());
+    } catch (const Magick::Exception &e) {
+        CHECK(false, "SVG: %s", e.what());
     }
 
     /* 4. RAW */

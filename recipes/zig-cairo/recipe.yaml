@@ -53,7 +53,8 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 3
+  # 4 (slice10 D319): cairo-gobject (libcairo-gobject.a, cairo-gobject.pc)
+  number: 4
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -88,6 +89,8 @@ requirements:
     - zig-fontconfig
     - zig-libpng
     - zig-zlib
+    # cairo-gobject (D319)
+    - zig-glib
   run_exports:
     weak:
       # libcairo.so.2 since 1.0; new API comes with minor releases
@@ -118,6 +121,9 @@ tests:
           - ${{ sub }}/lib/pkgconfig/cairo-script.pc
           - ${{ sub }}/lib/pkgconfig/cairo-tee.pc
           - ${{ sub }}/lib/pkgconfig/cairo-script-interpreter.pc
+          - ${{ sub }}/lib/libcairo-gobject.a
+          - ${{ sub }}/lib/pkgconfig/cairo-gobject.pc
+          - ${{ sub }}/include/cairo/cairo-gobject.h
           - ${{ sub }}/licenses/cairo/COPYING
           - ${{ sub }}/licenses/cairo/COPYING-LGPL-2.1
           - ${{ sub }}/licenses/cairo/COPYING-MPL-1.1
@@ -132,7 +138,7 @@ tests:
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no shared object or dylib, no programs (csi-replay,
         # csi-exec are built, not installed; cairo-trace, built on linux
-        # and macOS, is removed), no cairo-gobject (glib off); linux and
+        # and macOS, is removed); linux and
         # macOS: no Windows, X11 or Quartz backend
         not_exists:
           - "**/*.dll"
@@ -145,7 +151,6 @@ tests:
           - ${{ sub }}/share/**
           - ${{ sub }}/lib/cmake/**
           - ${{ sub }}/lib/cairo/**
-          - ${{ sub }}/lib/pkgconfig/cairo-gobject.pc
           - if: not win
             then:
               - ${{ sub }}/include/cairo/cairo-win32.h
@@ -183,6 +188,10 @@ tests:
   - script:
       content:
         - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport ${{ testopts }} ${{ zt }} ${{ pcmods }} zig-libs-tests/smoke/${{ smoke }}
+        # cairo-gobject (D319) on its own: its closure adds zig-glib's
+        # (with -lintl on macOS and Windows, which cairo's own .pc files
+        # must not have, above)
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lcairo-gobject --require -lgobject-2.0 --require -lcairo ${{ zt }} cairo-gobject zig-libs-tests/smoke/${{ smoke }}
       # the zig that built the package, for the smoke links (slice8
       # D250): rattler-build test passes no other caller variable
       secrets:

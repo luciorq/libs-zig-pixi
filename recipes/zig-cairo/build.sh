@@ -10,8 +10,9 @@
 # Win32/DirectWrite (Windows APIs), no Quartz on macOS (CoreGraphics and
 # CoreText, Apple frameworks the cross build does not have, D172), no
 # Xlib/XCB on linux (R's devices draw on image surfaces, r-zig builds R
-# without X11). Off everywhere: xlib, xcb, quartz, glib (cairo-gobject: no
-# glib in zig-libs), lzo, spectre, symbol-lookup (bfd), tests, gtk-doc. The script interpreter library (util/cairo-script,
+# without X11). From build 4 (slice10 D319) also cairo-gobject (glib on,
+# zig-glib): librsvg needs it; libcairo.a itself does not use glib. Off
+# everywhere: xlib, xcb, quartz, lzo, spectre, symbol-lookup (bfd), tests, gtk-doc. The script interpreter library (util/cairo-script,
 # built whenever zlib is on) is installed as upstream does, as in Rtools45.
 # zig-toolchain's activation script set ZIG_LIBS_PREFIX,
 # ZIG_TOOLCHAIN_MESON_CROSS, PKG_CONFIG_LIBDIR, CC, CXX, ...
@@ -45,15 +46,16 @@ meson setup _build . \
   -Dfreetype=enabled -Dfontconfig=enabled -Ddwrite="${dwrite}" \
   -Dpng=enabled -Dzlib=enabled -Dtee=enabled \
   -Dxlib=disabled -Dxcb=disabled -Dxlib-xcb=disabled -Dquartz=disabled \
-  -Dglib=disabled -Dlzo=disabled -Dspectre=disabled -Dsymbol-lookup=disabled \
+  -Dglib=enabled -Dlzo=disabled -Dspectre=disabled -Dsymbol-lookup=disabled \
   -Dgtk2-utils=disabled -Dtests=disabled -Dgtk_doc=false
 # the features as configured, in the build log, and the ones D149 needs
 cat _build/src/cairo-features.h
 on="CAIRO_HAS_IMAGE_SURFACE CAIRO_HAS_RECORDING_SURFACE CAIRO_HAS_PNG_FUNCTIONS
     CAIRO_HAS_PDF_SURFACE CAIRO_HAS_PS_SURFACE CAIRO_HAS_SVG_SURFACE
-    CAIRO_HAS_SCRIPT_SURFACE CAIRO_HAS_TEE_SURFACE CAIRO_HAS_FT_FONT CAIRO_HAS_FC_FONT"
+    CAIRO_HAS_SCRIPT_SURFACE CAIRO_HAS_TEE_SURFACE CAIRO_HAS_FT_FONT CAIRO_HAS_FC_FONT
+    CAIRO_HAS_GOBJECT_FUNCTIONS"
 off="CAIRO_HAS_XLIB_SURFACE CAIRO_HAS_XCB_SURFACE CAIRO_HAS_QUARTZ_SURFACE
-     CAIRO_HAS_QUARTZ_FONT CAIRO_HAS_GOBJECT_FUNCTIONS"
+     CAIRO_HAS_QUARTZ_FONT"
 win="CAIRO_HAS_WIN32_SURFACE CAIRO_HAS_WIN32_FONT CAIRO_HAS_DWRITE_FONT"
 case "${target_platform}" in
   win-*) on="$on $win" ;;

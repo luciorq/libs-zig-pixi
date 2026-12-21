@@ -589,6 +589,26 @@ without naming it). A consumer links it with zig as any other zig-*
 archive; tests/smoke/gifski.c encodes frames through gifski's writer
 thread on every subdir.
 
+### zig-librsvg: librsvg's C library (slice10 D319)
+
+zig-librsvg 2.62.4 ships lib/librsvg-2.a (librsvg's Rust crates as one
+static archive, through librsvg's own meson build and cargo-c),
+include/librsvg-2.0/librsvg/ and lib/pkgconfig/librsvg-2.0.pc (closed,
+relocatable), licenses/librsvg/ (LGPL-2.1-or-later). Rust targets and
+crates as zig-libgifski (D314; 357 pinned crates). The archive holds the
+Rust code alone: librsvg-2.0.pc's Requires (cairo, cairo-gobject,
+cairo-png, pangocairo, pangoft2, glib, gio, gmodule, freetype2,
+harfbuzz, libxml-2.0) bring the C libraries once (patch 0001 turns off
+meson's static mode, under which rustc copied them into the archive),
+and its Libs name rustc's native-static-libs in zig's names (linux
+-lpthread -ldl -lrt -lm -lutil -lunwind; macOS -lm; Windows -lws2_32
+-ldbghelp -lntdll -lkernel32 -lapi-ms-win-core-synch-l1-2-0 -luserenv -lm
+-lunwind). No gdk-pixbuf API or loader, no rsvg-convert, no
+introspection. macOS: no Foundation framework; locale_config's NSLocale
+lookup is patched out, so the locale comes from LANG and LC_* as on linux.
+zig-cairo build 4 adds cairo-gobject (libcairo-gobject.a,
+cairo-gobject.pc; zig-glib a dependency of zig-cairo from then on).
+
 ## 3. pkg-config files
 
 Written by `zig-toolchain close-pc` (toolchain/src/closepc.zig):
