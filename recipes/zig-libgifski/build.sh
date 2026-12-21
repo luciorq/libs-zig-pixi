@@ -68,8 +68,10 @@ want=$(grep -c '^source = "\(registry\|git\)+' Cargo.lock)
 } > .cargo/config.toml
 echo "zig-libgifski: $n crates vendored; .cargo/config.toml:"; cat .cargo/config.toml
 
+# features (D322): gifsicle (lossy LZW) and png, which gives the C API's
+# gifski_add_frame_png_file (CRAN gifski calls it); not binary (the CLI)
 cargo rustc --offline --release --locked --target "$rt" --lib --crate-type staticlib \
-  --no-default-features --features gifsicle -v -- --print native-static-libs 2>&1 | tee _cargo.log
+  --no-default-features --features gifsicle,png -v -- --print native-static-libs 2>&1 | tee _cargo.log
 a="$CARGO_TARGET_DIR/$rt/release/libgifski.a"
 test -f "$a"
 # what a C link of the staticlib needs besides it: rustc's
@@ -87,6 +89,11 @@ for w in $nsl; do
   case "$w" in
     -lgcc_s|-lgcc_eh|-lunwind) unwind=-lunwind ;;
     -lc|-lSystem) ;;
+    # the libc crate names iconv on apple targets (#[link]) whether or not
+    # anything calls it; zig's macOS SDK stubs have no libiconv. Dropped
+    # when the archive names no iconv symbol (S10-F34), kept otherwise,
+    # so a real use fails the smoke link
+    -liconv) case "$rt" in *-apple-darwin) grep -aq '_iconv' "$a" && libs="$libs $w" ;; *) libs="$libs $w" ;; esac ;;
     -lsynchronization) libs="$libs -lapi-ms-win-core-synch-l1-2-0" ;;
     *) libs="$libs $w" ;;
   esac

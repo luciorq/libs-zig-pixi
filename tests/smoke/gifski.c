@@ -43,6 +43,10 @@ int main(void) {
         GifskiError e = gifski_add_frame_rgba(g, f, W, H, px, f * 0.1);
         if (e != GIFSKI_OK) { printf("FAIL: gifski_add_frame_rgba %u: %d\n", f, (int)e); return 1; }
     }
+    /* gifski_add_frame_png_file exists (the png feature, D322; CRAN
+       gifski calls it): resolved at link time */
+    GifskiError (*png_file)(gifski *, uint32_t, const char *, double) = gifski_add_frame_png_file;
+    if (!png_file) { puts("FAIL: gifski_add_frame_png_file"); return 1; }
     GifskiError e = gifski_finish(g);
     if (e != GIFSKI_OK) { printf("FAIL: gifski_finish: %d\n", (int)e); return 1; }
     if (out.len < 14 || memcmp(out.data, "GIF89a", 6) != 0 || out.data[out.len - 1] != 0x3b) {

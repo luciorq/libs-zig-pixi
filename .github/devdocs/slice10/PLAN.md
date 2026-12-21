@@ -612,3 +612,21 @@ run natively on linux-64, osx-arm64, osx-64 (Rosetta), win-64 and
 win-arm64; linux-aarch64 built and linked only. Two clean builds of all
 six subdirs give identical payloads.
 
+**S10-F33 V. zig-libgifski 0 lacked gifski_add_frame_png_file
+(r-zig-pixi, delta win2025, 2026-12-20).** CRAN gifski on win-64 links
+libgifski.a and stops at `lld-link: error: undefined symbol:
+gifski_add_frame_png_file`: the C API has it only with the crate's png
+feature, and build 0 used --no-default-features --features gifsicle.
+D322 (default on evidence under the mandate): build 1 adds png (lodepng,
+already in the lock; gifski.h unchanged), and the smoke resolves the
+symbol at link time.
+
+**S10-F34 V. The png feature adds -liconv on macOS (omega, 2026-12-20).**
+zig-libgifski build 1's osx-64 and osx-arm64 smoke links stopped at
+"unable to find dynamic system library iconv": rustc's native-static-libs
+became `-liconv -lSystem -lc -lm` (the libc crate's #[link(name =
+"iconv")] on apple targets), yet llvm-nm -u lists no iconv symbol in
+either archive. build.sh drops -liconv for apple targets when the archive
+names no _iconv symbol and keeps it otherwise (a real use then fails the
+smoke link).
+

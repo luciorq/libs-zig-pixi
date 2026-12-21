@@ -427,7 +427,8 @@ source:
   # crates: end
 
 build:
-  number: 0
+  # 1 (slice10 D322): the png feature (gifski_add_frame_png_file)
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
