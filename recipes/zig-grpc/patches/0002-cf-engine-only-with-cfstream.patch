@@ -1,0 +1,87 @@
+zig-libs (slice11 D327, macOS): the CFStream event engine only where gRPC
+uses it. src/core/lib/event_engine/cf_engine/ is compiled on every Apple
+target (GPR_APPLE) and includes CoreFoundation/CoreFoundation.h, which
+zig's SDK does not ship (no macOS SDK in the cross build, slice7 D172);
+yet the only user, default_event_engine_factory.cc, takes CFEventEngine
+under GRPC_CFSTREAM alone, which port_platform.h defines for iOS
+(TARGET_OS_IPHONE) only. On macOS gRPC runs its POSIX event engine either
+way. The seven files now also require GRPC_CFSTREAM; no change on iOS,
+and none on Windows or linux.
+
+--- a/src/core/lib/event_engine/cf_engine/cf_engine.cc
++++ b/src/core/lib/event_engine/cf_engine/cf_engine.cc
+@@ -14,7 +14,7 @@
+ 
+ #include <grpc/support/port_platform.h>
+ 
+-#ifdef GPR_APPLE
++#if defined(GPR_APPLE) && defined(GRPC_CFSTREAM)
+ #include <AvailabilityMacros.h>
+ #ifdef AVAILABLE_MAC_OS_X_VERSION_10_12_AND_LATER
+ 
+--- a/src/core/lib/event_engine/cf_engine/cf_engine.h
++++ b/src/core/lib/event_engine/cf_engine/cf_engine.h
+@@ -15,7 +15,7 @@
+ #define GRPC_SRC_CORE_LIB_EVENT_ENGINE_CF_ENGINE_CF_ENGINE_H
+ #include <grpc/support/port_platform.h>
+ 
+-#ifdef GPR_APPLE
++#if defined(GPR_APPLE) && defined(GRPC_CFSTREAM)
+ #include <AvailabilityMacros.h>
+ #ifdef AVAILABLE_MAC_OS_X_VERSION_10_12_AND_LATER
+ 
+--- a/src/core/lib/event_engine/cf_engine/cfstream_endpoint.cc
++++ b/src/core/lib/event_engine/cf_engine/cfstream_endpoint.cc
+@@ -14,7 +14,7 @@
+ 
+ #include <grpc/support/port_platform.h>
+ 
+-#ifdef GPR_APPLE
++#if defined(GPR_APPLE) && defined(GRPC_CFSTREAM)
+ #include <AvailabilityMacros.h>
+ #ifdef AVAILABLE_MAC_OS_X_VERSION_10_12_AND_LATER
+ 
+--- a/src/core/lib/event_engine/cf_engine/cfstream_endpoint.h
++++ b/src/core/lib/event_engine/cf_engine/cfstream_endpoint.h
+@@ -15,7 +15,7 @@
+ #define GRPC_SRC_CORE_LIB_EVENT_ENGINE_CF_ENGINE_CFSTREAM_ENDPOINT_H
+ #include <grpc/support/port_platform.h>
+ 
+-#ifdef GPR_APPLE
++#if defined(GPR_APPLE) && defined(GRPC_CFSTREAM)
+ #include <AvailabilityMacros.h>
+ #ifdef AVAILABLE_MAC_OS_X_VERSION_10_12_AND_LATER
+ 
+--- a/src/core/lib/event_engine/cf_engine/cftype_unique_ref.h
++++ b/src/core/lib/event_engine/cf_engine/cftype_unique_ref.h
+@@ -15,7 +15,7 @@
+ #define GRPC_SRC_CORE_LIB_EVENT_ENGINE_CF_ENGINE_CFTYPE_UNIQUE_REF_H
+ #include <grpc/support/port_platform.h>
+ 
+-#ifdef GPR_APPLE
++#if defined(GPR_APPLE) && defined(GRPC_CFSTREAM)
+ #include <AvailabilityMacros.h>
+ #ifdef AVAILABLE_MAC_OS_X_VERSION_10_12_AND_LATER
+ 
+--- a/src/core/lib/event_engine/cf_engine/dns_service_resolver.cc
++++ b/src/core/lib/event_engine/cf_engine/dns_service_resolver.cc
+@@ -14,7 +14,7 @@
+ 
+ #include <grpc/support/port_platform.h>
+ 
+-#ifdef GPR_APPLE
++#if defined(GPR_APPLE) && defined(GRPC_CFSTREAM)
+ #include <AvailabilityMacros.h>
+ #ifdef AVAILABLE_MAC_OS_X_VERSION_10_12_AND_LATER
+ 
+--- a/src/core/lib/event_engine/cf_engine/dns_service_resolver.h
++++ b/src/core/lib/event_engine/cf_engine/dns_service_resolver.h
+@@ -15,7 +15,7 @@
+ #define GRPC_SRC_CORE_LIB_EVENT_ENGINE_CF_ENGINE_DNS_SERVICE_RESOLVER_H
+ #include <grpc/support/port_platform.h>
+ 
+-#ifdef GPR_APPLE
++#if defined(GPR_APPLE) && defined(GRPC_CFSTREAM)
+ #include <AvailabilityMacros.h>
+ #ifdef AVAILABLE_MAC_OS_X_VERSION_10_12_AND_LATER
+ 

@@ -1,0 +1,153 @@
+# zig-grpc: gRPC core and C++ (grpc, grpc++, gpr and their upb and
+# address_sorting archives), static only, with grpc_cpp_plugin for the
+# target, for Windows (win-64, win-arm64), linux (linux-64, linux-aarch64)
+# and macOS (osx-64, osx-arm64), cross-built on linux with zig-toolchain
+# through gRPC's own CMake build on the zig-* abseil, protobuf, re2,
+# c-ares, openssl and zlib (slice11 D327: CRAN's bigrquerystorage runs
+# protoc and grpc_cpp_plugin at install time and links `pkg-config grpc++
+# protobuf`; on Windows it copies share/grpc/roots.pem). Installed under
+# the private sub-prefix zig-libs/<dir>/ (D2; Library/zig-libs/ on
+# Windows, slice7 D168): lib/lib{grpc,grpc++,gpr,...}.a, include/grpc/,
+# include/grpcpp/, lib/pkgconfig/{grpc,grpc++,gpr,grpc_unsecure,
+# grpc++_unsecure}.pc (closed, relocatable), lib/cmake/grpc/,
+# bin/grpc_cpp_plugin (.exe on Windows), share/grpc/roots.pem,
+# licenses/grpc/.
+context:
+  version: ${{ grpc_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  exe: ${{ ".exe" if target_platform in ["win-64", "win-arm64"] else "" }}
+
+package:
+  name: zig-grpc
+  version: ${{ version }}
+
+source:
+  # GitHub's tag archive (no submodules: every dependency comes from the
+  # zig-* packages, gRPC_*_PROVIDER=package; the xds and envoy protos are
+  # not downloaded, gRPC_DOWNLOAD_ARCHIVES=OFF; sha256 as computed on
+  # download, 2026-12-21)
+  - url: https://github.com/grpc/grpc/archive/refs/tags/v${{ version }}.tar.gz
+    sha256: 2f924695e28438338daa8fc97ef1ad97faff7ab8b0e92eaaabd8d44448dfadc7
+    patches:
+      # grpc_cpp_plugin with gRPC_BUILD_CODEGEN=OFF (the patch says why)
+      - patches/0001-cpp-plugin-without-codegen.patch
+      # macOS: the CFStream event engine only under GRPC_CFSTREAM (iOS); the
+      # patch says why
+      - patches/0002-cf-engine-only-with-cfstream.patch
+      # macOS: grpc's own nameser enums without arpa/nameser.h (the patch
+      # says why)
+      - patches/0003-nameser-fallback-without-header.patch
+  # the package test (tests/pkgtest2.zig, tests/smoke/grpc.cpp), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  # grpc_cpp_plugin needs no relinking: it loads only the C library (no run
+  # path, build.sh), and rattler-build's Mach-O relinking needs
+  # install_name_tool, which the linux build machine does not have (as
+  # zig-protobuf's protoc)
+  dynamic_linking:
+    binary_relocation: false
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11, slice8 D250): the default leg sets ZIG_BIN to
+      # upstream zig (the ziglang.org archive, D242); empty (the
+      # conda-forge-zig leg) means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # exact: puts cmake and ninja in the hash (variants.yaml)
+    - cmake ==${{ cmake }}
+    - ninja ==${{ ninja }}
+  host:
+    # their run_exports pin the versions at run time (protobuf x.x, abseil
+    # its LTS)
+    - zig-abseil
+    - zig-protobuf
+    - zig-re2
+    - zig-c-ares
+    - zig-openssl
+    - zig-zlib
+  run_exports:
+    weak:
+      # gRPC's C++ API and ABI change with minor releases
+      - ${{ pin_subpackage("zig-grpc", upper_bound="x.x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libgrpc.a
+          - ${{ sub }}/lib/libgrpc++.a
+          - ${{ sub }}/lib/libgpr.a
+          - ${{ sub }}/lib/libaddress_sorting.a
+          - ${{ sub }}/include/grpc/grpc.h
+          - ${{ sub }}/include/grpcpp/grpcpp.h
+          - ${{ sub }}/lib/pkgconfig/grpc.pc
+          - ${{ sub }}/lib/pkgconfig/grpc++.pc
+          - ${{ sub }}/lib/pkgconfig/gpr.pc
+          - ${{ sub }}/lib/cmake/grpc/gRPCConfig.cmake
+          - ${{ sub }}/bin/grpc_cpp_plugin${{ exe }}
+          - ${{ sub }}/share/grpc/roots.pem
+          - ${{ sub }}/licenses/grpc/LICENSE
+          - ${{ sub }}/licenses/grpc/NOTICE.txt
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library, no shared object or dylib
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
+          - ${{ sub }}/lib/pkgconfig/grpcpp_otel_plugin.pc
+  # tests/pkgtest2.zig (its header says what it checks): the relocated .pc
+  # files resolve to existing paths, no absolute prefix in them, no build
+  # path in the archives, no dllexport directive, and tests/smoke/grpc.cpp
+  # links (and runs where the host has the target's OS and arch: gRPC's
+  # version against the header, a server on an ephemeral loopback port and
+  # a channel that connects to it, a channel to a closed port that does
+  # not). One plain command per line for bash (linux) and cmd.exe
+  # (Windows).
+  - script:
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --no-dllexport --require -lgrpc++ --require -lgrpc --require -lgpr ${{ zt }} grpc++ zig-libs-tests/smoke/grpc.cpp
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --no-dllexport --require -lgrpc --require -lgpr ${{ zt }} grpc
+      secrets:
+        - ZIG_BIN
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/grpc.cpp
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://grpc.io/
+  # LICENSE: Apache-2.0 for gRPC (with BSD-3-Clause and MPL-2.0 parts it
+  # lists); NOTICE.txt as Apache-2.0 asks
+  license: Apache-2.0 AND BSD-3-Clause AND MPL-2.0
+  license_file:
+    - LICENSE
+    - NOTICE.txt
+  summary: gRPC core and C++ (with grpc_cpp_plugin), static libraries built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/grpc/grpc

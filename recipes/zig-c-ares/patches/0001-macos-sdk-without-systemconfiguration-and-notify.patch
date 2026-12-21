@@ -1,0 +1,49 @@
+zig-libs (slice11 D327, macOS): build against an SDK without the
+SystemConfiguration framework headers or notify.h (zig's; no macOS SDK in
+the cross build, slice7 D172). ares_sysconfig_mac.c includes
+SCNetworkConfiguration.h only for two reachability flag constants (the
+DNS configuration itself comes from libSystem through dlopen), and
+ares_event_configchg.c calls three libnotify functions that libSystem
+defines. With the header present nothing changes; without it the
+constants and declarations are those of Apple's headers. No framework is
+linked either way. No effect on Windows or linux.
+
+--- a/src/lib/ares_sysconfig_mac.c
++++ b/src/lib/ares_sysconfig_mac.c
+@@ -61,7 +61,14 @@
+ #  include "thirdparty/apple/dnsinfo.h"
+ #  include <AvailabilityMacros.h>
+ #  if MAC_OS_X_VERSION_MIN_REQUIRED >= 1080 /* MacOS 10.8 */
+-#    include <SystemConfiguration/SCNetworkConfiguration.h>
++#    if __has_include(<SystemConfiguration/SCNetworkConfiguration.h>)
++#      include <SystemConfiguration/SCNetworkConfiguration.h>
++#    else
++/* SDKs without the SystemConfiguration framework headers (zig's): the two
++   reachability flags used below, as SCNetworkReachability.h defines them */
++#      define kSCNetworkFlagsReachable                       (1U << 1)
++#      define kSCNetworkReachabilityFlagsConnectionOnTraffic (1U << 3)
++#    endif
+ #  endif
+ 
+ typedef struct {
+--- a/src/lib/event/ares_event_configchg.c
++++ b/src/lib/event/ares_event_configchg.c
+@@ -386,7 +386,17 @@
+ #  include <sys/types.h>
+ #  include <unistd.h>
+ #  include <stdbool.h>
+-#  include <notify.h>
++#  if __has_include(<notify.h>)
++#    include <notify.h>
++#  else
++/* SDKs without notify.h (zig's): the libnotify calls used below, as
++   notify.h declares them; libSystem defines them */
++#    include <stdint.h>
++#    define NOTIFY_STATUS_OK 0
++uint32_t notify_register_file_descriptor(const char *name, int *notify_fd,
++                                         int flags, int *out_token);
++uint32_t notify_cancel(int token);
++#  endif
+ #  include <dlfcn.h>
+ #  include <fcntl.h>
+ 

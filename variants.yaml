@@ -335,3 +335,10 @@ imagemagick_version:
 # program; `cmake` above is the build tool from conda-forge)
 zig_cmake_version:
   - "4.4.5"
+# slice 11 (D327): c-ares for grpc (zig-grpc, CRAN's bigrquerystorage)
+c_ares_version:
+  - "1.34.9"
+# slice 11 (D327): grpc for CRAN's bigrquerystorage (grpc 1.71: protobuf
+# 29 and abseil 20250127, as conda-forge pairs them)
+grpc_version:
+  - "1.71.2"

@@ -1,0 +1,140 @@
+# zig-lapack: BLAS and LAPACK (reference LAPACK 3.12.0 as OpenBLAS 0.3.34
+# carries it, in its C translation: C_LAPACK, no Fortran compiler and no
+# Fortran runtime) on OpenBLAS's optimized BLAS, static only, under the
+# names Rtools ships (slice11 D328: CRAN's float links `-llapack -lblas`
+# on Windows, and lld-link takes no linker script, so the names are real
+# archives). For Windows (win-64, win-arm64), linux (linux-64,
+# linux-aarch64) and macOS (osx-64, osx-arm64), cross-built on linux with
+# zig-toolchain through OpenBLAS's own Makefile, DYNAMIC_ARCH, OpenBLAS's
+# own threads (as zig-openblas, D300). Installed under the private
+# sub-prefix zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7
+# D168): lib/liblapack.a (BLAS, CBLAS and LAPACK in one archive),
+# lib/libblas.a (the same archive under the BLAS name, so `-llapack
+# -lblas` and `-lblas` alone both link and never pull a member twice),
+# lib/pkgconfig/lapack.pc and blas.pc (closed, relocatable),
+# licenses/lapack/. No headers and no shared library: zig-openblas has
+# those (its cblas.h, f77blas.h; libopenblas_zig for R's BLAS
+# dispatcher), and the two packages share no file.
+context:
+  version: ${{ openblas_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # -ladvapi32 (the registry reads of zig-openblas's patch 0002) on
+  # win-arm64 only
+  winreq: ${{ "--require -ladvapi32 " if target_platform == "win-arm64" else "" }}
+
+package:
+  name: zig-lapack
+  version: ${{ version }}
+
+source:
+  # the same OpenBLAS release and patches as zig-openblas (one source, two
+  # configurations)
+  - url: https://github.com/OpenMathLib/OpenBLAS/releases/download/v${{ version }}/OpenBLAS-${{ version }}.tar.gz
+    sha256: cd7e129868320cc2d033afa920e31202dfe0b8066a5b66661900ccc0f197dfed
+    patches:
+      - ../zig-openblas/0001-zen45-block-avx512-cores-only.patch
+      - ../zig-openblas/0002-win-arm64-core-detection.patch
+      - ../zig-openblas/0003-avx512-dgemm-windows-clang-stack-buffer.patch
+      - ../zig-openblas/0004-darwin-x86_64-asm-no-subsections.patch
+  # the package test (tests/pkgtest2.zig, tests/smoke/lapack.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11, slice8 D250): the default leg sets ZIG_BIN to
+      # upstream zig (the ziglang.org archive, D242); empty (the
+      # conda-forge-zig leg) means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # exact: puts make and llvm_tools in the hash (variants.yaml);
+    # llvm-ar and llvm-nm check the archive
+    - make ==${{ make }}
+    - llvm-tools ==${{ llvm_tools }}
+  run_exports:
+    weak:
+      # the Fortran-interface BLAS and LAPACK names are stable; OpenBLAS's
+      # own within 0.3.x
+      - ${{ pin_subpackage("zig-lapack", upper_bound="x.x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/liblapack.a
+          - ${{ sub }}/lib/libblas.a
+          - ${{ sub }}/lib/pkgconfig/lapack.pc
+          - ${{ sub }}/lib/pkgconfig/blas.pc
+          - ${{ sub }}/licenses/lapack/LICENSE
+          - ${{ sub }}/licenses/lapack/LICENSE-OpenBLAS
+        # static only (D3), and no file zig-openblas ships (headers,
+        # libopenblas*, its .pc files)
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
+          - "**/*.exe"
+          - "**/libopenblas*"
+          - ${{ sub }}/include/**
+          - ${{ sub }}/lib/pkgconfig/openblas*.pc
+          - ${{ sub }}/lib/cmake/**
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+  # tests/pkgtest2.zig (its header says what it checks): each .pc gives its
+  # one archive (and, on win-arm64, -ladvapi32); the relocated .pc resolves
+  # to existing paths, no build path in the archive, no dllexport
+  # directive, no C symbol defined twice, and tests/smoke/lapack.c links
+  # (and runs where the host has the target's OS and arch: single and
+  # double precision solves, a Cholesky factor, symmetric eigenvalues and
+  # a single precision matrix product, through the Fortran interface as
+  # CRAN's float calls them; on linux it also links into a shared object).
+  # One plain command per line for bash (linux) and cmd.exe (Windows).
+  - script:
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -llapack ${{ winreq }}${{ zt }} lapack zig-libs-tests/smoke/lapack.c
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lblas ${{ winreq }}${{ zt }} blas zig-libs-tests/smoke/lapack.c
+      # the zig that built the package, for the smoke links (slice8
+      # D250): rattler-build test passes no other caller variable
+      secrets:
+        - ZIG_BIN
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/lapack.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://www.netlib.org/lapack/
+  # LICENSE: reference LAPACK's (modified BSD); LICENSE-OpenBLAS: OpenBLAS's
+  # (BSD-3-Clause), for the BLAS and the build
+  license: BSD-3-Clause
+  license_file:
+    - lapack-netlib/LICENSE
+    - LICENSE
+  summary: BLAS and LAPACK 3.12.0 (C translation) on OpenBLAS, static libblas.a and liblapack.a built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/OpenMathLib/OpenBLAS

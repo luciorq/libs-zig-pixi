@@ -1,0 +1,29 @@
+zig-libs (slice11 D327): grpc_cpp_plugin without the rest of codegen.
+gRPC_BUILD_CODEGEN=ON also builds grpc++_reflection, grpcpp_channelz and
+the other libraries whose sources protoc and grpc_cpp_plugin generate at
+build time; in a cross build CMake looks for both programs on the build
+machine (find_program) and stops when they are not there. zig-grpc sets
+gRPC_BUILD_CODEGEN=OFF and still builds and installs grpc_cpp_plugin for
+the target (CRAN's bigrquerystorage runs it), which compiling needs no
+generated source. With gRPC_BUILD_CODEGEN=ON nothing changes.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -17169,7 +17169,7 @@
+ 
+ 
+ endif()
+-if(gRPC_BUILD_CODEGEN AND gRPC_BUILD_GRPC_CPP_PLUGIN)
++if(gRPC_BUILD_GRPC_CPP_PLUGIN)
+ 
+ add_executable(grpc_cpp_plugin
+   src/compiler/cpp_plugin.cc
+@@ -51059,7 +51059,7 @@
+     DESTINATION ${gRPC_INSTALL_CMAKEDIR}
+     NAMESPACE gRPC::
+   )
+-  if(gRPC_BUILD_CODEGEN)
++  if(gRPC_BUILD_CODEGEN OR gRPC_BUILD_GRPC_CPP_PLUGIN)
+     install(EXPORT gRPCPluginTargets
+       DESTINATION ${gRPC_INSTALL_CMAKEDIR}
+       NAMESPACE gRPC::
