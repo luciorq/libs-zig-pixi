@@ -306,6 +306,7 @@ Written by `zig-toolchain close-pc` after install [consumer §1, §3]:
 | zig-imagemagick (slice 9) | ImageMagick | |
 | zig-cmake (slice 10) | BSD-3-Clause AND 0BSD AND MIT AND Apache-2.0 AND BSD-2-Clause, and from build 2 the linked zig-* packages' terms (ISC, MPL-2.0, Zlib, bzip2-1.0.6, curl, Unicode-TOU, LGPL-2.1-or-later and the libidn2, libunistring and zstd OR groups) | CMake's bundled KWSys, KWIML, librhash, jsoncpp, cppdap and ELF headers (slice10 D310); the statically linked zig-* packages, listed in licenses/cmake/LINKED (D311) |
 | zig-libgifski (slice 10) | AGPL-3.0-or-later | gifski's own licence (a consumer that links libgifski.a takes it on); its Rust crates are MIT or Apache-2.0 (slice10 D314) |
+| zig-librsvg (slice 10) | LGPL-2.1-or-later | librsvg; its Rust crates MIT or Apache-2.0 (slice10 D319) |
 | zig-openblas (slice 10) | BSD-3-Clause | |
 
   Slice 2 (slice2 PLAN.md D105, user 2026-11-23): the GPL and LGPL

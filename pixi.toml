@@ -85,7 +85,7 @@ cmd = "rattler-build build --recipe recipes/{{ recipe }} --target-platform {{ su
 # zig-openssl, zig-zlib; zig-libzmq zig-libsodium; zig-libarchive
 # zig-zlib, zig-bzip2, zig-xz, zig-lz4, zig-zstd, zig-libxml2,
 # zig-libiconv, zig-openssl; zig-mariadb-connector-c zig-openssl,
-# zig-zlib; zig-fontconfig zig-freetype, zig-expat; zig-cairo zig-pixman,
+# zig-zlib; zig-fontconfig zig-freetype, zig-expat; zig-cairo zig-glib (D319), zig-pixman,
 # zig-fontconfig, zig-freetype, zig-libpng, zig-zlib; zig-poppler
 # zig-lcms2, zig-openjpeg, zig-freetype, zig-libjpeg, zig-libpng,
 # zig-libtiff, zig-zlib, zig-libiconv; zig-poppler-data zig-poppler (its
@@ -193,6 +193,8 @@ depends-on = [
   # slice 9 (D278): ImageMagick's RAW delegate
   { task = "build", args = ["zig-libraw", "{{ subdir }}"] },
   # slice 9 (D277-D280): ImageMagick 6 on every delegate above
+  # slice 10 (D319): librsvg, Rust on zig-cairo (with cairo-gobject), zig-pango, zig-glib, zig-libxml2; before zig-imagemagick (its rsvg delegate, D321)
+  { task = "build", args = ["zig-librsvg", "{{ subdir }}"] },
   { task = "build", args = ["zig-imagemagick", "{{ subdir }}"] },
   # slice 10 (D287): the cmake program for r-zig-pixi's toolchain
   { task = "build", args = ["zig-cmake", "{{ subdir }}"] },

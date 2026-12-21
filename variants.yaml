@@ -42,6 +42,9 @@ ninja:
 # of the same version, sha256-pinned in each Rust recipe)
 rust:
   - "1.100.1"
+# cargo-c (cargo cbuild), which librsvg's meson build runs (slice10 D319)
+cargo_c:
+  - "0.10.28"
 # x265's and aom's x86_64 assembly (slice9 D278)
 nasm:
   - "2.16.03"
@@ -99,6 +102,8 @@ gdal_version:
   - "3.12.4"
 abseil_version:
   - "20250127.0"
+librsvg_version:
+  - "2.62.4"
 gifski_version:
   - "1.32.0"
 onetbb_version:

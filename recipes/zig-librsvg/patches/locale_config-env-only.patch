@@ -1,0 +1,35 @@
+locale_config without its macOS NSLocale lookup (zig-librsvg, slice10
+D319): the objc and objc-foundation calls need the Foundation framework,
+which zig does not ship. The locale then comes from HTTP_ACCEPT_LANGUAGE
+and the LANG/LC_* variables, as on linux. Applied by build.sh to the
+vendored crate (-d _vendor/locale_config-0.3.0 -p1).
+
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -17,7 +17,7 @@
+ 
+ extern crate regex;
+ 
+-#[cfg(target_os = "macos")]
++#[cfg(all(target_os = "macos", not(target_os = "macos")))]
+ #[macro_use]
+ extern crate objc;
+ 
+@@ -714,7 +714,7 @@
+ mod emscripten;
+ 
+ // macOS support
+-#[cfg(target_os = "macos")]
++#[cfg(all(target_os = "macos", not(target_os = "macos")))]
+ mod macos;
+ 
+ static INITIALISERS: &'static [fn() -> Option<Locale>] = &[
+@@ -722,7 +722,7 @@
+     unix::system_locale,
+     #[cfg(target_family = "windows")] win32::system_locale,
+     #[cfg(target_os = "emscripten")] emscripten::system_locale,
+-	#[cfg(target_os = "macos")] macos::system_locale,
++	#[cfg(all(target_os = "macos", not(target_os = "macos")))] macos::system_locale,
+ ];
+ 
+ fn system_locale() -> Locale {

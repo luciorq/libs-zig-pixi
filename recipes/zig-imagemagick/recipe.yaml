@@ -9,7 +9,8 @@
 # zig-* packages through pkg-config (slice9 D278): zlib, bzip2, xz, zstd,
 # libpng, libjpeg, libtiff, libwebp, openjpeg, lcms2, freetype,
 # fontconfig, pango/cairo (text), libxml2, fftw, libheif (HEIC and AVIF:
-# libde265, x265, aom) and libraw (RAW). SVG (librsvg) is left out.
+# libde265, x265, aom), libraw (RAW) and, from build 1, librsvg (SVG
+# through librsvg and cairo, slice10 D321).
 # Installed under the private sub-prefix zig-libs/<dir>/ (D2;
 # Library/zig-libs/ on Windows, slice7 D168): lib/libMagickCore-6.Q16.a,
 # lib/libMagickWand-6.Q16.a, lib/libMagick++-6.Q16.a,
@@ -54,7 +55,8 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  # 1 (slice10 D321): the rsvg delegate (zig-librsvg)
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -99,6 +101,7 @@ requirements:
     - zig-fftw
     - zig-libheif
     - zig-libraw
+    - zig-librsvg
   run_exports:
     weak:
       # ImageMagick 6's ABI moves with its minor release (6.9)
@@ -153,7 +156,7 @@ tests:
   # command for bash (linux) and cmd.exe (Windows).
   - script:
       content:
-        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -lMagick++-6.Q16 --require -lMagickWand-6.Q16 --require -lMagickCore-6.Q16 --require -lheif --require -lraw_r --require -lpangocairo-1.0 --require -lfftw3 --require -lwebp --require -lopenjp2 --require -ltiff --require -lpng16 --require -ljpeg --require -llcms2 --require -lxml2 --require -lzstd --require -llzma --require -lbz2 --require -lz --forbid -lstdc++ --forbid -lgomp --forbid -lomp --forbid -lX11 ${{ testopts }} ${{ zt }} Magick++ zig-libs-tests/smoke/imagemagick.cpp
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -lMagick++-6.Q16 --require -lMagickWand-6.Q16 --require -lMagickCore-6.Q16 --require -lheif --require -lraw_r --require -lrsvg-2 --require -lpangocairo-1.0 --require -lfftw3 --require -lwebp --require -lopenjp2 --require -ltiff --require -lpng16 --require -ljpeg --require -llcms2 --require -lxml2 --require -lzstd --require -llzma --require -lbz2 --require -lz --forbid -lstdc++ --forbid -lgomp --forbid -lomp --forbid -lX11 ${{ testopts }} ${{ zt }} Magick++ zig-libs-tests/smoke/imagemagick.cpp
       # the zig that built the package, for the smoke links (slice8
       # D250): rattler-build test passes no other caller variable
       secrets:

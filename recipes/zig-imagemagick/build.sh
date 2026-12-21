@@ -13,7 +13,10 @@ zig_bin="${ZIG_BIN:-}"; v=$("${zig_bin:-zig}" version)
 echo "zig-imagemagick: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:-zig}"))"
 [ "$v" = "${ZIG_VERSION}" ] || { echo "zig-imagemagick: zig is $v, variants.yaml says ${ZIG_VERSION}" >&2; exit 1; }
 
-# The delegates (slice9 D278), each a zig-* pkg-config module; configure
+# The delegates (slice9 D278; from build 1 also librsvg, slice10 D321: the
+# SVG coder renders through librsvg and cairo, CAIRO_DELEGATE, which
+# configure sets with RSVG and which keeps svg.c off gdk-pixbuf), each a
+# zig-* pkg-config module; configure
 # finds every one with PKG_CHECK_MODULES. The rest is off: nothing that
 # needs an external program, X11, Perl, a library libs does not build, or
 # a font directory of the build host (configure probes /usr/share/fonts
@@ -23,7 +26,8 @@ echo "zig-imagemagick: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig
 # XML configuration compiled into MagickCore, no path read at run time,
 # CONTRACT section 2).
 delegates=(zlib bzip2 liblzma libzstd libpng libjpeg libtiff-4 libwebp libwebpmux libwebpdemux
-  libopenjp2 lcms2 freetype2 fontconfig pangocairo pango libxml-2.0 fftw3 libheif libraw_r)
+  libopenjp2 lcms2 freetype2 fontconfig pangocairo pango libxml-2.0 fftw3 libheif libraw_r
+  librsvg-2.0)
 mkdir -p _build && cd _build
 CFLAGS="-O2 ${CFLAGS:-}" CXXFLAGS="-O2 ${CXXFLAGS:-}" zig-toolchain configure ../configure \
   --with-quantum-depth=16 --disable-hdri --disable-openmp --disable-opencl \
@@ -31,10 +35,10 @@ CFLAGS="-O2 ${CFLAGS:-}" CXXFLAGS="-O2 ${CXXFLAGS:-}" zig-toolchain configure ..
   --without-x --without-perl --with-magick-plus-plus \
   --with-zlib --with-bzlib --with-lzma --with-zstd --with-png --with-jpeg --with-tiff \
   --with-webp --with-openjp2 --with-lcms --with-freetype --with-fontconfig --with-pango \
-  --with-xml --with-fftw --with-heic --with-raw \
+  --with-xml --with-fftw --with-heic --with-raw --with-rsvg \
   --without-autotrace --without-djvu --without-dps --without-flif --without-fpx \
   --without-gslib --without-gvc --without-jbig --without-lqr --without-openexr \
-  --without-raqm --without-rsvg --without-wmf --without-jemalloc --without-tcmalloc \
+  --without-raqm --without-wmf --without-jemalloc --without-tcmalloc \
   --without-umem --without-mtmalloc --without-dmalloc
 cd ..
 
@@ -42,10 +46,10 @@ cd ..
 # be in the generated configuration header
 cfg=_build/config/config.h
 for d in ZLIB BZLIB LZMA ZSTD PNG JPEG TIFF WEBP WEBPMUX LIBOPENJP2 LCMS FREETYPE FONTCONFIG \
-         PANGO PANGOCAIRO XML FFTW HEIC RAW_R; do
+         PANGO PANGOCAIRO XML FFTW HEIC RAW_R RSVG CAIRO; do
   grep -Eq "^#define ${d}_DELEGATE 1" "$cfg" || { echo "zig-imagemagick: ${d}_DELEGATE not set by configure" >&2; grep -E '_DELEGATE' "$cfg" >&2; exit 1; }
 done
-for d in X11 OPENMP JEMALLOC LQR DJVU OPENEXR RSVG GS WMF; do
+for d in X11 OPENMP JEMALLOC LQR DJVU OPENEXR GS WMF; do
   if grep -Eq "^#define ${d}_DELEGATE 1" "$cfg"; then echo "zig-imagemagick: ${d}_DELEGATE set, expected off" >&2; exit 1; fi
 done
 if grep -Eq '^#define BUILD_MODULES 1' "$cfg"; then echo "zig-imagemagick: modules on" >&2; exit 1; fi
