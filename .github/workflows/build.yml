@@ -1090,7 +1090,10 @@ jobs:
           tmp=$RUNNER_TEMP/d96
           # a channel URL with a typo answers 404 for every file, which would
           # read as "new" (D87 makes the same check)
-          curl -sSfL --retry 3 -o /dev/null "$UNIVERSE_URL/noarch/repodata.json" ||
+          # every curl here: retried, and a stalled transfer (under 1 KiB/s for
+          # 60 s) or one over 10 min ends instead of hanging the job (S10-F35)
+          lim="--connect-timeout 30 --speed-limit 1024 --speed-time 60 --max-time 600"
+          curl -sSfL --retry 3 $lim -o /dev/null "$UNIVERSE_URL/noarch/repodata.json" ||
             { echo "::error::$UNIVERSE_URL/noarch/repodata.json is not served"; exit 1; }
           recipe_files() { # <.conda> <dir>: the compared files into <dir>
             mkdir -p "$2"
@@ -1111,7 +1114,7 @@ jobs:
             rm -rf "$tmp" && mkdir -p "$tmp"
             # a published file answers 303 to packages.prefix.dev; a 404
             # after that redirect is a CDN error, not "new"
-            code=$(curl -sSL --retry 3 -o "$tmp/published.conda" -w '%{http_code}/%{num_redirects}' "$UNIVERSE_URL/$sd/$fn") || code="curl exit $?"
+            code=$(curl -sSL --retry 3 $lim -o "$tmp/published.conda" -w '%{http_code}/%{num_redirects}' "$UNIVERSE_URL/$sd/$fn") || code="curl exit $?"
             case "$code" in
               404/0) r=new; echo "$f" >> upload.txt ;;
               200/*)

@@ -72,6 +72,8 @@ What each CRAN package calls (their configure scripts, CRAN sources of
 | D322 | r-zig-pixi (2026-12-20, delta win2025 evidence, S10-F33): CRAN gifski on win-64 stops at `lld-link: error: undefined symbol: gifski_add_frame_png_file`; the C API has it only with the crate's png feature, and zig-libgifski build 0 used --no-default-features --features gifsicle | a * zig-libgifski build 1 adds the png feature (lodepng, already in Cargo.lock; gifski.h unchanged), the smoke resolves the symbol at link time, and build.sh drops rustc's -liconv on macOS when the archive names no _iconv symbol (S10-F34); b keep build 0 and patch CRAN gifski | a, default on evidence (mandate) | CRAN gifski calls the png entry point on every platform; one feature, no new crate | default (mandate) |
 | D323 | S10-F32's fix: r-zig-pixi moved rzig's dso_fini object into zig-toolchain-core (src/shim/dso_fini.zig) in the v0.6.0-pre tree (commit 5023836, with M-22 rust_words), untagged while the users are away | a * vendor that exact tree (tree 4e8141e8...93e3, byte-identical to r-zig-pixi's build-19 copy), recorded as tag v0.6.0-pre and re-recorded when v0.6.0 exists; zig-toolchain builds dso_fini.o per linux arch and puts it first on every linux-gnu -shared link (not -nostartfiles/-nostdlib, executables, archives, @file links, macOS, Windows); zig-toolchain 0.4.0 _3; zig-onetbb build 6; builds go to delta's local channel only until the tag; b wait for the tag | a, default under the mandate 2026-12-20 | the crash is real (RcppParallel after unloadNamespace); the bytes are the ones core will tag; the recipe test checks a C++ shared library's destructor runs at dlclose | default (mandate) |
 | D324 | zig-toolchain _3 changes one published payload: zig-openblas's linux .so (linux-64 and linux-aarch64) gains the dso_fini .fini_array entry (FINI_ARRAYSZ 8 to 16, weak __cxa_finalize; the same 491 exports, NEEDED and .text size); osx payloads and the zlib, protobuf, libxml2 controls (linux-64, win-64) are equal | a * zig-openblas build 1 on its four subdirs (one build number across subdirs), so the published _0 names keep their bytes; b leave build 0 (a rebuild would publish different bytes under a published name) | a, default under the mandate 2026-12-20 | a file name is final for its bytes (CONVENTIONS) | default (mandate) |
+| D325 | zig-toolchain-core v0.6.0 is tagged (the tag names commit 5023836, the tree vendored as v0.6.0-pre, D323); zig-toolchain embeds vendor/zig-toolchain-core.txt (provenance.txt and every package's provenance line name the core tag) | a * re-record the tag as v0.6.0, zig-toolchain 0.4.0 build 4 (its payload differs from _3 only in bin/zig-toolchain, the 78 wrappers and nasm that link to it, and provenance.txt: omega 2026-12-21); b keep v0.6.0-pre recorded until the next toolchain change | a, user 2026-12-21 (open item 3) | the provenance names a released tag; one build number, no other change | user |
+| D326 | S10-F35: the publish job's D96 step hung 35 min on one curl to repo.prefix.dev and the 30-min job timeout cancelled it before the upload | a * every curl in that step gets --connect-timeout 30, --speed-limit 1024 --speed-time 60 and --max-time 600 (a stalled or endless transfer ends as a curl error, which the step reports per file and fails on); b raise the job timeout only | a, user 2026-12-21 (open item 2) | a hang becomes a clear per-file error and a rerun, not a silent 30 minutes | user |
 
 ## Plan
 
@@ -543,7 +545,10 @@ names per subdir. zig-aom, zig-cmake, zig-imagemagick, zig-libde265,
 zig-libheif, zig-libraw, zig-openblas and zig-x265 are missing: the file
 was last regenerated after slice 8 (`pixi run manifest`, d9a841b).
 manifest.py's selection is correct (version, then build number, then
-timestamp). To regenerate after this branch's packages are published.
+timestamp). To regenerate after this branch's packages are published. Regenerated on fix-slice10-followups after the
+slice10 release (2026-12-21): 90 rows per subdir (91 on Windows with
+zig-libgnurx), every new build named; zig-cmake is left out by design (no
+.pc, no archive).
 
 **S10-F26 V. zig-toolchain 0.4.0 _2 (D313) changes no published payload
 (omega, 2026-12-19).** First form (-s on shared links) fixed linux's
@@ -711,3 +716,17 @@ same libraries) would get two copies, two GObject type systems among
 them. The test had no --unique-c-symbols, so it passed. Patch 0001 drops
 both settings and the test now checks for duplicates.
 
+**S10-F35 V. Releasing slice10 (2026-12-21).** Two things delayed the
+publish. 1) GitHub fixes the vars context when a run is created: main's
+push run for #56 (created 11:59Z) skipped its publish job although
+CONDA_PUBLISH was set at about 13:23Z, before that job started; the
+dispatch created after the set published. So CONDA_PUBLISH must be set
+before the merge or dispatch whose run is to publish. 2) The dispatch's
+publish job timed out (30 min) inside "New or published with the same
+recipe": one curl to repo.prefix.dev hung (--retry 3, no time limit) and
+the upload step never ran; prefix.dev answered every probe in under a
+second minutes later, and `gh run rerun --failed` published all 80 files
+(D326 bounds those curls). The published names, build strings, depends
+and constrains equal the local channel's (0 differences, 77 files), so
+`rz-push.sh sync` replaced the local builds and r-zig relocked hashes
+only.
