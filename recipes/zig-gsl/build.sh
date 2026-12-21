@@ -33,13 +33,14 @@ rm -rf "${ZIG_LIBS_PREFIX}/bin" "${ZIG_LIBS_PREFIX}/share"
 zig-toolchain close-pc "${ZIG_LIBS_PREFIX}/lib/pkgconfig/gsl.pc"
 install -Dm644 COPYING "${ZIG_LIBS_PREFIX}/licenses/gsl/COPYING"
 
-# bin/gsl-config on linux and macOS (slice10 D285): CRAN's gsl configures
-# only through it (`--cflags`, `--libs`). Upstream's options, answered
-# from the closed gsl.pc with every path relative to the script's own
-# directory (zig-libs/<dir>/bin), so no prefix is compiled in. Windows
-# packages configure through Makevars and get none.
+# bin/gsl-config (slice10 D285): CRAN's gsl configures only through it
+# (`--cflags`, `--libs`). Upstream's options, answered from the closed
+# gsl.pc with every path relative to the script's own directory
+# (zig-libs/<dir>/bin), so no prefix is compiled in. From build 4 on
+# Windows too (D320): CRAN's RDieHarder's configure.win runs its configure,
+# which needs gsl-config (Rtools45 has one); a POSIX sh script, run there
+# by R's sh (busybox), as on linux and macOS.
 case "${target_platform}" in
-  win-*) ;;
   *)
     z="${ZIG_LIBS_PREFIX}"
     # pkgconf spells out the relocated .pc's ${pcfiledir}/../..; both
