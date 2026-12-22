@@ -1,0 +1,123 @@
+# zig-c-ares: c-ares (asynchronous DNS resolver), static only, for Windows
+# (win-64, win-arm64), linux (linux-64, linux-aarch64) and macOS (osx-64,
+# osx-arm64), cross-built on linux with zig-toolchain through c-ares's own
+# CMake build (slice11 D327: grpc's resolver; zig-grpc builds on it).
+# Installed under the private sub-prefix zig-libs/<dir>/ (D2;
+# Library/zig-libs/ on Windows, slice7 D168): lib/libcares.a, include/
+# ares*.h, lib/pkgconfig/libcares.pc (closed, relocatable, -lcares with the
+# system libraries c-ares names and -DCARES_STATICLIB in Cflags),
+# lib/cmake/c-ares/, licenses/c-ares/.
+context:
+  version: ${{ c_ares_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # the system libraries libcares.pc must carry (CMakeLists.txt
+  # CARES_DEPENDENT_LIBS): Windows ws2_32 advapi32 iphlpapi; none on linux
+  # and macOS (CMake finds the thread functions in libc there; the smoke
+  # links and runs with the .pc's flags alone)
+  testopts: ${{ "--require -lws2_32 --require -ladvapi32 --require -liphlpapi" if target_platform in ["win-64", "win-arm64"] else "" }}
+
+package:
+  name: zig-c-ares
+  version: ${{ version }}
+
+source:
+  # c-ares's release tarball (GitHub release asset, with a .asc and an
+  # in-toto attestation; sha256 as computed on download, 2026-12-21)
+  - url: https://github.com/c-ares/c-ares/releases/download/v${{ version }}/c-ares-${{ version }}.tar.gz
+    sha256: 9364b70a12eb59a06830fb488d9357f90100dff0d98b23ea3593a183d43e6f2f
+    patches:
+      # macOS: no SystemConfiguration or notify.h headers in zig's SDK
+      # (the patch header says why nothing else changes)
+      - patches/0001-macos-sdk-without-systemconfiguration-and-notify.patch
+  # the package test (tests/pkgtest2.zig, tests/smoke/c-ares.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11, slice8 D250): the default leg sets ZIG_BIN to
+      # upstream zig (the ziglang.org archive, D242); empty (the
+      # conda-forge-zig leg) means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # exact: puts cmake and ninja in the hash (variants.yaml)
+    - cmake ==${{ cmake }}
+    - ninja ==${{ ninja }}
+  run_exports:
+    weak:
+      # c-ares keeps its ABI within 1.x (soname libcares.so.2)
+      - ${{ pin_subpackage("zig-c-ares", upper_bound="x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libcares.a
+          - ${{ sub }}/include/ares.h
+          - ${{ sub }}/include/ares_version.h
+          - ${{ sub }}/include/ares_build.h
+          - ${{ sub }}/lib/pkgconfig/libcares.pc
+          - ${{ sub }}/lib/cmake/c-ares/c-ares-config.cmake
+          - ${{ sub }}/licenses/c-ares/LICENSE.md
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library, no shared object or dylib, no programs, no docs
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+  # tests/pkgtest2.zig (its header says what it checks): the relocated .pc
+  # resolves to existing paths and names -lcares and the system libraries,
+  # no absolute prefix in it, no build path in libcares.a, no C symbol
+  # defined twice, no dllexport directive, and tests/smoke/c-ares.c links
+  # (and runs where the host has the target's OS and arch: library init,
+  # a channel with servers set by hand, an address parsed and printed, the
+  # header against the library version; no network). One plain command
+  # per line for bash (linux) and cmd.exe (Windows).
+  - script:
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lcares ${{ testopts }} ${{ zt }} libcares zig-libs-tests/smoke/c-ares.c
+      # the zig that built the package, for the smoke links (slice8
+      # D250): rattler-build test passes no other caller variable
+      secrets:
+        - ZIG_BIN
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/c-ares.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://c-ares.org/
+  license: MIT
+  license_file:
+    - LICENSE.md
+  summary: c-ares (asynchronous DNS resolver), static library built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/c-ares/c-ares

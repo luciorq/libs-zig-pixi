@@ -308,6 +308,9 @@ Written by `zig-toolchain close-pc` after install [consumer section 1, section 3
 | zig-libgifski (slice 10) | AGPL-3.0-or-later | gifski's own licence (a consumer that links libgifski.a takes it on); its Rust crates are MIT or Apache-2.0 (slice10 D314) |
 | zig-librsvg (slice 10) | LGPL-2.1-or-later | librsvg; its Rust crates MIT or Apache-2.0 (slice10 D319) |
 | zig-openblas (slice 10) | BSD-3-Clause | |
+| zig-c-ares (slice 11) | MIT | |
+| zig-grpc (slice 11) | Apache-2.0 AND BSD-3-Clause AND MPL-2.0 | gRPC's LICENSE carries the BSD-3-Clause and MPL-2.0 parts; NOTICE.txt shipped (slice11 D327) |
+| zig-lapack (slice 11) | BSD-3-Clause | reference LAPACK's modified BSD and OpenBLAS's BSD-3-Clause (slice11 D328) |
 
   Slice 2 (slice2 PLAN.md D105, user 2026-11-23): the GPL and LGPL
   libraries the Rtools45 tree served without redistributing them (gsl and

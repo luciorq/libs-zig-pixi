@@ -200,6 +200,13 @@ depends-on = [
   { task = "build", args = ["zig-cmake", "{{ subdir }}"] },
   # slice 10 (D314): the first Rust recipe, gifski's C library
   { task = "build", args = ["zig-libgifski", "{{ subdir }}"] },
+  # slice 11 (D327): c-ares, for zig-grpc
+  { task = "build", args = ["zig-c-ares", "{{ subdir }}"] },
+  # slice 11 (D327): grpc on zig-abseil, zig-protobuf, zig-re2, zig-c-ares,
+  # zig-openssl, zig-zlib
+  { task = "build", args = ["zig-grpc", "{{ subdir }}"] },
+  # slice 11 (D328): BLAS and LAPACK under Rtools' names (CRAN float)
+  { task = "build", args = ["zig-lapack", "{{ subdir }}"] },
 ]
 
 # One build number per package across subdirs (D17, CONVENTIONS.md).

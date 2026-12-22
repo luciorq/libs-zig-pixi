@@ -1,0 +1,21 @@
+zig-libs (slice11 D327, macOS): grpc's own nameser definitions when the
+SDK has no arpa/nameser.h. src/core/lib/iomgr/port.h sets
+GRPC_HAVE_ARPA_NAMESER for every Apple target, and nameser.h then
+includes <arpa/nameser.h>, which zig's macOS libc headers do not have (no
+macOS SDK in the cross build, slice7 D172). nameser.h already carries the
+ns_class and ns_type enums for systems without the header (its #else);
+it now uses them also when the header is not there. Where the header
+exists nothing changes.
+
+--- a/src/core/lib/iomgr/nameser.h
++++ b/src/core/lib/iomgr/nameser.h
+@@ -23,7 +23,8 @@
+ 
+ #include "src/core/lib/iomgr/port.h"
+ 
+-#ifdef GRPC_HAVE_ARPA_NAMESER
++#if defined(GRPC_HAVE_ARPA_NAMESER) && \
++    (!defined(__has_include) || __has_include(<arpa/nameser.h>))
+ 
+ #include <arpa/nameser.h>
+ 

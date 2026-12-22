@@ -85,7 +85,11 @@ they differ from this summary.
   cmake program, section 2; D287) and zig-openblas 0.3.34 (BLAS and CBLAS,
   DYNAMIC_ARCH, pthreads; openblas.pc, openblas_zig.pc and the one
   shared library, section "zig-openblas" below; D297-D303), all six
-  subdirs.
+  subdirs. From slice 11 (slice11/PLAN.md) zig-c-ares 1.34.9
+  (libcares.pc), zig-grpc 1.71.2 (grpc, grpc++, gpr and their _unsecure
+  modules, grpc_cpp_plugin; section "zig-grpc" below; D327) and
+  zig-lapack 0.3.34 (BLAS and LAPACK 3.12.0 under Rtools' names; section
+  "zig-lapack" below; D328), all six subdirs.
   `zig-toolchain`
   (linux-64) is the build tool, not for consumers.
 - Only published builds are part of the contract. A consumer never
@@ -608,6 +612,46 @@ introspection. macOS: no Foundation framework; locale_config's NSLocale
 lookup is patched out, so the locale comes from LANG and LC_* as on linux.
 zig-cairo build 4 adds cairo-gobject (libcairo-gobject.a,
 cairo-gobject.pc; zig-glib a dependency of zig-cairo from then on).
+
+### zig-grpc: gRPC with its code generator (slice11 D327)
+
+zig-grpc 1.71.2 ships the static grpc, grpc++, gpr, grpc_unsecure,
+grpc++_unsecure, address_sorting and gRPC's own upb_*_lib and
+utf8_range_lib archives, include/grpc/ and include/grpcpp/,
+lib/pkgconfig/{grpc,grpc++,gpr,grpc_unsecure,grpc++_unsecure}.pc
+(closed, relocatable; Requires name the zig-* abseil, c-ares, openssl,
+re2 and zlib modules), lib/cmake/grpc/, bin/grpc_cpp_plugin (.exe on
+Windows; a program for the target, run at R package install time with
+zig-protobuf's protoc), share/grpc/roots.pem, licenses/grpc/. No
+grpc++_reflection, grpcpp_channelz or other library whose sources gRPC
+generates at build time (gRPC_BUILD_CODEGEN=OFF), no other plugin, no
+OpenTelemetry plugin. On macOS gRPC runs its POSIX event engine (the
+CFStream engine is iOS-only). gRPC's upb and utf8_range archives carry
+the same C names as zig-protobuf's libupb.a and libutf8_range.a; a
+program linking both (`pkg-config --libs grpc++ protobuf`) keeps one
+definition of each, which is sound because both are the same code: the
+build stops unless grpc's bundled headers equal zig-protobuf's, so
+zig-grpc and zig-protobuf versions move together (grpc 1.71 with
+protobuf 29). zig-c-ares 1.34.9 ships lib/libcares.a, include/ares*.h,
+lib/pkgconfig/libcares.pc (-DCARES_STATICLIB in Cflags) and
+lib/cmake/c-ares/.
+
+### zig-lapack: BLAS and LAPACK under Rtools' names (slice11 D328)
+
+zig-lapack 0.3.34 ships lib/liblapack.a and lib/libblas.a, the same
+archive under both names: OpenBLAS 0.3.34's optimized BLAS and CBLAS
+with reference LAPACK 3.12.0 in its C translation (OpenBLAS's C_LAPACK:
+no Fortran compiler, no Fortran runtime; libc, libm and pthreads only),
+DYNAMIC_ARCH and OpenBLAS's threads as zig-openblas.
+lib/pkgconfig/lapack.pc (-llapack) and blas.pc (-lblas), closed and
+relocatable, licenses/lapack/ (LAPACK's modified BSD and OpenBLAS's
+BSD-3-Clause). `-llapack -lblas` (CRAN float's Makevars.ucrt) and
+`-lblas` alone both link; a member is never pulled from both archives,
+since the first named defines every symbol. No headers and no shared
+library, so zig-lapack and zig-openblas share no file. A program should
+not link zig-lapack's archives and zig-openblas's libopenblas.a
+together (the same OpenBLAS objects twice). zig-openblas stays BLAS
+only (D297).
 
 ## 3. pkg-config files
 
