@@ -607,13 +607,16 @@ records (libs: toolchain/vendor/zig-toolchain-core.txt).
 | v0.4.0 | Emscripten targets (E-1), the target table `targets`, `Result.run` |
 | v0.5.0 | query words (M-21, `query_words`) |
 | v0.5.1 | no strip word on a query (M-6 with M-21; ZT-176) |
+| v0.6.0 | rust_words with nativeStaticLibs (M-22); the dso_fini shim (src/shim/dso_fini.zig: a .fini_array entry calling weak __cxa_finalize, so a linux shared library runs its C++ destructors at dlclose; libs slice10 D323) |
 
 v0.5.0: tag object 12957540a539, commit
 fc314ad045a9102e77c82083f11a43f7e7021d51, tree hash
 ded01b15a334a167177a025f46a5968182f56915635dcc32cd23f753f8747fec
 (tools/tree-hash.zig). v0.5.1: tag object 2db0cb9, commit
 5e96d497ae653da1f39325c7daf695f577db2526 (merge of PR #14), tree hash
-9f02140d3600cd87618300f1d4803b4044d5def2c2890f8423cc8f982925f231.
+9f02140d3600cd87618300f1d4803b4044d5def2c2890f8423cc8f982925f231. v0.6.0: tag object
+30ec9f4, commit 502383693c1e11bc6581a2304bd8d92a0a8b6570, tree hash
+4e8141e8964a548b4754d753fd2e9a8cb1fe2d4b64f9c64d1be8554d9bb493e3.
 
 ### Rows added after v3
 

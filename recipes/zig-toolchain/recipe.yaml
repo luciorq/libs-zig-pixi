@@ -54,6 +54,8 @@ build:
   # word (S10-F18), so it exits 0; Result.run (Emscripten) is refused.
   # A build number, not a version: the payload of 60 rebuilt packages
   # equals the published one (S10-F19).
+  # 0.4.0 _4 (slice10 D325): the same core tree recorded under its tag
+  # v0.6.0 (provenance names it); no other change.
   # 0.4.0 _3 (slice10 D323): zig-toolchain-core v0.6.0-pre (M-22
   # rust_words, the dso_fini object first on linux shared links, S10-F32).
   # 0.4.0 _2 (slice10 D313): -s also on linux and macOS shared library
@@ -61,7 +63,7 @@ build:
   # directory), and core's value-taking option list (-install_name's
   # @rpath value is no @file). A build number: 52 rebuilt packages, 16
   # recipes and zig-openblas, have the published payload (S10-F26).
-  number: 3
+  number: 4
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
