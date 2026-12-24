@@ -273,10 +273,10 @@ b29b0d5:
 | 48797205711 | which-zig on an empty RECIPES | closed: the step runs only when RECIPES is not empty |
 | 48797329710 | the same, merge run | closed: as above |
 | 49031588813 | zig-libxslt guard (10 legs), osx-64 artifact download (2), macos-weak on onetbb | closed: guard and macos-weak fixed (S8-F50); record corrected |
-| 49117443868 | 82 missed build-number bumps; win-arm64 test 180 min | open: bumps now fail `pixi run plan` before a push only for changed recipe or test files, not for a hash change (check-alignment over local builds catches those); the 180 min cap stays, a full rebuild is the only case |
+| 49117443868 | 82 missed build-number bumps; win-arm64 test 180 min | closed by a local step: `pixi run prepush` (plan, then check-alignment over the local builds against universe) fails on a hash change without a bump; the 180 min cap stays, a full rebuild is the only case |
 | 49871781113 | conda-forge zig download timeout, osx-64 | closed: install retried 3 times, test env setup once |
 | 50060126546 | plan gate: tests/pkgtest2.zig changed | closed by a local step: `pixi run plan` (new) shows the DIFFERS rows before a push |
-| 50117904117 | alignment: zig-libgnurx missed by the bumps | open as 49117443868: `pixi run check-alignment` over the local builds before a push |
+| 50117904117 | alignment: zig-libgnurx missed by the bumps | closed as 49117443868: `pixi run prepush` |
 | 50180705629 | publish guard on the old build_prefix | closed: guard follows canonicalize.sh's /out (slice10) |
 | 50547890290 | zig-libgifski build.sh had no ZIG_BIN line | closed: plan-recipes.py fails on a build.sh without the line |
 
@@ -286,3 +286,14 @@ number (D96). Checked on omega: `pixi run plan` on this tree exits 0 in
 315 s (the six #59 recipes "new" while their publish runs); with
 zig-zlib's ZIG_BIN line removed it exits 1 "build.sh without the ZIG_BIN
 line (which-zig): zig-zlib".
+
+`pixi run prepush` (user 2026-12-24, "Add it now", after r-zig counted
+the two alignment runs as noise until a gate exists): the plan task,
+then check-alignment over $LIBS_ZIG_OUT against universe without
+--expect, on the host that built. A task, not a git hook: pushes go from
+gamma, which takes no heavy work, and the plan renders every recipe.
+Omega: on the zig-toolchain _5 output it exits 0 ("1 new"); over a
+channel with zig-zlib 1.3.1 _4 under another build string it exits 1
+("build number _4 is published as zig-zlib-1.3.1-zig_cd6502b_4.conda,
+this build is ...: bump build.number"), and _3 fails "below the
+published _4".
