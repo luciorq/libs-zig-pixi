@@ -16,7 +16,7 @@
 //!   zig archive: https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz
 //!   zig archive sha256: 3581863e...
 //!   zig-toolchain: 0.3.0
-//!   zig-toolchain-core: v0.1.0 tree 2624258c...
+//!   zig-toolchain-core: https://github.com/luciorq/zig-toolchain-core/archive/refs/tags/v0.6.1.tar.gz hash zig_toolchain_core-0.6.1-VtKv...
 //!
 //! The archive lines come from the `.complete` file that
 //! .github/scripts/fetch-zig.sh writes beside the zig it unpacked (url,
@@ -28,9 +28,9 @@ const std = @import("std");
 const mem = std.mem;
 const Io = std.Io;
 
-/// toolchain/vendor/zig-toolchain-core.txt (build.zig): the checked-in
-/// zig-toolchain-core release's tag and tree hash.
-const core_txt = @embedFile("zig_toolchain_core_txt");
+/// zig-toolchain-core's url and zig package hash, from toolchain/build.zig.zon
+/// (build.zig).
+const core_pkg = @import("zig_toolchain_core_pkg");
 
 pub const Facts = struct {
     package: []const u8,
@@ -40,8 +40,8 @@ pub const Facts = struct {
     archive_url: ?[]const u8,
     archive_sha256: ?[]const u8,
     toolchain_version: []const u8,
-    core_tag: []const u8,
-    core_tree: []const u8,
+    core_url: []const u8,
+    core_hash: []const u8,
 };
 
 /// The provenance file's text.
@@ -51,7 +51,7 @@ pub fn render(a: mem.Allocator, f: Facts) ![]const u8 {
     if (f.archive_url) |u| {
         try out.print(a, "zig archive: {s}\nzig archive sha256: {s}\n", .{ u, f.archive_sha256 orelse "unknown" });
     } else try out.appendSlice(a, "zig archive: none (not a fetch-zig archive)\n");
-    try out.print(a, "zig-toolchain: {s}\nzig-toolchain-core: {s} tree {s}\n", .{ f.toolchain_version, f.core_tag, f.core_tree });
+    try out.print(a, "zig-toolchain: {s}\nzig-toolchain-core: {s} hash {s}\n", .{ f.toolchain_version, f.core_url, f.core_hash });
     return out.items;
 }
 
@@ -128,8 +128,8 @@ pub fn run(io: Io, a: mem.Allocator, env: *const std.process.Environ.Map, zig: [
         .archive_url = if (complete) |c| field(c, "url:") else null,
         .archive_sha256 = if (complete) |c| field(c, "sha256:") else null,
         .toolchain_version = toolchain_version,
-        .core_tag = field(core_txt, "tag ") orelse "unknown",
-        .core_tree = field(core_txt, "tree ") orelse "unknown",
+        .core_url = core_pkg.url,
+        .core_hash = core_pkg.hash,
     }) catch return 1;
     if (std.fs.path.dirname(path)) |d| Io.Dir.cwd().createDirPath(io, d) catch |err| {
         std.debug.print("zig-toolchain provenance: cannot create {s}: {t}\n", .{ d, err });
@@ -156,8 +156,8 @@ test "render: a fetch-zig archive, and conda-forge's zig" {
         .archive_url = "https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz",
         .archive_sha256 = "3581",
         .toolchain_version = "0.3.0",
-        .core_tag = "v0.1.0",
-        .core_tree = "2624",
+        .core_url = "https://x/v0.1.0.tar.gz",
+        .core_hash = "core-0.1.0-AB",
     };
     try testing.expectEqualStrings(
         \\package: zig-zlib
@@ -166,7 +166,7 @@ test "render: a fetch-zig archive, and conda-forge's zig" {
         \\zig archive: https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz
         \\zig archive sha256: 3581
         \\zig-toolchain: 0.3.0
-        \\zig-toolchain-core: v0.1.0 tree 2624
+        \\zig-toolchain-core: https://x/v0.1.0.tar.gz hash core-0.1.0-AB
         \\
     , try render(a, base));
     var cf = base;
@@ -178,17 +178,17 @@ test "render: a fetch-zig archive, and conda-forge's zig" {
         \\zig binary sha256: ab
         \\zig archive: none (not a fetch-zig archive)
         \\zig-toolchain: 0.3.0
-        \\zig-toolchain-core: v0.1.0 tree 2624
+        \\zig-toolchain-core: https://x/v0.1.0.tar.gz hash core-0.1.0-AB
         \\
     , try render(a, cf));
 }
 
-test "field: fetch-zig's .complete and the vendored release record" {
+test "field: fetch-zig's .complete; the core url and hash" {
     const complete = "url: https://x/z.tar.xz\r\nsha256: 3581\nsource sha256: 1e89\n";
     try testing.expectEqualStrings("https://x/z.tar.xz", field(complete, "url:").?);
     try testing.expectEqualStrings("3581", field(complete, "sha256:").?);
     try testing.expect(field(complete, "missing:") == null);
-    // the build embeds the real record: both lines are there
-    try testing.expect(field(core_txt, "tag ") != null);
-    try testing.expectEqual(@as(usize, 64), field(core_txt, "tree ").?.len);
+    // the build passes build.zig.zon's values
+    try testing.expect(mem.startsWith(u8, core_pkg.url, "https://github.com/luciorq/zig-toolchain-core/"));
+    try testing.expect(mem.startsWith(u8, core_pkg.hash, "zig_toolchain_core-"));
 }

@@ -6,8 +6,10 @@ merged register v3 in slice10 D302). It lives in libs-zig-pixi beside
 CONTRACT.md, changes only by pull request here, and is cited by commit
 and row id from r-zig-pixi and flang-pixi (`ZIG-TOOLCHAIN.md@<commit>
 ZT-<nnn>`, `M-<n>`). Code for the shared rules is zig-toolchain-core
-(https://github.com/luciorq/zig-toolchain-core); each repository checks
-in a tagged release and verifies its tree hash (S-2, slice8 D247, D248).
+(https://github.com/luciorq/zig-toolchain-core). libs-zig-pixi and
+r-zig-pixi name a tagged release by url and zig package hash in their
+build.zig.zon files (libs slice11 P81, D333); a repository that checks in
+a copy verifies its tree hash (S-2, slice8 D247, D248).
 A problem that traces to a shared rule is fixed in zig-toolchain-core
 (a release, then each repository checks it in), not in one repository's
 wrapper (the users' rule, 2026-12-19).
@@ -593,8 +595,8 @@ __C_specific_handler <zig lib>/libc/mingw/lib*/kernel32.def*` and the same for
 ### zig-toolchain-core releases
 
 What each release added (its commits; `git log <prev>..<tag>` in
-zig-toolchain-core). The release each repository checks in is in its own
-records (libs: toolchain/vendor/zig-toolchain-core.txt).
+zig-toolchain-core). The release each repository uses is in its own
+records (libs: toolchain/build.zig.zon, url and hash).
 
 | release | added |
 |---|---|
@@ -608,6 +610,7 @@ records (libs: toolchain/vendor/zig-toolchain-core.txt).
 | v0.5.0 | query words (M-21, `query_words`) |
 | v0.5.1 | no strip word on a query (M-6 with M-21; ZT-176) |
 | v0.6.0 | rust_words with nativeStaticLibs (M-22); the dso_fini shim (src/shim/dso_fini.zig: a .fini_array entry calling weak __cxa_finalize, so a linux shared library runs its C++ destructors at dlclose; libs slice10 D323) |
+| v0.6.1 | build.zig.zon names the release version (0.6.1; earlier tags said 0.0.0), so a consumer names it by url and hash; code as v0.6.0 |
 
 v0.5.0: tag object 12957540a539, commit
 fc314ad045a9102e77c82083f11a43f7e7021d51, tree hash
@@ -617,6 +620,10 @@ ded01b15a334a167177a025f46a5968182f56915635dcc32cd23f753f8747fec
 9f02140d3600cd87618300f1d4803b4044d5def2c2890f8423cc8f982925f231. v0.6.0: tag object
 30ec9f4, commit 502383693c1e11bc6581a2304bd8d92a0a8b6570, tree hash
 4e8141e8964a548b4754d753fd2e9a8cb1fe2d4b64f9c64d1be8554d9bb493e3.
+v0.6.1: commit 9fa9c69705125c02ae9ef7ea01f2a8fa6e083a42, tag tarball
+https://github.com/luciorq/zig-toolchain-core/archive/refs/tags/v0.6.1.tar.gz
+(sha256 c962cc7f08c01129f5d3e06dd52e43d6862aa029bbf749b3d05909f2631e3b1b),
+zig hash zig_toolchain_core-0.6.1-VtKvXSwcBwCczrLInEBDEvLP_n18f-zOej8zTRn5GFXN.
 
 ### Rows added after v3
 

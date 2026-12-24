@@ -13,8 +13,9 @@ output-upstream/
 out/
 dist/
 *.conda
-# zig-toolchain-core's canonicalizer test input (slice8 D256)
-!toolchain/vendor/zig-toolchain-core/tools/canonicalize-conda/fixture/in.conda
+# zig packages that `zig build` fetches into the build root (zig 0.17:
+# toolchain/zig-pkg/<hash>, zig-toolchain-core; slice11 P81)
+zig-pkg/
 # upstream zig, fetched by .github/scripts/fetch-zig.sh
 .zig-upstream/
 # zig-toolchain-core's canonicalize-conda, built by .github/scripts/canonicalize.sh

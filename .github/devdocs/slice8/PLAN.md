@@ -849,7 +849,9 @@ passes: Windows and macOS 35/35 tests, the fixture among them
 
 **S8-F50 V. Two failures in PR #33's first full rebuild (CI run
 49031588813, 2026-12-12).** All 12 cross legs (every subdir, both envs)
-failed in zig-libxslt's build.sh guard: `$z/bin` holds xz (xz.exe),
+failed; 10 in zig-libxslt's build.sh guard, the two osx-64 ones in their
+artifact download, after the osx-64 cross-a legs failed (corrected in
+slice11 S11-F10 from the job data; this said all 12 in the guard). The guard: `$z/bin` holds xz (xz.exe),
 zig-xz build 2's tool (D233), installed in the host env through
 zig-libxml2; libxslt was last built before that build, so no earlier run
 met it. The recipe test's not_exists `${{ sub }}/bin/**` already checks

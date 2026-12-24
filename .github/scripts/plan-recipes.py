@@ -35,8 +35,8 @@ and test legs: the Windows pair when any, plus the four linux/macOS
 subdirs when unix). Also `recipes_a=`/`recipes_b=` and
 `recipes_unix_a=`/`recipes_unix_b=`: each list split in two by estimated
 build minutes (MINUTES; slice7 D217), for the cross-a job and the cross
-job after it, so a leg fits the job time limit. Exit 1 on a DIFFERS row, an unknown --force name
-or a universe error. Run it from the repo root; it calls
+job after it, so a leg fits the job time limit. Exit 1 on a DIFFERS row, an unknown --force name,
+a universe error or a build.sh without the ZIG_BIN line. Run it from the repo root; it calls
 `pixi run --locked rattler-build`.
 """
 import argparse
@@ -193,6 +193,13 @@ def main():
     unknown = force - set(order)
     if unknown:
         sys.exit(f"--force: not in build-libs: {' '.join(sorted(unknown))}")
+    # every build.sh prints the line the which-zig step reads ("<pkg>:
+    # ZIG_BIN='...' zig version: ..."); without it that step fails after
+    # the whole build (run 50547890290, zig-libgifski; slice11 S11-F10)
+    no_line = [r for r in order if os.path.exists(f"recipes/{r}/build.sh")
+               and "ZIG_BIN='" not in open(f"recipes/{r}/build.sh").read()]
+    if no_line:
+        sys.exit("build.sh without the ZIG_BIN line (which-zig): " + " ".join(no_line))
 
     rows, build, build_unix, bad = [], [], [], False
     for recipe in order:

@@ -223,6 +223,14 @@ depends-on = [
 # The binary is installed into toolchain/zig-out (gitignored) and run
 # directly, so its exit codes (0 aligned, 1 problem, 2 usage) and a log
 # without build-runner lines reach the caller (D42).
+# the CI plan job's table, before a push (slice11 S11-F10, P85): a
+# DIFFERS row (a recipe or test file changed under a published build
+# number) or a build.sh without the ZIG_BIN line fails here, not on CI
+[tasks.plan]
+description = "The recipes CI would build and their universe state (.github/scripts/plan-recipes.py); exit 1 on a DIFFERS row"
+args = [{ arg = "flags", default = "" }]
+cmd = "python3 -I .github/scripts/plan-recipes.py {{ flags }}"
+
 [tasks.check-alignment]
 description = "zig-toolchain check-alignment over <dirs> (default $LIBS_ZIG_OUT), compared with the <published> channel (default universe; a URL or a channel dir)"
 args = [{ arg = "dirs", default = "$LIBS_ZIG_OUT" }, { arg = "published", default = "https://prefix.dev/universe" }, { arg = "expect", default = "--expect=win-64,win-arm64" }]
