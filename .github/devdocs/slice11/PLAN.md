@@ -31,6 +31,7 @@ zig-* set does not have:
 | D330 | How the fence works and its default mode | a * .github/scripts/fence.sh runs rattler-build with PATH=<stubs>:/usr/bin:/bin; one stub per program of the caller's PATH outside the system dirs and per build tool a base /usr/bin may hold (pkg-config, perl, python3, make, gcc, bison, ...); a stub logs to $LIBS_ZIG_OUT/fence.log, then runs the real program (LIBS_ZIG_FENCE=report, the default) or exits 127 (strict); strict becomes the default once every recipe's fix is built; b strict now (every unfixed recipe fails to build until bumped); c drop the caller's PATH without stubs (no report, the first missing tool stops the build) | a | report mode changes no package byte (it runs the same programs) and gives the whole audit in one pass; a fixed list keeps base utilities (sh, sed, awk, tar) reachable | mine, 2026-12-22 |
 | D331 | Strict mode after the first strict run (S11-F8) | a * strict leaves an undeclared tool absent: PATH is one dir of links to /usr/bin and /bin minus the listed build tools and their triplet and versioned names (x86_64-linux-gnu-gcc, gcc-15, python3.12, *-pkg-config, perl5.40); git stays (rattler-build fetches git sources with it) and GIT_CEILING_DIRECTORIES stops a script's git at $LIBS_ZIG_OUT/bld; report stubs write to the log only, not to stderr; b keep the exit-127 stubs (CMake's FindPkgConfig stops on a pkg-config that is found but fails, so 10 recipes fail that build fine without one); c exempt pkg-config from strict | a | strict then answers the real question (does the build need the tool, do its bytes change without it); a stub's stderr line could reach captured output | mine, 2026-12-22 |
 | D332 | The fence's default mode once the strict audit passed (S11-F8) | a * strict now: every recipe builds in strict mode with the S11-F8 fixes, CI builds only bumped recipes, an undeclared tool fails the build; b report default, strict opt-in; c strict on CI only | a, user 2026-12-24 ("1") | report relies on someone reading fence.log | user |
+| D333 | How libs takes zig-toolchain-core (P81, relayed by r-zig 2026-12-24; S11-F9) | a * by url and zig hash: toolchain/build.zig.zon names the v0.6.1 tag tarball, build.zig takes b.dependency("zig_toolchain_core").path(...) and passes the url and hash to provenance; toolchain/vendor/ removed; the zig-toolchain recipe adds the tarball as a url source (sha256) at zig-pkg/<hash> and builds with --system zig-pkg (offline, a missing package fails); canonicalize.sh builds core's tool from toolchain/zig-pkg/<hash> after `zig build --fetch`; zig-toolchain 0.4.0 _5; b r-zig's git source (tag) for the recipe; c keep the vendored copy | a; user go for P81 2026-12-24 ("P81 now"), the url source over b: its sha256 fails loudly if the tarball changes, the tag can move under a git source | one copy of core, checked by zig's hash in development and by the sha256 in the recipe; same package hash as r-zig build 20; --fork for local core work | user (P81), libs (source kind) |
 
 ## Findings
 
@@ -229,3 +230,70 @@ version script): the fence covers PATH lookups only. Between the runs
 conda-forge's libpsl 0.23.3 replaced 0.23.1 in the build env (cmake's
 dependency, unpinned); no payload changed with it.
 
+**S11-F9 V. zig-toolchain-core by url and hash (gamma, 2026-12-24).**
+`zig fetch --save` of the v0.6.1 tag tarball gives
+zig_toolchain_core-0.6.1-VtKvXSwcBwCczrLInEBDEvLP_n18f-zOej8zTRn5GFXN,
+r-zig build 20's hash. zig 0.17.1 fetches it to toolchain/zig-pkg/<hash>.
+A copy of toolchain/ with the tarball unpacked at zig-pkg/<hash> and the
+proxy variables pointing at a closed port builds zig-toolchain with and
+without `--system zig-pkg`, byte-identical; the same copy with an empty
+zig-pkg fails `package not found` under --system and `server connection
+failed` without it (so zig did not fetch in the first two builds). `zig
+build test` passes (4/4). canonicalize.sh's new path builds
+canonicalize-conda 0.1.0 (libzstd 1.5.7) from toolchain/zig-pkg/<hash>.
+v0.6.0..v0.6.1 changes only build.zig.zon's version and README.md.
+`zig build test --fork=<core v0.6.1 checkout>` with the closed proxy
+passes and creates no zig-pkg/. On omega (strict fence) `pixi run build
+zig-toolchain linux-64` builds 0.4.0 _5 with core from the url source
+only; its payload against the published _4 differs in
+share/zig-toolchain/provenance.txt (the core line: `v0.6.0 tree 4e81...`
+-> `<url> hash zig_toolchain_core-0.6.1-VtKv...`) and in
+bin/zig-toolchain, which embeds it (every other bin/ entry is a link to
+it). The first omega run failed: the toolchain-test task had fetched
+toolchain/zig-pkg/, and the path source of the extracted copy (no .git,
+so no ignore rules) carried it into the work dir, where the url source
+then found its files already there; the path source now excludes
+zig-pkg/**.
+
+**S11-F10 I. libs' red CI runs that were not product defects (r-zig
+just-works P85, F106, user 2026-12-24 "Same shape, less noise").** r-zig
+listed 16 libs runs of 2026-11-24..2026-12-23
+(just-works/measure/ci/noise-libs-zig-pixi.tsv). Each against main
+b29b0d5:
+
+| run | cause | state |
+|---|---|---|
+| 45418398647 | win-64 test step 45 min, cold zig cache | closed: the step limit is 180 min, test env setup retried once (build.yml) |
+| 45941523863 | zig-libssh2 smoke order | closed: smoke fixed (slice3) |
+| 46876995423 | zig-fftw smoke freed with fftw_free | closed: smoke fixed (slice4) |
+| 47452500084 | r-consumer Cairo font matching on Windows (win-arm64 and win-64) | closed: check draws instead (S5-F29) |
+| 47651399667 | macOS smokes on shared libc++; ftp.gnu.org lost | closed: zig runs without ZIG_LIBCXX (M-16, recipe test); GNU sources list ftpmirror.gnu.org or the project's site |
+| 47655700633 | macOS libc++ as above; ncurses console width | closed: both fixed (slice7) |
+| 48384614606 | zig-libuv timer bound | closed: smoke fixed (slice8) |
+| 48797205711 | which-zig on an empty RECIPES | closed: the step runs only when RECIPES is not empty |
+| 48797329710 | the same, merge run | closed: as above |
+| 49031588813 | zig-libxslt guard (10 legs), osx-64 artifact download (2), macos-weak on onetbb | closed: guard and macos-weak fixed (S8-F50); record corrected |
+| 49117443868 | 82 missed build-number bumps; win-arm64 test 180 min | closed by a local step: `pixi run prepush` (plan, then check-alignment over the local builds against universe) fails on a hash change without a bump; the 180 min cap stays, a full rebuild is the only case |
+| 49871781113 | conda-forge zig download timeout, osx-64 | closed: install retried 3 times, test env setup once |
+| 50060126546 | plan gate: tests/pkgtest2.zig changed | closed by a local step: `pixi run plan` (new) shows the DIFFERS rows before a push |
+| 50117904117 | alignment: zig-libgnurx missed by the bumps | closed as 49117443868: `pixi run prepush` |
+| 50180705629 | publish guard on the old build_prefix | closed: guard follows canonicalize.sh's /out (slice10) |
+| 50547890290 | zig-libgifski build.sh had no ZIG_BIN line | closed: plan-recipes.py fails on a build.sh without the line |
+
+One source still has a single GNU host: zig-freetype
+(download.savannah.gnu.org); a second url goes in at its next build
+number (D96). Checked on omega: `pixi run plan` on this tree exits 0 in
+315 s (the six #59 recipes "new" while their publish runs); with
+zig-zlib's ZIG_BIN line removed it exits 1 "build.sh without the ZIG_BIN
+line (which-zig): zig-zlib".
+
+`pixi run prepush` (user 2026-12-24, "Add it now", after r-zig counted
+the two alignment runs as noise until a gate exists): the plan task,
+then check-alignment over $LIBS_ZIG_OUT against universe without
+--expect, on the host that built. A task, not a git hook: pushes go from
+gamma, which takes no heavy work, and the plan renders every recipe.
+Omega: on the zig-toolchain _5 output it exits 0 ("1 new"); over a
+channel with zig-zlib 1.3.1 _4 under another build string it exits 1
+("build number _4 is published as zig-zlib-1.3.1-zig_cd6502b_4.conda,
+this build is ...: bump build.number"), and _3 fails "below the
+published _4".

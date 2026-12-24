@@ -3,6 +3,11 @@
     .version = "0.3.0",
     .fingerprint = 0xdab868f375446f98,
     .minimum_zig_version = "0.17.1",
-    .dependencies = .{},
-    .paths = .{ "build.zig", "build.zig.zon", "src", "share", "vendor" },
+    .dependencies = .{
+        .zig_toolchain_core = .{
+            .url = "https://github.com/luciorq/zig-toolchain-core/archive/refs/tags/v0.6.1.tar.gz",
+            .hash = "zig_toolchain_core-0.6.1-VtKvXSwcBwCczrLInEBDEvLP_n18f-zOej8zTRn5GFXN",
+        },
+    },
+    .paths = .{ "build.zig", "build.zig.zon", "src", "share" },
 }

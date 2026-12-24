@@ -223,6 +223,25 @@ depends-on = [
 # The binary is installed into toolchain/zig-out (gitignored) and run
 # directly, so its exit codes (0 aligned, 1 problem, 2 usage) and a log
 # without build-runner lines reach the caller (D42).
+# the CI plan job's table, before a push (slice11 S11-F10, P85): a
+# DIFFERS row (a recipe or test file changed under a published build
+# number) or a build.sh without the ZIG_BIN line fails here, not on CI
+[tasks.plan]
+description = "The recipes CI would build and their universe state (.github/scripts/plan-recipes.py); exit 1 on a DIFFERS row"
+args = [{ arg = "flags", default = "" }]
+cmd = "python3 -I .github/scripts/plan-recipes.py {{ flags }}"
+
+# Before a push, on the host that built (omega; the plan renders every
+# recipe, about 5 minutes): the plan table, then check-alignment over the
+# local builds in $LIBS_ZIG_OUT against universe (slice11 S11-F10, P85).
+# check-alignment fails on a build number published under another build
+# string (a hash change without a bump: runs 49117443868, 50117904117).
+# No --expect: local builds may cover only some subdirs; CI checks the
+# groups.
+[tasks.prepush]
+description = "Before a push, on the build host: pixi run plan, then check-alignment over $LIBS_ZIG_OUT against universe (no --expect)"
+depends-on = [{ task = "plan" }, { task = "check-alignment", args = ["$LIBS_ZIG_OUT", "https://prefix.dev/universe", ""] }]
+
 [tasks.check-alignment]
 description = "zig-toolchain check-alignment over <dirs> (default $LIBS_ZIG_OUT), compared with the <published> channel (default universe; a URL or a channel dir)"
 args = [{ arg = "dirs", default = "$LIBS_ZIG_OUT" }, { arg = "published", default = "https://prefix.dev/universe" }, { arg = "expect", default = "--expect=win-64,win-arm64" }]

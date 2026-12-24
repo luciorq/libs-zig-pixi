@@ -16,14 +16,16 @@ v=$("$zig" version)
 [ "$v" = "${ZIG_VERSION}" ] || { echo "zig-toolchain: $zig is $v, variants.yaml says ${ZIG_VERSION}" >&2; exit 1; }
 # the same line as every library build.sh: CI lists which zig ran (build.yml)
 echo "zig-toolchain: ZIG_BIN='${ZIG_BIN:-}' zig version: $v ($(command -v "$zig"))"
-# the checked-in zig-toolchain-core release is the tagged one (D248):
-# its tree hash equals the one vendor/zig-toolchain-core.txt records
-want=$(sed -n 's/^tree //p' vendor/zig-toolchain-core.txt)
-got=$("$zig" run vendor/zig-toolchain-core/tools/tree-hash.zig -- vendor/zig-toolchain-core)
-[ -n "$want" ] && [ "$got" = "$want" ] || { echo "zig-toolchain: vendor/zig-toolchain-core tree hash $got, vendor/zig-toolchain-core.txt says $want" >&2; exit 1; }
-echo "zig-toolchain: vendor/zig-toolchain-core $(sed -n 's/^tag //p' vendor/zig-toolchain-core.txt) tree $got"
-"$zig" build test
-"$zig" build -Doptimize=safe -Dtarget="${zt}" -Dcpu=baseline --prefix "${PREFIX}"
+# zig-toolchain-core (slice11 P81): build.zig.zon names it by url and
+# zig hash; the recipe's url source (sha256-checked) unpacks it to
+# zig-pkg/<hash>, which zig takes as the package without a fetch, so the
+# build is offline. --system zig-pkg: a missing package is an error, never
+# a fetch (zig 0.17.1).
+hash=$(sed -n 's/^ *\.hash = "\(zig_toolchain_core-[^"]*\)",$/\1/p' build.zig.zon)
+[ -n "$hash" ] && [ -f "zig-pkg/$hash/build.zig.zon" ] || { echo "zig-toolchain: zig-pkg/$hash (the recipe's zig-toolchain-core source) is missing" >&2; exit 1; }
+echo "zig-toolchain: zig-toolchain-core $hash"
+"$zig" build test --system zig-pkg
+"$zig" build --system zig-pkg -Doptimize=safe -Dtarget="${zt}" -Dcpu=baseline --prefix "${PREFIX}"
 # which zig built it (slice8 D250): the same record as every library's
 "${PREFIX}/bin/zig-toolchain" provenance --out "${PREFIX}/share/zig-toolchain/provenance.txt"
 # every triple (x86_64-w64-mingw32 ... aarch64-apple-darwin, target.zig);

@@ -17,6 +17,19 @@ package:
 
 source:
   - path: ../../toolchain
+    # a zig-pkg/ that a local `zig build` fetched (gitignored, but a copy
+    # without .git has no ignore rules) would collide with the source below
+    filter:
+      exclude:
+        - zig-pkg/**
+  # zig-toolchain-core (slice11 P81): the tag tarball toolchain/build.zig.zon
+  # names, unpacked where zig looks for that package's hash (zig-pkg/<hash>
+  # in the build root); build.sh builds with --system zig-pkg, offline.
+  # Url, sha256 and directory change together with build.zig.zon's url and
+  # hash.
+  - url: https://github.com/luciorq/zig-toolchain-core/archive/refs/tags/v0.6.1.tar.gz
+    sha256: c962cc7f08c01129f5d3e06dd52e43d6862aa029bbf749b3d05909f2631e3b1b
+    target_directory: zig-pkg/zig_toolchain_core-0.6.1-VtKvXSwcBwCczrLInEBDEvLP_n18f-zOej8zTRn5GFXN
   # the repo's MIT licence, for about.license_file
   - path: ../../LICENSE
 
@@ -63,7 +76,11 @@ build:
   # directory), and core's value-taking option list (-install_name's
   # @rpath value is no @file). A build number: 52 rebuilt packages, 16
   # recipes and zig-openblas, have the published payload (S10-F26).
-  number: 4
+  # 0.4.0 _5 (slice11 P81, D333): zig-toolchain-core v0.6.1 by url and zig
+  # hash (toolchain/build.zig.zon), the url source above, no checked-in
+  # copy; v0.6.1's code is v0.6.0's (build.zig.zon's version and README
+  # only). Provenance records `zig-toolchain-core: <url> hash <hash>`.
+  number: 5
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -144,7 +161,7 @@ tests:
         PKG_NAME=zig-demo ZIG_BIN=$PWD/fz/zig zig-toolchain provenance --out prov.txt
         grep -qx 'package: zig-demo' prov.txt && grep -qx 'zig version: 0.17.1' prov.txt && grep -qx 'zig archive: https://e/z.tar.xz' prov.txt && grep -qx 'zig archive sha256: abc' prov.txt
         grep -qx "zig binary sha256: $(sha256sum fz/zig | cut -d' ' -f1)" prov.txt
-        grep -qx 'zig-toolchain: ${{ version }}' prov.txt && grep -q '^zig-toolchain-core: [^ ]* tree [0-9a-f]\{64\}$' prov.txt
+        grep -qx 'zig-toolchain: ${{ version }}' prov.txt && grep -qx 'zig-toolchain-core: https://github.com/luciorq/zig-toolchain-core/archive/refs/tags/v[0-9.]*\.tar\.gz hash zig_toolchain_core-[0-9.]*-[A-Za-z0-9_-]*' prov.txt
         if grep -e "$PWD" prov.txt; then exit 1; fi
         PKG_NAME=zig-demo ZIG_LIBS_PREFIX=$PWD/sp ZIG_BIN=$PWD/cz/zig zig-toolchain provenance
         grep -qx 'zig archive: none (not a fetch-zig archive)' sp/provenance/zig-demo.txt

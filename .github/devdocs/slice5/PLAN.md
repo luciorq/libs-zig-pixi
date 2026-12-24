@@ -570,7 +570,8 @@ the process environment. Fix: patch 0004 (D160); the next CI run is the
 check, in the same environment.
 
 **S5-F29 V. On Windows the Cairo R package does no fontconfig matching
-(PR #18 run 47452500084, r-consumer win-arm64, 2026-12-04).** With the
+(PR #18 run 47452500084, r-consumer win-arm64 and win-64, 2026-12-04;
+win-64 failed with the same Cairo line, added in slice11 S11-F10).** With the
 S5-F27 fix the plot draws. The check then FAILs with no output:
 CairoFontMatch("sans") printed nothing. Cairo 1.7-0's src/cairogd.h
 sets USE_CAIRO_FT only when `CAIRO_HAS_FT_FONT && !defined(_WIN32)`, so

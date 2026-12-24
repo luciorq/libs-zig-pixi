@@ -26,14 +26,19 @@ root=$(cd "$(dirname "$0")/../.." && pwd -P)
 zstd_version=1.5.7          # zig-zstd's static, multithreaded libzstd (the tool's framing)
 index_version=0.34.12       # rattler-index
 
-# the tool, built once per checkout from the vendored core; zig's cache
-# and the install go under $prefix, never into the vendored directory,
-# which must stay a byte copy of its tag (its tree hash; slice10 S10-F21)
+# the tool, built once per checkout from zig-toolchain-core, the package
+# toolchain/build.zig.zon names by url and hash (slice11 P81): `zig build
+# --fetch` puts it under toolchain/zig-pkg/<hash> (zig checks the hash);
+# zig's cache and the install go under $prefix, never into the package
+# directory (slice10 S10-F21)
 prefix=$root/.canonicalize-conda
 tool=$prefix/bin/canonicalize-conda
 if [ ! -x "$tool" ]; then
   zenv=$(pixi exec -c https://prefix.dev/universe -c conda-forge --spec "zig-zstd==$zstd_version" -- sh -c 'echo "$CONDA_PREFIX"')
-  (cd "$root/toolchain/vendor/zig-toolchain-core" &&
+  core_hash=$(sed -n 's/^ *\.hash = "\(zig_toolchain_core-[^"]*\)",$/\1/p' "$root/toolchain/build.zig.zon")
+  [ -n "$core_hash" ] || { echo "canonicalize: no zig_toolchain_core hash in toolchain/build.zig.zon" >&2; exit 1; }
+  (cd "$root/toolchain" && "${ZIG_BIN:-zig}" build --fetch --cache-dir "$prefix/zig-cache")
+  (cd "$root/toolchain/zig-pkg/$core_hash" &&
     "${ZIG_BIN:-zig}" build install -Dzig-libs="$zenv/zig-libs/x86_64-linux-gnu" --prefix "$prefix" --cache-dir "$prefix/zig-cache")
 fi
 "$tool" --version >&2

@@ -56,7 +56,7 @@ The published packages are built with upstream zig: the ziglang.org 0.17.1 archi
 - `.github/devdocs/DESIGN.md`: the design and its decisions (the first slice's record; later changes are in the branch PLAN.md files).
 - `.github/devdocs/CONVENTIONS.md`: repo rules.
 - `.github/devdocs/CONTRACT.md`: what the packages promise their consumers (r-zig-pixi first).
-- `.github/devdocs/ZIG-TOOLCHAIN.md`: the zig toolchain register shared with r-zig-pixi and flang-pixi; the shared rules' code is [zig-toolchain-core](https://github.com/luciorq/zig-toolchain-core), checked in under `toolchain/vendor/`.
+- `.github/devdocs/ZIG-TOOLCHAIN.md`: the zig toolchain register shared with r-zig-pixi and flang-pixi; the shared rules' code is [zig-toolchain-core](https://github.com/luciorq/zig-toolchain-core), named by url and hash in `toolchain/build.zig.zon`.
 - `.github/devdocs/<branch>/PLAN.md`: per-branch plan, decisions and findings.
 
 ## License
