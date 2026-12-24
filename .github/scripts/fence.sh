@@ -9,7 +9,7 @@
 #
 #   fence.sh <rattler-build arguments>
 #
-# LIBS_ZIG_FENCE=report (the default): the build runs with
+# LIBS_ZIG_FENCE=report: the build runs with
 # PATH=<fence>:/usr/bin:/bin. <fence> holds one stub for every program of
 # the caller's PATH outside /usr/bin, /bin, /usr/sbin and /sbin, and for
 # the build tools of /usr/bin and /bin (the list below, with their triplet
@@ -19,11 +19,13 @@
 # work dir, arguments) and runs the real program; it writes nothing to
 # stdout or stderr, so the build sees the same output.
 #
-# LIBS_ZIG_FENCE=strict: the build runs with PATH=<fence-strict>, one
-# link for every program of /usr/bin and /bin except the build tools in
-# the list: an undeclared tool is absent, as on a host without it (a
-# stub that fails would differ: CMake's FindPkgConfig stops on a
-# pkg-config that is found but fails, and skips one that is absent).
+# LIBS_ZIG_FENCE=strict (the default, D332): the build runs with
+# PATH=<fence-strict>, one link for every program of /usr/bin and /bin
+# except the build tools in the list: an undeclared tool is absent, as
+# on a host without it (a stub that fails would differ: CMake's
+# FindPkgConfig stops on a pkg-config that is found but fails, and skips
+# one that is absent). CMake also searches /usr/bin by itself, outside
+# PATH: the fence covers PATH lookups only.
 #
 # git stays reachable in both modes: rattler-build runs it to fetch a git
 # source (zig-libgifski's rust-ffmpeg-sys). GIT_CEILING_DIRECTORIES stops
@@ -31,7 +33,7 @@
 # reads a repository that holds $LIBS_ZIG_OUT.
 set -euo pipefail
 out=${LIBS_ZIG_OUT:?LIBS_ZIG_OUT is not set}
-mode=${LIBS_ZIG_FENCE:-report}
+mode=${LIBS_ZIG_FENCE:-strict}
 case "$mode" in report|strict) ;; *) echo "fence.sh: LIBS_ZIG_FENCE must be report or strict, not $mode" >&2; exit 2 ;; esac
 rb=$(command -v rattler-build)
 mkdir -p "$out/fence"

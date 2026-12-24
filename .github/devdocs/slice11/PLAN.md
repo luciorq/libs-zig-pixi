@@ -30,6 +30,7 @@ zig-* set does not have:
 | D329 | Undeclared build tools (S11-F6; r-zig-pixi just-works F98: zig-libcurl's build.sh runs `pkg-config` for bin/curl-config, its build requirements have no pkgconf) | a * audit every recipe; declare each tool a build uses (directly or through CMake, meson or configure) in its build requirements, at that recipe's next build number (no rebuild now: a changed recipe needs a bump, D96); a fence so a build cannot fall back on the caller's tools; b zig-libcurl only, at its next build; c in the workspace base (P76) | a, user 2026-12-22 ("1") | the build script's PATH is $BUILD_PREFIX/bin, $PREFIX/bin, then the caller's whole PATH (probe: pixi's default env with 137 programs, the user's own tool dirs, a runner's /usr/local/bin), all outside the recipe and its hash | user |
 | D330 | How the fence works and its default mode | a * .github/scripts/fence.sh runs rattler-build with PATH=<stubs>:/usr/bin:/bin; one stub per program of the caller's PATH outside the system dirs and per build tool a base /usr/bin may hold (pkg-config, perl, python3, make, gcc, bison, ...); a stub logs to $LIBS_ZIG_OUT/fence.log, then runs the real program (LIBS_ZIG_FENCE=report, the default) or exits 127 (strict); strict becomes the default once every recipe's fix is built; b strict now (every unfixed recipe fails to build until bumped); c drop the caller's PATH without stubs (no report, the first missing tool stops the build) | a | report mode changes no package byte (it runs the same programs) and gives the whole audit in one pass; a fixed list keeps base utilities (sh, sed, awk, tar) reachable | mine, 2026-12-22 |
 | D331 | Strict mode after the first strict run (S11-F8) | a * strict leaves an undeclared tool absent: PATH is one dir of links to /usr/bin and /bin minus the listed build tools and their triplet and versioned names (x86_64-linux-gnu-gcc, gcc-15, python3.12, *-pkg-config, perl5.40); git stays (rattler-build fetches git sources with it) and GIT_CEILING_DIRECTORIES stops a script's git at $LIBS_ZIG_OUT/bld; report stubs write to the log only, not to stderr; b keep the exit-127 stubs (CMake's FindPkgConfig stops on a pkg-config that is found but fails, so 10 recipes fail that build fine without one); c exempt pkg-config from strict | a | strict then answers the real question (does the build need the tool, do its bytes change without it); a stub's stderr line could reach captured output | mine, 2026-12-22 |
+| D332 | The fence's default mode once the strict audit passed (S11-F8) | a * strict now: every recipe builds in strict mode with the S11-F8 fixes, CI builds only bumped recipes, an undeclared tool fails the build; b report default, strict opt-in; c strict on CI only | a, user 2026-12-24 ("1") | report relies on someone reading fence.log | user |
 
 ## Findings
 
@@ -203,11 +204,25 @@ versioned names absent; 284 packages, all ok; 6173 s, 8015 s, 5654 s):
 reproducibility bugs (libheif x3, librsvg linux-64 and win-64,
 imagemagick win-64, aom and x265 win-64); zig-cmake's licenses/cmake/LINKED
 x3 (it names the zig-libcurl build it links: 7 now); win-64 ncurses (the
-URL line above); linux-64 libssh.a (kex.c.o). libssh is nondeterministic,
-not the fence's: the same `pixi run build zig-libssh linux-64` from the
-same source and channel gave either object (5 builds, both fence.sh
-versions), with equal CMakeCache.txt (the Python path aside), config.h
-and compile command; it joins the reproducibility bugs. CMake finds a
+URL line above); linux-64 libssh.a (kex.c.o). libssh is slice8's S8-F59
+again (zig 0.17.1's clang picks kex.c's xmm registers by memory
+address), not the fence's: the same `pixi run build zig-libssh linux-64`
+from the same source and channel gave either object (10 builds, both
+fence.sh versions, 6 of one, 4 of the other), with equal CMakeCache.txt
+(the Python path aside), config.h and compile command. D270's mitigation
+was in effect: zig-toolchain 0.4.0 _4, SOURCE_DATE_EPOCH=1700000000 from
+the activation, the wrapper's trace "address space: set", personality
+00040000. So ASLR off makes the choice repeatable for one compile alone
+(S8-F60: 30 of 30), not inside a whole build: kex.c's command alone,
+with a fresh zig cache each time and an environment padded by 0 to 256
+bytes, gave one object 40 of 40 (the environment's size does not pick
+it). What else moves the addresses inside a build (thread timing under
+load is the candidate) is not measured. A reproducibility bug, treated
+after upload. r-zig-pixi (2026-12-24, b16 DECISIONS.md ZT-174, F78, M-20)
+has no confirmed flip of one command with SOURCE_DATE_EPOCH set and ASLR
+off, and measured nothing under build load on linux; its five
+unexplained differences across two build paths (cli, vctrs, mvtnorm,
+nloptr, RcppParallel) are candidates for the same repeated-build test. CMake finds a
 program in /usr/bin by its own search, outside PATH (FindPython found
 /usr/bin/python3.14 for libssh's FindABIMap, which only writes a linker
 version script): the fence covers PATH lookups only. Between the runs

@@ -36,9 +36,9 @@ LIBS_ZIG_OUT = "${LIBS_ZIG_OUT:-$PIXI_PROJECT_ROOT/output}"
 ZIG_BIN = "$PIXI_PROJECT_ROOT/.zig-upstream/zig-x86_64-linux-0.17.1/zig"
 
 # Every build task runs rattler-build through .github/scripts/fence.sh
-# (slice11 D329-D331): the build script sees no tool of the caller's
-# PATH. LIBS_ZIG_FENCE=report (the default) logs each undeclared tool to
-# $LIBS_ZIG_OUT/fence.log and runs it; strict leaves it absent.
+# (slice11 D329-D332): the build script sees no tool of the caller's
+# PATH. LIBS_ZIG_FENCE=strict (the default) leaves an undeclared tool
+# absent; report logs each one to $LIBS_ZIG_OUT/fence.log and runs it.
 # Every build task canonicalizes what it built (slice8 D276; register
 # M-10): .github/scripts/canonicalize.sh, before the next recipe reads
 # the channel, so the packages are byte-for-byte reproducible.
