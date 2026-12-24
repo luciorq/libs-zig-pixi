@@ -30,7 +30,7 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -55,6 +55,9 @@ requirements:
     - ninja ==${{ ninja }}
     # the x86_64 assembly
     - nasm ==${{ nasm }}
+    # build/cmake/rtcd.pl writes the config/*_rtcd.h headers (slice11
+    # S11-F6: the fence's strict run stops without it)
+    - perl ==${{ perl }}
   run_exports:
     weak:
       - ${{ pin_subpackage("zig-aom", upper_bound="x.x") }}

@@ -51,7 +51,8 @@ source:
 
 build:
   # 6 (slice10 D316): bin/curl-config on linux and macOS
-  number: 6
+  # 7 (slice11 S11-F6): pkgconf declared
+  number: 7
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -76,6 +77,9 @@ requirements:
     - ninja ==${{ ninja }}
     # llvm-nm: the dllimport check after the build; exact (variants.yaml)
     - llvm-tools ==${{ llvm_tools }}
+    # build.sh reads libcurl.pc's Cflags with pkg-config for bin/curl-config
+    # (slice10 D316; slice11 S11-F6)
+    - pkgconf ==${{ pkgconf }}
   host:
     - zig-zlib
     - zig-zstd

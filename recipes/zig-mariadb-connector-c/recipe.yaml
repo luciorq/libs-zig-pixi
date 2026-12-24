@@ -59,7 +59,8 @@ source:
 
 build:
   # 4 (slice10 D316): bin/mariadb_config, bin/mysql_config on linux and macOS
-  number: 4
+  # 5 (slice11 S11-F6): pkgconf declared
+  number: 5
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -82,6 +83,9 @@ requirements:
     # exact: puts cmake and ninja in the hash (variants.yaml)
     - cmake ==${{ cmake }}
     - ninja ==${{ ninja }}
+    # build.sh reads libmariadbclient.pc's Cflags with pkg-config (slice11
+    # S11-F6)
+    - pkgconf ==${{ pkgconf }}
   host:
     - zig-openssl
     - zig-zlib
