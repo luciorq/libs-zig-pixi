@@ -53,7 +53,7 @@ build:
   # 1: compiled-in terminal entries (slice7 D200); build 0 (system
   # databases only) is in r-zig's local channel
   # 2: the term-driver fallback fix (0001 patch; slice7 S7-F47)
-  number: 4
+  number: 5
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -77,6 +77,9 @@ requirements:
     # (variants.yaml). llvm-nm is configure's NM (zig-toolchain configure).
     - make ==${{ make }}
     - llvm-tools ==${{ llvm_tools }}
+    # misc/gen-pkgconfig asks pkg-config's version for the .pc files' URL
+    # line; declared, every subdir gets the same answer (slice11 S11-F8)
+    - pkgconf ==${{ pkgconf }}
   run_exports:
     weak:
       # ncurses' ABI 6 is stable within 6.x (conda-forge pins x.x; a

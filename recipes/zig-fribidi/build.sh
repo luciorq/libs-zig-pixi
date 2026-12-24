@@ -15,10 +15,13 @@ echo "zig-fribidi: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin
 # gen.tab/ builds the Unicode table generators for the build machine
 # (native: true) and runs them. A native file names `zig cc` as the build
 # machine's C compiler, as `zig-toolchain configure` sets CC_FOR_BUILD:
-# never a compiler of the build machine itself (D97).
+# never a compiler of the build machine itself (D97). meson also looks
+# up a static linker for each machine: `zig ar`, not the host's ar
+# (slice11 S11-F6).
 cat > _native.ini <<INI
 [binaries]
 c = ['${zig_bin:-zig}', 'cc']
+ar = ['${zig_bin:-zig}', 'ar']
 INI
 CFLAGS="-O2 ${CFLAGS}" \
 meson setup _build . \

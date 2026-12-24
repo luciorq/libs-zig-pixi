@@ -36,7 +36,7 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 3
+  number: 4
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -59,6 +59,9 @@ requirements:
     # exact: puts cmake and ninja in the hash (variants.yaml)
     - cmake ==${{ cmake }}
     - ninja ==${{ ninja }}
+    # CMake's FindOpenSSL finds zig-openssl on macOS through pkg-config
+    # only (slice11 S11-F6)
+    - pkgconf ==${{ pkgconf }}
   host:
     - zig-openssl
   run_exports:
