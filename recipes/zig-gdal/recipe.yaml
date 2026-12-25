@@ -55,9 +55,9 @@ source:
       # CVE-2026-159329, fixed upstream for 3.14 only: the netCDF driver's
       # CloneVariableContent stack overflow (the patch says why)
       - 0003-netcdf-clone-variable-dim-ids.patch
-      # twelve external symbols of GDAL 3.13.4's internal libtiff that its
-      # rename header misses; zig-libtiff 4.7.2 defines nine of them
-      # (slice12 S12-F25)
+      # nine external symbols of GDAL 3.13.4's internal libtiff that its
+      # rename header misses and zig-libtiff 4.7.2 also defines, plus
+      # three unused ones (slice12 S12-F25)
       - 0004-rename-internal-libtiff-new-symbols.patch
   # the package test (tests/pkgtest2.zig, tests/smoke/gdal.c), for
   # tests.files below; the build does not use it

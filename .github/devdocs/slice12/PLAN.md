@@ -752,10 +752,20 @@ tif_hash_set.c (TIFFHashSetClear, TIFFHashSetForeach,
 TIFFHashSetRemoveDeferRehash; found by listing the non-static
 definitions of the 58 internal libtiff sources against the header: 374
 definitions, 14 unrenamed, TIFFInitZSTD already patched by 0002,
-TIFFReadDirEntryCheckedRationalDirect under #if 0). zig-libtiff 4.7.1
+TIFFReadDirEntryCheckedRationalDirect under #if 0). The three
+tif_hash_set.c functions are under `#ifdef notused` and are not
+compiled, so only the nine reach libgdal.a. zig-libtiff 4.7.1
 did not define the nine, so the update agent's build against the
-published libtiff passed. Fix: recipes/zig-gdal/0004-rename-internal-libtiff-new-symbols.patch renames the twelve with
-GDAL's gdal_ prefix (dry run on top of 0002: clean). Re-verification of
+published libtiff passed. Fix: recipes/zig-gdal/0004-rename-internal-libtiff-new-symbols.patch renames the nine and the
+three unused ones with GDAL's gdal_ prefix. Check on gamma (light, one
+job, 2026-12-25): the 41 core internal libtiff sources (tif_jpeg_12.c
+left out, no optional codec defines) compiled with zig 0.17.1 cc
+-DRENAME_INTERNAL_LIBTIFF_SYMBOLS for x86_64-linux-musl; nm -g
+--defined-only: 304 external definitions each; with 0002 only, 9
+without the gdal_ prefix (exactly the nine above); with 0002 and 0004,
+0 (script b12-arm/gdalsym.sh in the slice12 scratch dir). The codec
+sources whose *_SUPPORT macro was not set (lzma, webp, lerc, jpeg,
+zstd, deflate) are not covered by this check. Re-verification of
 zig-gdal on all subdirs waits for omega (offline from about 05:55Z).
 
 **S12-F26 V (omega ~/libs/b12-rsvg263, 2026-12-25). zig-librsvg
@@ -789,8 +799,8 @@ embedded SVG at device resolution, 2.63.3 caps embedded raster images at
 
 ## Not verified
 
-State 2026-12-25 ~06:30Z; omega (the build host) went offline at about
-05:55Z during the whole-set round A.
+State 2026-12-25 ~15:30Z; omega (the build host) went offline at about
+05:55Z during the whole-set round A and was still offline at 15:30Z.
 
 - Whole-set round A (the merged tree before librsvg 2.63.5, zig-unixodbc
   and gdal patch 0004): linux-64 88 and osx-arm64 90 recipes ok, win-64
@@ -798,7 +808,8 @@ State 2026-12-25 ~06:30Z; omega (the build host) went offline at about
   Round B (the final tree, payloads compared with round A), linux-aarch64,
   osx-64 and win-arm64 whole sets, and `pixi run prepush` are still to
   run.
-- zig-gdal with patch 0004, zig-librsvg 2.63.5 against the slice12
+- zig-gdal with patch 0004 (the rename header itself was checked by a
+  compile of the internal libtiff, S12-F25), zig-librsvg 2.63.5 against the slice12
   freetype/fontconfig/harfbuzz/libxml2, and zig-imagemagick 2 against
   both.
 - Native runs (cross-built output only linked, not run): the fontconfig
@@ -809,7 +820,11 @@ State 2026-12-25 ~06:30Z; omega (the build host) went offline at about
 - pcre2 10.50's hidden public symbols: readelf on linux-64 only
   (GLOBAL HIDDEN); macOS and Windows not looked at.
 - The build.yml and plan-recipes.py changes for a linux/macOS-only recipe
-  (D426) have not run on CI.
+  (D426) have not run on CI. plan-recipes.py ran on gamma over the final
+  tree (2026-12-25, `pixi run --locked plan`, rc=0 in 622 s): 382 new
+  rows, 188 same, no DIFFERS; 64 recipes, zig-unixodbc in the linux and
+  macOS lists and in none of the Windows lists. The `win` job output and
+  the build.yml gates are CI-only.
 - CVE and advisory ids in the decision rows come from the update agents'
   reading of upstream release notes; a second reviewer re-checked the
   sha256s and the patches, not every advisory id.

@@ -1,9 +1,10 @@
-GDAL 3.13.4's gdal_libtiff_symbol_rename.h misses twelve external symbols
-of its internal libtiff (tif_aux.c, tif_compress.c, tif_dir.c, tif_strip.c,
-tif_hash_set.c). zig-libtiff 4.7.2 defines nine of them too, so libgdal.a
-and libtiff.a clash in one link closure (zig-gdal with zig-poppler; the
+GDAL 3.13.4's gdal_libtiff_symbol_rename.h misses nine external symbols
+of its internal libtiff (tif_aux.c, tif_compress.c, tif_dir.c,
+tif_strip.c) that zig-libtiff 4.7.2 also defines, so libgdal.a and
+libtiff.a clash in one link closure (zig-gdal with zig-poppler; the
 package test's duplicate C-linkage symbol check, slice12). Renamed with
-GDAL's gdal_ prefix like the rest.
+GDAL's gdal_ prefix like the rest, together with three tif_hash_set.c
+functions the header also misses, which are under #ifdef notused today.
 
 --- a/frmts/gtiff/libtiff/gdal_libtiff_symbol_rename.h
 +++ b/frmts/gtiff/libtiff/gdal_libtiff_symbol_rename.h
