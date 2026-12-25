@@ -19,16 +19,20 @@ package:
   version: ${{ version }}
 
 source:
-  # Arrow 26.0.1's pin (cpp/thirdparty/versions.txt, same sha256)
+  # 1.0.3, not Arrow 26.0.1's pin 1.0.2 (cpp/thirdparty/versions.txt):
+  # the security release, CVE-2026-48841 (integer overflow in
+  # ComposeQueryEngine) and the integer overflows in ToStringEngine and
+  # AppendQueryItem; same series, same API for arrow::util::Uri
   - url: https://github.com/uriparser/uriparser/releases/download/uriparser-${{ version }}/uriparser-${{ version }}.tar.bz2
-    sha256: dd2e4843f43de6f5aedf430e530f1e2d159eba8ca4d64c2787af1c20f707a9e4
+    sha256: 5daa0757f9866af8535398e7a49278faa6af1ff81695c9280c3a5a424bb328c6
   # the package test (tests/pkgtest2.zig, tests/smoke/uriparser.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 3
+  # 0: 1.0.3 (CVE-2026-48841)
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

@@ -1,0 +1,28 @@
+GDAL 3.13.4's gdal_libtiff_symbol_rename.h misses twelve external symbols
+of its internal libtiff (tif_aux.c, tif_compress.c, tif_dir.c, tif_strip.c,
+tif_hash_set.c). zig-libtiff 4.7.2 defines nine of them too, so libgdal.a
+and libtiff.a clash in one link closure (zig-gdal with zig-poppler; the
+package test's duplicate C-linkage symbol check, slice12). Renamed with
+GDAL's gdal_ prefix like the rest.
+
+--- a/frmts/gtiff/libtiff/gdal_libtiff_symbol_rename.h
++++ b/frmts/gtiff/libtiff/gdal_libtiff_symbol_rename.h
+@@ -326,6 +326,18 @@
+ #define TIFFAccessTagMethods gdal_TIFFAccessTagMethods
+ #define TIFFAdvanceDirectory gdal_TIFFAdvanceDirectory
+ #define TIFFAppendToStrip gdal_TIFFAppendToStrip
++#define TIFFGetMaxCompressionRatio gdal_TIFFGetMaxCompressionRatio
++#define TIFFHashSetClear gdal_TIFFHashSetClear
++#define TIFFHashSetForeach gdal_TIFFHashSetForeach
++#define TIFFHashSetRemoveDeferRehash gdal_TIFFHashSetRemoveDeferRehash
++#define _TIFFAdd64 gdal__TIFFAdd64
++#define _TIFFAddSSize gdal__TIFFAddSSize
++#define _TIFFCastUInt64ToUInt32 gdal__TIFFCastUInt64ToUInt32
++#define _TIFFComputeBitOffset gdal__TIFFComputeBitOffset
++#define _TIFFComputeRowOffset gdal__TIFFComputeRowOffset
++#define _TIFFComputeRowSize64 gdal__TIFFComputeRowSize64
++#define _TIFFResetTifDirAndInitStrileCounters gdal__TIFFResetTifDirAndInitStrileCounters
++#define _TIFFStrileSize64 gdal__TIFFStrileSize64
+ #define _TIFFcalloc gdal__TIFFcalloc
+ #define _TIFFcallocExt gdal__TIFFcallocExt
+ #define _TIFFCastUInt64ToSSize gdal__TIFFCastUInt64ToSSize

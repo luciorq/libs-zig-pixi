@@ -15,24 +15,37 @@ echo "zig-netcdf: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:
 
 z="${ZIG_LIBS_PREFIX}"
 
-# MXE's netcdf.mk options (Rtools45): netCDF-4 on HDF5, HDF4, DAP2/DAP4
-# (ENABLE_DAP's default) and NCZarr (ENABLE_NCZARR's default; file store
-# only, no zip), no utilities, tests, examples or docs. HDF5 given as the
-# three paths, as MXE does: CMake's FindHDF5 runs h5cc or reads HDF5's
-# CMake config, which zig-hdf5 does not ship.
-# Off where MXE leaves the default on: ENABLE_BYTERANGE (HTTP range reads
-# of remote files; Rtools45 has it, this package leaves it out). S3 is
-# off in MXE too (no AWS SDK).
-# ENABLE_PLUGINS: off as on every MinGW build (CMakeLists.txt forces it),
-# said explicitly; no filter plugin DLLs, no plugin install dir.
+# MXE's netcdf.mk options (Rtools45), under 4.10's NETCDF_* names (the
+# old names are deprecated aliases, cmake/deprecated.cmake): netCDF-4 on
+# HDF5, HDF4, DAP2/DAP4 (NETCDF_ENABLE_DAP's default) and NCZarr
+# (NETCDF_ENABLE_NCZARR's default; file store only, no zip), no
+# utilities, tests, examples or docs. HDF5 through CMake's FindHDF5
+# (4.10 links HDF5::HDF5; zig-hdf5 ships no HDF5 CMake config): on linux
+# and macOS it runs zig-hdf5's bin/h5cc (the recipe's: the relocated
+# flags, libhdf5.a with its libz.a, libsz.a, -lm, -ldl), on Windows (no
+# h5cc) it finds libhdf5.a in the sub-prefix through the toolchain file's
+# root path. HDF5_USE_STATIC_LIBRARIES=ON: otherwise FindHDF5 gives
+# HDF5::HDF5 -DH5_BUILT_AS_DYNAMIC_LIB on Windows, and HDF5's headers
+# dllimport every H5* function into libnetcdf.a. Its configure checks
+# (H5Dread_chunk, ...) link a program against HDF5::HDF5, which is
+# libhdf5.a alone on Windows, so the closure of
+# hdf5_hl.pc and hdf5.pc (libsz, libz, the system libraries) goes into
+# every check's link (CMAKE_C_STANDARD_LIBRARIES, which try_compile takes
+# only through CMAKE_TRY_COMPILE_PLATFORM_VARIABLES; libnetcdf.a is an
+# archive, only the checks link). Without it NC_HAS_PAR_FILTERS is 0 on
+# Windows and 1 elsewhere (4.9.2 had 0 everywhere).
+# Off where MXE leaves the default on: NETCDF_ENABLE_BYTERANGE (HTTP range
+# reads of remote files; Rtools45 has it, this package leaves it out). S3
+# is off in MXE too (no AWS SDK, no internal S3).
+# NETCDF_ENABLE_PLUGINS: off as on every static build (CMakeLists.txt
+# forces it without BUILD_SHARED_LIBS), said explicitly; no filter plugin
+# DLLs, no plugin install dir (patch 0002: nor the install prefix in the
+# default plugin search path).
 # Zstd, Blosc, Bz2: not searched. Rtools45's build finds its libzstd,
 # libblosc and libbz2, which only switches on nc_def_var_zstandard and
 # nc_def_var_blosc, whose filters are HDF5 plugin DLLs netCDF does not
 # build on MinGW, and puts the libraries in its link line. Without Bz2
 # netCDF sets HAVE_BZ2 for its bundled copy, used by the plugins only.
-# -DLIBXML_STATIC: as MXE; libncxml (DAP4) includes libxml2's headers,
-# which dllimport every symbol without it. CMakeLists.txt itself adds
-# -DCURL_STATICLIB.
 # Windows only, as MXE's netcdf.mk:
 # -Wno-error=incompatible-pointer-types: MXE passes
 # -Wno-incompatible-pointer-types (GCC 14 made it an error; so has zig's
@@ -48,12 +61,17 @@ z="${ZIG_LIBS_PREFIX}"
 # -DLIBXML_STATIC: libncxml (DAP4) includes libxml2's headers, which
 # dllimport every symbol without it on Windows (xmlexports.h reads it only
 # under _WIN32).
-# -DDLLEXPORT= (empty): include/ncjson.h defines DLLEXPORT as
-# __declspec(dllexport) on _WIN32 unless it is already defined, so
-# ncjson.c's NCJ* functions would carry -export: directives into
-# libnetcdf.a, and a consumer DLL would re-export them (pkgtest
-# --no-dllexport). Only the plugins' netcdf_filter_build.h uses the name
-# otherwise, and no plugin is built.
+# -DCURL_STATICLIB: 4.10's CMakeLists.txt gives it to libdap2 only, and
+# libdispatch (curl_global_init in ddispatch.c) and oc2 include curl.h
+# too, which dllimports every curl_* function on Windows without it.
+# -DOPTEXPORT=extern: include/ncjson.h and include/ncproplist.h define
+# OPTEXPORT as __declspec(dllexport) on _WIN32 unless it is already
+# defined, so ncjson.c's NCJ* and ncproplist.c's functions would carry
+# -export: directives into libnetcdf.a, and a consumer DLL would
+# re-export them (pkgtest --no-dllexport); extern is what the headers
+# give elsewhere. (4.9's ncjson.h read DLLEXPORT instead.) The installed
+# netcdf_json.h and netcdf_proplist.h define it as static for their
+# consumers, unaffected.
 # strlcat renamed nc_strlcat on linux (slice10 S10-F6): glibc before 2.38
 # has no strlcat, so libdispatch/dstring.c defines its own, a global
 # strlcat in an object with netcdf's other string functions; PostgreSQL's
@@ -81,46 +99,61 @@ SAME(st_rdev); SAME(st_size); SAME(st_atime); SAME(st_mtime); SAME(st_ctime);
 _Static_assert(sizeof(struct stat) == sizeof(struct _stat64), "struct stat is struct _stat64");
 C
     "${CC}" ${CFLAGS} -D_LARGEFILE64_SOURCE -D_FILE_OFFSET_BITS=64 -std=c11 -c _stat_check.c -o _stat_check.o
-    ncflags="${common} -DLIBXML_STATIC -DDLLEXPORT= -Wno-error=incompatible-pointer-types" ;;
+    ncflags="${common} -DLIBXML_STATIC -DCURL_STATICLIB -DOPTEXPORT=extern -Wno-error=incompatible-pointer-types" ;;
   *) ncflags="${common}" ;;
 esac
+h5libs=$(pkg-config --libs hdf5_hl hdf5)
+echo "zig-netcdf: HDF5 closure for the configure checks: ${h5libs}"
 CFLAGS="${CFLAGS} ${ncflags}" cmake -S . -B _build ${CMAKE_ARGS} \
   -DBUILD_SHARED_LIBS=OFF \
-  -DNC_FIND_SHARED_LIBS=OFF \
-  -DENABLE_DLL=OFF \
-  -DBUILD_UTILITIES=OFF \
-  -DENABLE_TESTS=OFF \
-  -DENABLE_EXAMPLES=OFF \
-  -DENABLE_DOXYGEN=OFF \
-  -DENABLE_NETCDF_4=ON \
-  -DENABLE_HDF5=ON \
-  -DHDF5_C_LIBRARY="$z/lib/libhdf5.a" \
-  -DHDF5_HL_LIBRARY="$z/lib/libhdf5_hl.a" \
-  -DHDF5_INCLUDE_DIR="$z/include" \
-  -DENABLE_HDF4=ON \
-  -DENABLE_HDF4_FILE_TESTS=OFF \
-  -DENABLE_DAP=ON \
-  -DENABLE_LIBXML2=ON \
-  -DENABLE_NCZARR=ON \
-  -DENABLE_NCZARR_ZIP=OFF \
-  -DENABLE_BYTERANGE=OFF \
-  -DENABLE_S3=OFF \
-  -DENABLE_PLUGINS=OFF \
-  -DPLUGIN_INSTALL_DIR=NO \
-  -DENABLE_FILTER_TESTING=OFF \
-  -DENABLE_PARALLEL4=OFF \
-  -DENABLE_PNETCDF=OFF \
+  -DNETCDF_FIND_SHARED_LIBS=OFF \
+  -DNETCDF_ENABLE_DLL=OFF \
+  -DNETCDF_BUILD_UTILITIES=OFF \
+  -DNETCDF_ENABLE_TESTS=OFF \
+  -DNETCDF_ENABLE_EXAMPLES=OFF \
+  -DNETCDF_ENABLE_DOXYGEN=OFF \
+  -DNETCDF_ENABLE_HDF5=ON \
+  -DHDF5_NO_FIND_PACKAGE_CONFIG_FILE=ON \
+  -DHDF5_USE_STATIC_LIBRARIES=ON \
+  "-DCMAKE_C_STANDARD_LIBRARIES=${h5libs}" \
+  -DCMAKE_TRY_COMPILE_PLATFORM_VARIABLES=CMAKE_C_STANDARD_LIBRARIES \
+  -DNETCDF_ENABLE_HDF4=ON \
+  -DNETCDF_ENABLE_HDF4_FILE_TESTS=OFF \
+  -DNETCDF_ENABLE_DAP=ON \
+  -DNETCDF_ENABLE_LIBXML2=ON \
+  -DNETCDF_ENABLE_NCZARR=ON \
+  -DNETCDF_ENABLE_NCZARR_ZIP=OFF \
+  -DNETCDF_ENABLE_BYTERANGE=OFF \
+  -DNETCDF_ENABLE_S3_AWS=OFF \
+  -DNETCDF_ENABLE_S3_INTERNAL=OFF \
+  -DNETCDF_ENABLE_PLUGINS=OFF \
+  -DNETCDF_PLUGIN_INSTALL=OFF \
+  -DNETCDF_ENABLE_FILTER_TESTING=OFF \
+  -DNETCDF_ENABLE_PARALLEL4=OFF \
+  -DNETCDF_ENABLE_PNETCDF=OFF \
   -DCMAKE_DISABLE_FIND_PACKAGE_Zstd=ON \
   -DCMAKE_DISABLE_FIND_PACKAGE_Blosc=ON \
-  -DCMAKE_DISABLE_FIND_PACKAGE_Bz2=ON | tee _configure.log
+  -DCMAKE_DISABLE_FIND_PACKAGE_Bz2=ON 2>&1 | tee _configure.log
+! grep -nE "is deprecated( and will be removed|; please use)" _configure.log \
+  || { echo "zig-netcdf: a deprecated option name above" >&2; exit 1; }
+# static HDF5: no H5_BUILT_AS_DYNAMIC_LIB in any compile
+! grep -rl H5_BUILT_AS_DYNAMIC_LIB _build --include=build.ninja \
+  || { echo "zig-netcdf: -DH5_BUILT_AS_DYNAMIC_LIB in the build above" >&2; exit 1; }
+# the default plugin search path (patch 0002): no build path in it
+grep -n NETCDF_PLUGIN_SEARCH_PATH _build/config.h
+case "$(grep NETCDF_PLUGIN_SEARCH_PATH _build/config.h)" in
+  *"${PREFIX}"*|*"${BUILD_PREFIX}"*|*"${SRC_DIR}"*) echo "zig-netcdf: a build path in NETCDF_PLUGIN_SEARCH_PATH" >&2; exit 1 ;;
+esac
 
 # A missing optional library turns its feature off quietly: fail instead.
+# (4.10's netcdf_meta.h has no NC_HAS_NC4: netCDF-4 is NC_HAS_HDF5.)
+# NC_HAS_PAR_FILTERS: H5Dread_chunk found by the linked configure check.
 meta=_build/include/netcdf_meta.h
-for f in NC2 NC4 HDF4 HDF5 SZIP SZIP_WRITE DAP2 DAP4 NCZARR CDF5 DISKLESS; do
+for f in NC2 HDF4 HDF5 SZIP SZIP_WRITE DAP2 DAP4 NCZARR CDF5 DISKLESS PAR_FILTERS; do
   grep -E "^#define NC_HAS_${f} +1( |$)" "$meta" >/dev/null \
     || { echo "zig-netcdf: NC_HAS_${f} is not 1 in netcdf_meta.h:" >&2; grep NC_HAS_ "$meta" >&2; exit 1; }
 done
-for f in BYTERANGE S3 PARALLEL PARALLEL4 PNETCDF ZSTD BLOSC; do
+for f in BYTERANGE S3 S3_AWS S3_INTERNAL PARALLEL PARALLEL4 PNETCDF ZSTD BLOSC; do
   grep -E "^#define NC_HAS_${f} +0( |$)" "$meta" >/dev/null \
     || { echo "zig-netcdf: NC_HAS_${f} is not 0 in netcdf_meta.h:" >&2; grep NC_HAS_ "$meta" >&2; exit 1; }
 done
@@ -202,7 +235,11 @@ case "${target_platform}" in
       while read -r k v; do
         k=$(echo "$k" | tr 'A-Z' 'a-z'); [ "$v" = 1 ] && v=yes || v=no; echo "has_$k=$v"
       done)
-    echo "$has" | grep -qx 'has_nc4=yes' || { echo "zig-netcdf: netcdf_meta.h without NC_HAS_NC4 1" >&2; exit 1; }
+    # netCDF-4 is HDF5 in 4.10 (no NC_HAS_NC4; upstream's nc-config says
+    # --has-hdf5 is always --has-nc4)
+    echo "$has" | grep -qx 'has_hdf5=yes' || { echo "zig-netcdf: netcdf_meta.h without NC_HAS_HDF5 1" >&2; exit 1; }
+    has="${has}
+has_nc4=yes"
     mkdir -p "$z/bin"
     {
       echo '#!/bin/sh'

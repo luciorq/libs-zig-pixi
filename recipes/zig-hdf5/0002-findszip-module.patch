@@ -1,0 +1,25 @@
+The szip filter from SZIP_LIBRARY and SZIP_INCLUDE_DIR (zig-hdf5 build.sh
+passes zig-libaec's libsz.a and include dir): HDF5 1.12.3's CMakeFilters.cmake
+tries find_package (libaec 1.0.5 CONFIG), then find_package (SZIP NAMES
+libaec ...), then the legacy find_package (SZIP), whose module
+config/cmake_ext_mod/FindSZIP.cmake 1.12.3 no longer ships. zig-libaec
+installs no CMake config (static archives and szip.pc only), so without a
+module the filter is turned off with a warning. This FindSZIP.cmake, on
+CMAKE_MODULE_PATH (config/cmake), sets what CMakeFilters.cmake reads:
+SZIP_FOUND, SZIP_LIBRARIES, SZIP_INCLUDE_DIR(S), as 1.12.1's module did.
+
+--- /dev/null
++++ b/config/cmake/FindSZIP.cmake
+@@ -0,0 +1,12 @@
++# FindSZIP: the szip library (libaec's libsz) for CMakeFilters.cmake's
++# legacy find_package (SZIP). Set SZIP_LIBRARY and SZIP_INCLUDE_DIR, or
++# both are searched for.
++find_path (SZIP_INCLUDE_DIR szlib.h)
++find_library (SZIP_LIBRARY NAMES sz szip libsz libszip)
++include (FindPackageHandleStandardArgs)
++find_package_handle_standard_args (SZIP REQUIRED_VARS SZIP_LIBRARY SZIP_INCLUDE_DIR)
++if (SZIP_FOUND)
++  set (SZIP_LIBRARIES ${SZIP_LIBRARY})
++  set (SZIP_INCLUDE_DIRS ${SZIP_INCLUDE_DIR})
++endif ()
++mark_as_advanced (SZIP_LIBRARY SZIP_INCLUDE_DIR)

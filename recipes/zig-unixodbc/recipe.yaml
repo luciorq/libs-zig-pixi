@@ -1,0 +1,209 @@
+# zig-unixodbc: unixODBC's driver manager (the ODBC API that loads ODBC
+# drivers at run time), static only, for linux (linux-64, linux-aarch64)
+# and macOS (osx-64, osx-arm64), cross-built on linux with zig-toolchain
+# through unixODBC's own autotools configure (D1), run by `zig-toolchain
+# configure` (slice2 D104), on zig-libltdl (driver loading) and
+# zig-libiconv (slice12 D425-D432). For CRAN's odbc. Not for Windows: there
+# odbc links the system's odbc32, whose headers (sql.h, sqlext.h, ...) and
+# import library zig itself ships (mingw-w64), so a Windows package would
+# ship header names zig already has (CONVENTIONS.md "Packages"). The
+# libraries, their headers and .pc files; no programs (isql, odbcinst), no
+# cursor library (libodbccr, which the driver manager only dlopens).
+# Installed under the private sub-prefix zig-libs/<dir>/ (D2, slice7
+# D168): lib/libodbc.a, lib/libodbcinst.a (D429),
+# include/{sql,sqlext,sqltypes,sqlucode,sqlspi,odbcinst,odbcinstext,
+# autotest,uodbc_stats,uodbc_extras,unixodbc}.h,
+# include/unixODBC/unixodbc_conf.h, lib/pkgconfig/odbc.pc and odbcinst.pc
+# (written by the recipe: closed, relocatable, Requires libltdl and, for
+# odbc.pc, iconv), bin/odbc_config (a POSIX sh script written by the
+# recipe, slice10 D285, D316), licenses/unixodbc/.
+context:
+  version: ${{ unixodbc_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it); the Windows keys stay so the
+  # context renders before build.skip drops the two Windows subdirs
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # the host (uname -s, -m) that runs this subdir's programs (the
+  # odbc_config test links everywhere and runs only there)
+  native: '${{ {"win-64": "", "win-arm64": "", "linux-64": "Linux-x86_64", "linux-aarch64": "Linux-aarch64", "osx-64": "Darwin-x86_64", "osx-arm64": "Darwin-arm64"}[target_platform] }}'
+  # glibc 2.17 has dlopen in libdl (libltdl.pc) and the pthread functions
+  # in libpthread (unixODBC's thread library): odbc.pc's closure names
+  # them on linux only
+  linreq: ${{ "--require -ldl --require -lpthread " if target_platform in ["linux-64", "linux-aarch64"] else "" }}
+
+package:
+  name: zig-unixodbc
+  version: ${{ version }}
+
+source:
+  # the release tarball (configure generated); sha256 as computed on
+  # download, the same file from the GitHub release and from unixodbc.org
+  - url:
+      - https://github.com/lurcher/unixODBC/releases/download/v${{ version }}/unixODBC-${{ version }}.tar.gz
+      - https://www.unixodbc.org/unixODBC-${{ version }}.tar.gz
+    sha256: 4e2814de3e01fc30b0b9f75e83bb5aba91ab0384ee951286504bb70205524771
+  # the package test (tests/pkgtest2.zig, tests/smoke/unixodbc.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  # linux and macOS only (slice12 D426): on win-64 and win-arm64
+  # rattler-build skips the recipe, so `pixi run build-libs <Windows
+  # subdir>` passes over it (slice10 D309) and plan-recipes.py plans the
+  # four linux and macOS subdirs only
+  skip:
+    - win
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11, slice8 D250): the default leg sets ZIG_BIN to
+      # upstream zig (the ziglang.org archive, D242); empty (the
+      # conda-forge-zig leg) means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # configure and make; exact: puts make and llvm_tools in the hash
+    # (variants.yaml). llvm-nm is libtool's NM (zig-toolchain configure).
+    - make ==${{ make }}
+    - llvm-tools ==${{ llvm_tools }}
+    # build.sh reads odbc.pc's closure with pkg-config for bin/odbc_config
+    - pkgconf ==${{ pkgconf }}
+  host:
+    # lt_dlopen loads the drivers (D427); iconv converts between the
+    # application's and the driver's character sets (D428)
+    - zig-libltdl
+    - zig-libiconv
+  run_exports:
+    weak:
+      # libodbc.so.2 since unixODBC 2.0
+      - ${{ pin_subpackage("zig-unixodbc", upper_bound="x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libodbc.a
+          - ${{ sub }}/lib/libodbcinst.a
+          - ${{ sub }}/include/sql.h
+          - ${{ sub }}/include/sqlext.h
+          - ${{ sub }}/include/sqltypes.h
+          - ${{ sub }}/include/sqlucode.h
+          - ${{ sub }}/include/odbcinst.h
+          - ${{ sub }}/include/unixodbc.h
+          - ${{ sub }}/include/unixODBC/unixodbc_conf.h
+          - ${{ sub }}/lib/pkgconfig/odbc.pc
+          - ${{ sub }}/lib/pkgconfig/odbcinst.pc
+          - ${{ sub }}/bin/odbc_config
+          - ${{ sub }}/licenses/unixodbc/COPYING
+        # static only (D3): no shared object or dylib, no libtool archive;
+        # no programs but odbc_config, no cursor library, no config
+        # files, no docs or man pages
+        not_exists:
+          - "**/*.so*"
+          - "**/*.dylib"
+          - "**/*.la"
+          - ${{ sub }}/lib/libodbccr.a
+          - ${{ sub }}/lib/pkgconfig/odbccr.pc
+          - ${{ sub }}/bin/isql
+          - ${{ sub }}/bin/iusql
+          - ${{ sub }}/bin/odbcinst
+          - ${{ sub }}/bin/dltest
+          - ${{ sub }}/bin/slencheck
+          - ${{ sub }}/etc/**
+          - ${{ sub }}/share/**
+  # tests/pkgtest2.zig (its header says what it checks): odbc.pc gives
+  # -lodbc and, through Requires, -lltdl and -liconv (and -ldl and
+  # -lpthread on linux, `linreq`); the relocated .pc resolves to existing
+  # paths, no absolute prefix in it, no build path in the archive, no C
+  # symbol defined in two archives of the closure (no bundled libltdl), no
+  # dllexport directive, and tests/smoke/unixodbc.c links (and runs where
+  # the host has the target's OS and arch: an environment handle with
+  # ODBC 3, SQLDrivers, SQLDriversW and SQLDataSources over a temporary
+  # odbcinst.ini and odbc.ini, SQLGetInstalledDrivers, the driver
+  # manager's error for a driver library that does not exist and for an
+  # unknown data source; no driver needed; on linux it also links into a
+  # shared object). The second line checks odbcinst.pc (D429): -lodbcinst
+  # and, through Requires, -lltdl; the same .pc, archive and symbol checks,
+  # no smoke (its API is in libodbc.a too, which the smoke calls). One
+  # test entry for both: rattler-build numbers a test's files by entry
+  # (etc/conda/test-files/<pkg>/<n>/), and with a third pkgtest2 entry the
+  # odbc_config test below looked for the smoke in another entry's
+  # directory (omega, 2026-12-24).
+  - script:
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lodbc --require -lltdl --require -liconv ${{ linreq }}${{ zt }} odbc zig-libs-tests/smoke/unixodbc.c
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lodbcinst --require -lltdl ${{ linreq }}${{ zt }} odbcinst
+      # the zig that built the package, for the smoke links (slice8
+      # D250): rattler-build test passes no other caller variable
+      secrets:
+        - ZIG_BIN
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/unixodbc.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+  # bin/odbc_config (D430), as CRAN's odbc calls it: --cflags and --libs
+  # at install, --lib-prefix at run time; the other options answer; the paths exist under the installed
+  # sub-prefix, and tests/smoke/unixodbc.c links with exactly those flags
+  # and runs (on the subdir's own OS and arch).
+  - script:
+      interpreter: bash
+      content: |
+        set -euo pipefail
+        c="$PREFIX/${{ sub }}/bin/odbc_config"
+        for o in --version --prefix --exec-prefix --include-prefix --lib-prefix --bin-prefix --cflags --libs --static-libs --odbcversion --longodbcversion --odbcini --odbcinstini --ulen --header; do echo "odbc_config $o: $("$c" $o | tr '\n' ' ')"; done
+        [ "$("$c" --version)" = "${{ version }}" ]
+        [ "$("$c" --prefix)" = "$(cd "$PREFIX/${{ sub }}" && pwd -P)" ]
+        [ "$("$c" --odbcinstini)" = "/zig-libs/${{ zdir }}/etc/odbcinst.ini" ]
+        ! "$c" --libtool-libs
+        # CRAN's odbc looks for libodbcinst there before dbConnect()
+        [ -f "$("$c" --lib-prefix)/libodbcinst.a" ]
+        for w in $("$c" --cflags) $("$c" --libs); do
+          case "$w" in -I*|-L*) [ -d "${w:2}" ] || { echo "missing: $w"; exit 1; } ;; esac
+        done
+        case " $("$c" --libs) " in *" -lodbc "*"-lltdl "*"-liconv "*) ;; *) echo "odbc_config --libs: not the closure"; exit 1 ;; esac
+        "${ZIG_BIN:-zig}" cc -target ${{ zt }} -O2 zig-libs-tests/smoke/unixodbc.c $("$c" --cflags) $("$c" --libs) -o odbc-config-smoke
+        if [ "$(uname -s)-$(uname -m)" = "${{ native }}" ]; then
+          ./odbc-config-smoke | tee out.txt
+          grep -qx OK out.txt
+        else
+          echo "odbc-config-smoke: linked; not run on $(uname -s)-$(uname -m)"
+        fi
+      secrets:
+        - ZIG_BIN
+    files:
+      source:
+        - zig-libs-tests/smoke/unixodbc.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+
+about:
+  homepage: https://www.unixodbc.org/
+  # the driver manager and odbcinst (DriverManager/, odbcinst/, ini/,
+  # log/, lst/) are LGPL-2.1-or-later (COPYING and their file headers);
+  # the programs (exe/, GPL-2.0-or-later) are not in this package
+  license: LGPL-2.1-or-later
+  license_file:
+    - COPYING
+  summary: unixODBC (the ODBC driver manager), static library built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/lurcher/unixODBC

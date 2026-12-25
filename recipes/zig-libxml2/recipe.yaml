@@ -2,14 +2,16 @@
 # linux (linux-64, linux-aarch64) and macOS (osx-64, osx-arm64),
 # cross-built on linux with zig-toolchain through libxml2's own autotools
 # configure (D1), run by `zig-toolchain configure` (slice2 D104), with
-# Rtools45's options (slice2 D125 B): zlib, lzma and GNU libiconv, each
-# from its zig-* package in the host env. No ICU, no Python bindings, no
-# programs (xmllint, xmlcatalog), no docs. Installed under the private
+# Rtools45's options (slice2 D125 B) less lzma, which libxml2 2.15
+# removed (with the HTTP client): zlib and GNU libiconv, each from its
+# zig-* package in the host env. No ICU, no Python bindings, no
+# programs (xmllint, xmlcatalog), no docs. 2.15.x, not Rtools45's
+# 2.12.10: security release (variants.yaml). Installed under the private
 # sub-prefix zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7
 # D168): lib/libxml2.a,
 # include/libxml2/libxml/, lib/pkgconfig/libxml-2.0.pc (closed,
 # relocatable, -DLIBXML_STATIC in Cflags on Windows, Requires: zlib
-# liblzma iconv),
+# iconv),
 # licenses/libxml2/.
 context:
   version: ${{ libxml2_version }}
@@ -29,14 +31,14 @@ package:
 source:
   # sha256 as in download.gnome.org's libxml2-<version>.sha256sum
   - url: https://download.gnome.org/sources/libxml2/${{ (version | split("."))[:2] | join(".") }}/libxml2-${{ version }}.tar.xz
-    sha256: c3d8c0c34aa39098f66576fe51969db12a5100b956233dc56506f7a8679be995
-  # the package test (tests/pkgtest2.zig, tests/smoke/libxml2.c), for
+    sha256: 98087fd181d9070724f3fbc65c7377db03038eb92bd882374daff44940138821
+  # the package test (tests/pkgtest2.zig, tests/smoke/libxml2-v2.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 4
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -58,19 +60,20 @@ requirements:
     - zig ==${{ zig }}
     # configure and make; exact: puts make and llvm_tools in the hash
     # (variants.yaml). llvm-nm is configure's NM (zig-toolchain configure).
-    # pkgconf finds zig-zlib and zig-xz for configure (zig-toolchain
-    # configure's PKG_CONFIG; PKG_CONFIG_LIBDIR is the host's zig-libs).
+    # pkgconf finds zig-zlib for configure (zig-toolchain configure's
+    # PKG_CONFIG; PKG_CONFIG_LIBDIR is the host's zig-libs).
     - make ==${{ make }}
     - llvm-tools ==${{ llvm_tools }}
     - pkgconf ==${{ pkgconf }}
   host:
     - zig-zlib
-    - zig-xz
     - zig-libiconv
   run_exports:
     weak:
-      # libxml2's ABI is stable within 2.x (soname libxml2.so.2)
-      - ${{ pin_subpackage("zig-libxml2", upper_bound="x") }}
+      # within one 2.x minor: 2.14 moved the soname to libxml2.so.16 and
+      # removed symbols, 2.15 removed more (LZMA, the HTTP client); a
+      # dependent compiled against one minor's headers takes that minor
+      - ${{ pin_subpackage("zig-libxml2", upper_bound="x.x") }}
 
 tests:
   - package_contents:
@@ -97,17 +100,18 @@ tests:
           - ${{ sub }}/share/**
           - ${{ sub }}/lib/cmake/**
   # tests/pkgtest2.zig (its header says what it checks): libxml-2.0.pc pulls
-  # iconv.pc, zlib.pc and liblzma.pc through Requires (--require -l<n> for
-  # each) and, on Windows, says -DLIBXML_STATIC; the relocated .pc resolves to existing
+  # iconv.pc and zlib.pc through Requires (--require -l<n> for each), not
+  # liblzma.pc, and, on Windows, says -DLIBXML_STATIC; the relocated .pc resolves to existing
   # paths, no absolute prefix in it, no build path in the archives, no C
   # symbol defined in two archives of the closure, no dllexport directive,
-  # and tests/smoke/libxml2.c links (and runs where the host has the
+  # and tests/smoke/libxml2-v2.c links (and runs where the host has the
   # target's OS and arch: ISO-8859-1 and Shift_JIS documents parsed to
-  # UTF-8, XPath, gzip and xz files read; on linux it also links into a
-  # shared object). One plain command for bash (linux) and cmd.exe (Windows).
+  # UTF-8, XPath, a gzip file read with XML_PARSE_UNZIP; on linux it also
+  # links into a shared object). One plain command for bash (linux) and
+  # cmd.exe (Windows).
   - script:
       content:
-        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport ${{ winreq }}--require -liconv --require -lz --require -llzma ${{ zt }} libxml-2.0 zig-libs-tests/smoke/libxml2.c
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport ${{ winreq }}--require -liconv --require -lz --forbid -llzma ${{ zt }} libxml-2.0 zig-libs-tests/smoke/libxml2-v2.c
       # the zig that built the package, for the smoke links (slice8
       # D250): rattler-build test passes no other caller variable
       secrets:
@@ -115,7 +119,7 @@ tests:
     files:
       source:
         - zig-libs-tests/pkgtest2.zig
-        - zig-libs-tests/smoke/libxml2.c
+        - zig-libs-tests/smoke/libxml2-v2.c
     requirements:
       build:
         - zig ==${{ zig }}

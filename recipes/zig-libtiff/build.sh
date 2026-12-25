@@ -23,6 +23,9 @@ echo "zig-libtiff: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin
 # tiff-cxx ON (slice5 D155): libtiffxx.a (tif_stream.cxx, TIFFStreamOpen
 # in tiffio.hxx), compiled by zig c++ against zig's libc++. CRAN unigd's
 # Makevars.win links a literal -ltiffxx, as Rtools45 ships it.
+# jpeg-prefer-standard ON (4.7.2): CMake's FindJPEG only, no
+# find_package(libjpeg-turbo CONFIG) first; the JPEG codec is IJG libjpeg
+# 9f from zig-libjpeg (variants.yaml).
 CFLAGS="${CFLAGS} -DLZMA_API_STATIC" cmake -S . -B _build ${CMAKE_ARGS} \
   -Dtiff-tools=OFF \
   -Dtiff-tests=OFF \
@@ -33,6 +36,7 @@ CFLAGS="${CFLAGS} -DLZMA_API_STATIC" cmake -S . -B _build ${CMAKE_ARGS} \
   -Dzlib=ON \
   -Dlibdeflate=ON \
   -Djpeg=ON \
+  -Djpeg-prefer-standard=ON \
   -Dold-jpeg=ON \
   -Djpeg12=OFF \
   -Dwebp=ON \
@@ -51,11 +55,11 @@ cmake --install _build
 z="${ZIG_LIBS_PREFIX}"
 rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib "$z"/lib/*.so* "$z"/lib/*.dylib
 rm -rf "$z/bin" "$z/share"
-# lib/cmake/tiff goes: TiffTargets.cmake gives the static TIFF::tiff
+# lib/cmake/tiff goes: tiff-targets.cmake gives the static TIFF::tiff
 # $<LINK_ONLY:ZLIB::ZLIB>, Deflate::Deflate, JPEG::JPEG, liblzma::liblzma,
-# ZSTD::ZSTD and WebP::webp, and TiffConfig.cmake never defines those
+# ZSTD::ZSTD and WebP::webp, and tiff-config.cmake never defines those
 # targets (upstream's "TODO: import dependencies"), so a consumer's
-# find_package(Tiff CONFIG) fails at generate time. CMake's own FindTIFF
+# find_package(tiff CONFIG) fails at generate time. CMake's own FindTIFF
 # module and libtiff-4.pc remain.
 rm -rf "$z/lib/cmake/tiff"
 rmdir "$z/lib/cmake" 2>/dev/null || true

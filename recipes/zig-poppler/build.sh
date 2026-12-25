@@ -85,7 +85,10 @@ EOF
 
 # Rtools45's (MXE's poppler.mk) feature set, less: glib (and so cairo,
 # used only by glib, utils and tests), libcurl (only PDFDocFactory, which
-# only the utils call), utils, tests. NSS3/GPGME off as Rtools45.
+# only the utils call), utils, tests. NSS3/GPGME off as Rtools45. Brotli
+# streams and HarfBuzz font subsetting (26.x options, on by default) off,
+# 26.01's feature set: no new host dependency or poppler.pc entry
+# (libbrotlidec is in the closure only through zig-freetype).
 # FONT_CONFIGURATION win32 on Windows (GlobalParamsWin.cc, GDI's font
 # folder; the Windows default, as Rtools45: no fontconfig); fontconfig on
 # linux and macOS (upstream's default there; zig-fontconfig with its
@@ -163,8 +166,10 @@ cmake -S . -B _build ${CMAKE_ARGS} \
   -DENABLE_LIBCURL=OFF \
   -DENABLE_LIBTIFF=ON \
   -DENABLE_LCMS=ON \
-  -DENABLE_LIBOPENJPEG=openjpeg2 \
-  -DENABLE_DCTDECODER=libjpeg \
+  -DENABLE_LIBOPENJPEG=ON \
+  -DENABLE_LIBJPEG=ON \
+  -DENABLE_BROTLI=OFF \
+  -DENABLE_HARFBUZZ=OFF \
   -DENABLE_ZLIB_UNCOMPRESS=OFF \
   -DBUILD_GTK_TESTS=OFF \
   -DBUILD_QT5_TESTS=OFF \
@@ -177,7 +182,7 @@ cmake -S . -B _build ${CMAKE_ARGS} \
 
 # the configuration as intended
 f=_build/config.h; pf=_build/poppler/poppler-config.h
-for d in "ENABLE_LIBOPENJPEG 1" "HAVE_JPX_DECODER 1" "HAVE_DCT_DECODER 1" "ENABLE_RELOCATABLE 0" "ENABLE_LIBCURL 0" "ENABLE_NSS3 0" "ENABLE_GPGME 0" "WITH_FONTCONFIGURATION_WIN32 ${fc_win32}" "WITH_FONTCONFIGURATION_FONTCONFIG ${fc_fontconfig}" 'POPPLER_DATADIR ""'; do
+for d in "ENABLE_LIBOPENJPEG 1" "ENABLE_BROTLI 0" "ENABLE_HARFBUZZ 0" "ENABLE_RELOCATABLE 0" "ENABLE_LIBCURL 0" "ENABLE_NSS3 0" "ENABLE_GPGME 0" "WITH_FONTCONFIGURATION_WIN32 ${fc_win32}" "WITH_FONTCONFIGURATION_FONTCONFIG ${fc_fontconfig}" 'POPPLER_DATADIR ""'; do
   grep -qE "^#define $d\$" "$f" \
     || { echo "zig-poppler: '#define $d' not in config.h:" >&2; grep -n '^#define' "$f" >&2; exit 1; }
 done

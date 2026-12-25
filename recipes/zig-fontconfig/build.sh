@@ -38,7 +38,8 @@ echo "zig-fontconfig: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_
 # linux and macOS (D185), options per OS below:
 #   <dir> /usr/share/fonts, /usr/local/share/fonts and ~/.fonts (linux);
 #       /System/Library/Fonts, /Library/Fonts and ~/Library/Fonts (macOS;
-#       upstream's default also has two MobileAsset dirs, left out);
+#       upstream's default also has /System/Library/Assets and
+#       /System/Library/AssetsV2, left out);
 #   <dir prefix="xdg">fonts</dir> (upstream's fallback): $XDG_DATA_HOME/fonts
 #       (~/.local/share/fonts) and each $XDG_DATA_DIRS/fonts (default
 #       /usr/local/share/fonts, /usr/share/fonts);

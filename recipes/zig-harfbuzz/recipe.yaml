@@ -6,7 +6,14 @@
 # (D2; Library/zig-libs/ on Windows, slice7 D168): lib/libharfbuzz.a and
 # lib/libharfbuzz-subset.a, include/harfbuzz/,
 # lib/pkgconfig/{harfbuzz,harfbuzz-subset}.pc (closed, relocatable;
-# harfbuzz Requires freetype2), licenses/harfbuzz/.
+# harfbuzz Requires freetype2), licenses/harfbuzz/. 15.2.0, not Rtools45's
+# 12.3.0 (slice12): GHSA-q4gc-p4hh-3765 (hb_buffer_add_utf* heap
+# over-read, fixed in 14.0.0) and GHSA-r62p-jr5f-3mjm (subsetter
+# out-of-bounds read, affects 5.3.0-14.6.0) are fixed in 15.x only, with
+# the 13.1-15.0 hardening (stch, AAT mort, glyph extents overflows,
+# hb_font_set_variation heap overflow); CVE-2026-113679 and CVE-2026-113680
+# are in the WebAssembly shaper, not built (build.sh). The ABI stays
+# backward compatible (soname 0).
 context:
   version: ${{ harfbuzz_version }}
   # zig's -target (with the floor on linux and macOS, slice7 D171) and the
@@ -21,14 +28,14 @@ package:
 
 source:
   - url: https://github.com/harfbuzz/harfbuzz/releases/download/${{ version }}/harfbuzz-${{ version }}.tar.xz
-    sha256: 8660ebd3c27d9407fc8433b5d172bafba5f0317cb0bb4339f28e5370c93d42b7
+    sha256: e2ec49090744383cdbe7df808c1cedaafba06a97be8dc4211fe546ba585f12cb
   # the package test (tests/pkgtest2.zig, tests/smoke/harfbuzz.c and the
   # test font freetype.h), for tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 4
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -77,8 +84,9 @@ tests:
           - ${{ sub }}/licenses/harfbuzz/COPYING
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no shared object or dylib, no programs; none of the
-        # optional libraries (harfbuzz-icu, -gobject, -cairo) or their
-        # headers; no CMake package (build.sh says why)
+        # optional libraries (harfbuzz-icu, -gobject, -cairo, -raster,
+        # -vector, -gpu) or their headers; no CMake package (build.sh says
+        # why)
         not_exists:
           - "**/*.dll"
           - "**/*.dll.a"
@@ -90,6 +98,9 @@ tests:
           - ${{ sub }}/lib/libharfbuzz-icu.a
           - ${{ sub }}/lib/libharfbuzz-gobject.a
           - ${{ sub }}/lib/libharfbuzz-cairo.a
+          - ${{ sub }}/lib/libharfbuzz-raster.a
+          - ${{ sub }}/lib/libharfbuzz-vector.a
+          - ${{ sub }}/lib/libharfbuzz-gpu.a
           - ${{ sub }}/include/harfbuzz/hb-glib.h
           - ${{ sub }}/include/harfbuzz/hb-icu.h
           - ${{ sub }}/include/harfbuzz/hb-graphite2.h

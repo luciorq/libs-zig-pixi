@@ -39,7 +39,7 @@ D185; Windows unchanged, every addition is outside _WIN32):
  	"</include>"
 --- a/src/fcxml.c
 +++ b/src/fcxml.c
-@@ -1288,6 +1288,20 @@
+@@ -1449,6 +1449,20 @@
  	    if (!parent)
  		return NULL;
  	}

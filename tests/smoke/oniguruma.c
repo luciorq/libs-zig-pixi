@@ -36,18 +36,18 @@ int main(void) {
     onig_initialize(use, 1);
     printf("oniguruma %s\n", onig_version());
 
-    /* "Grüße, Welt": the group captures "Welt" at bytes 9..13 */
+    /* "Gr\u00fc\u00dfe, Welt": the group captures "Welt" at bytes 9..13 */
     int r = search("(?<w>W\\w+)", "Gr\xc3\xbc\xc3\x9f" "e, Welt", ONIG_OPTION_NONE, &s, &e);
     if (r != 9 || s != 9 || e != 13) { printf("FAIL: named group: %d [%d,%d)\n", r, s, e); bad++; }
     else printf("named group: [%d,%d)\n", s, e);
 
-    /* \p{Greek}+ finds "αβγ" after "abc " */
+    /* \p{Greek}+ finds "\u03b1\u03b2\u03b3" after "abc " */
     s = e = -1;
     r = search("(\\p{Greek}+)", "abc \xce\xb1\xce\xb2\xce\xb3", ONIG_OPTION_NONE, &s, &e);
     if (r != 4 || e - s != 6) { printf("FAIL: \\p{Greek}: %d [%d,%d)\n", r, s, e); bad++; }
     else printf("\\p{Greek}: [%d,%d)\n", s, e);
 
-    /* case-insensitive: "STRASSE" matches "straße" (multi-char fold) */
+    /* case-insensitive: "STRASSE" matches "stra\u00dfe" (multi-char fold) */
     s = e = -1;
     r = search("(stra\xc3\x9f" "e)", "STRASSE", ONIG_OPTION_IGNORECASE, &s, &e);
     if (r != 0) { printf("FAIL: case fold: %d\n", r); bad++; }

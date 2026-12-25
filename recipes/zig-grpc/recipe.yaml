@@ -47,7 +47,10 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  # 0 -> 1 (slice12): rebuilt against zig-abseil 20250127.2 and zig-zlib
+  # 1.4 (published _0 pins abseil 20250127.0, zlib <1.4);
+  # grpc_cpp_plugin carries the fixes
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   # grpc_cpp_plugin needs no relinking: it loads only the C library (no run
   # path, build.sh), and rattler-build's Mach-O relinking needs

@@ -27,15 +27,16 @@ source:
   - url:
       - https://download.osgeo.org/geos/geos-${{ version }}.tar.bz2
       - https://github.com/libgeos/geos/releases/download/${{ version }}/geos-${{ version }}.tar.bz2
-    sha256: 3c20919cda9a505db07b5216baa980bacdaa0702da715b43f176fb07eff7e716
+    sha256: 8eb6dc2ea78b00c2f5109c6b0dba9e028c60bad42d7b1b0cc9952b12dc71f571
   # the package tests (tests/pkgtest2.zig, tests/smoke/geos.{c,cpp}), for
   # tests.files below; the build does not use them
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  # 3: a second source URL (slice8 S8-F10, D237)
-  number: 5
+  # 0: 3.15.1, the 3.14.2 hardening without a vtable change inside the
+  # 3.14.* range (slice12, variants.yaml)
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

@@ -84,32 +84,56 @@ flex:
 gperf:
   - "3.3"
 
-# Upstream versions: Rtools45 build 6768 (D9). Each recipe reads its own
-# key (zlib_version, ...) in its context, so the version is only here; the
-# key is then in that recipe's hash. The sha256 stays in the recipe, and
-# so does sqlite's release year in its URL (sqlite.org/<year>/...).
+# Upstream versions: Rtools45 build 6768 (D9), except where a security
+# release replaced it (slice12; each recipe lists the CVEs). Each recipe
+# reads its own key (zlib_version, ...) in its context, so the version is
+# only here; the key is then in that recipe's hash. The sha256 stays in the
+# recipe, and so does sqlite's release year in its URL (sqlite.org/<year>/...).
+# zlib 1.4, not Rtools45's 1.3.1: security release (slice12; the
+# inflateGetDictionary() overrun THM-ZLIB-001, TOB-ZLIB-004, -013, -014,
+# no CVE ids). 1.4, not 1.3.2: 1.3.2 made z_off_t long long on Windows,
+# 1.4 keeps 1.3.1's long.
 zlib_version:
-  - "1.3.1"
+  - "1.4"
 sqlite_version:
-  - "3.51.2"
+  - "3.54.1"
+# expat: 2.11.0, not Rtools45's 2.7.3 (slice12: security release)
 expat_version:
-  - "2.7.3"
+  - "2.11.0"
+# geos 3.15.1, not Rtools45's 3.14.1 (slice12): the 3.14.2 hardening
+# (WKT/WKB nesting depth limit GH-1437, WKB element count overflow check,
+# crash fixes GH-1358, GH-1406, GH-1590, GH-1607; no CVE ids) without
+# 3.14.2's new virtual Geometry::hasCurvedTypes, a vtable change inside
+# the 3.14.* range zig-geos's run_exports (x.x) allows; zig-gdal (built
+# against 3.14.*) needs a rebuild
 geos_version:
-  - "3.14.1"
+  - "3.15.1"
+# proj 9.9.1, not Rtools45's 9.7.1 (slice12): integer overflow fixes in
+# the NTv2 and NTv1 grid readers (#4869, #4907; no CVE ids), no 9.7.x or
+# 9.8.x release carries them; EPSG v13.108 proj.db; zig-gdal (built
+# against 9.7.*, run_exports x.x) needs a rebuild
 proj_version:
-  - "9.7.1"
+  - "9.9.1"
+# gdal 3.13.4: the netCDF and HDF4 driver security fixes (slice12)
 gdal_version:
-  - "3.12.4"
+  - "3.13.4"
+# abseil: Rtools45's LTS 20250127 at its patch release .2 (slice12)
 abseil_version:
-  - "20250127.0"
+  - "20250127.2"
+# librsvg 2.63.5, not 2.62.4 (slice12): url 2.5.9 for RUSTSEC-2026-0592
+# (GHSA-hrj5-67jp-wqp9); the recipe lists the changes
 librsvg_version:
-  - "2.62.4"
+  - "2.63.5"
 gifski_version:
   - "1.32.0"
 onetbb_version:
   - "2022.2.0"
+# openssl: 3.6.5, not Rtools45's 3.6.0 (slice12 security update): the
+# last 3.6 release, 61 CVEs fixed in 3.6.1-3.6.5 (3.6.5: CVE-2026-35189,
+# CVE-2026-35191, CVE-2026-42772, CVE-2026-54872, ...); 3.6 is out of
+# support upstream, a 3.5 LTS or 4.x move is a separate decision
 openssl_version:
-  - "3.6.0"
+  - "3.6.5"
 # slice 2: Rtools45 build 6768 aarch64 (slice2 PLAN.md S2-F1)
 gmp_version:
   - "6.3.0"
@@ -123,69 +147,105 @@ udunits2_version:
   - "2.2.28"
 gsl_version:
   - "2.7.1"
+# libpq: 16.16, not Rtools45's 16.10 (slice12 security update): libpq's
+# CVE-2025-12818 (16.11) and CVE-2026-6477, CVE-2026-6479 (16.14); major
+# 16 kept (16.x keeps the libpq ABI)
 libpq_version:
-  - "16.10"
+  - "16.16"
 # text stack (slice2 D103, D122 B: with the compression libraries
 # libtiff and freetype use in Rtools45, without LERC and glib)
+# zstd 1.6.0 (slice12): security release, CVE-2026-124851, and
+# memory-safety fixes without ids; 1.5.x has no release with them
 zstd_version:
-  - "1.5.7"
+  - "1.6.0"
+# xz 5.8.5, not Rtools45's 5.8.2 (slice12): security releases 5.8.3-5.8.5,
+# CVE-2026-34743, GHSA-5qpq-xqfv-j9pg, GHSA-vhhh-g38j-pr8q,
+# GHSA-jvh7-x64f-69mg, GHSA-6237-3fq8-r2hg
 xz_version:
-  - "5.8.2"
+  - "5.8.5"
+# libdeflate 1.27 (slice12): the newest release, C11 atomics, size
+# checks (no CVE)
 libdeflate_version:
-  - "1.25"
+  - "1.27"
+# brotli 1.2.1, not Rtools45's 1.2.0 (slice12): security release,
+# CVE-2026-111497 (decoder out-of-bounds write)
 brotli_version:
-  - "1.2.0"
+  - "1.2.1"
 # no bzip2.pc in the tree; MXE's bzip2.mk (the last release)
 bzip2_version:
   - "1.0.8"
+# libpng, libtiff, FreeType, FriBidi and HarfBuzz left Rtools45 build
+# 6768's versions for their security fixes (slice12; each recipe names
+# them)
 libpng_version:
-  - "1.6.54"
+  - "1.6.59"
 # IJG libjpeg 9f (the tree's libjpeg.pc says 9.6.0), not libjpeg-turbo
 libjpeg_version:
   - "9f"
 libwebp_version:
   - "1.6.0"
 libtiff_version:
-  - "4.7.1"
+  - "4.7.2"
 freetype_version:
-  - "2.14.1"
+  - "2.15.0"
 fribidi_version:
-  - "1.0.16"
+  - "1.0.18"
 harfbuzz_version:
-  - "12.3.0"
-# libxml2 with zlib, lzma and GNU libiconv, as Rtools45 (slice2 D125 B)
+  - "15.2.0"
+# libxml2 with zlib and GNU libiconv (slice2 D125 B, Rtools45's options
+# less lzma, which libxml2 2.15 removed)
 libiconv_version:
   # 1.18 with the extra encodings (slice8 D243; R's iconvlist() as with
   # conda-forge's libiconv)
   - "1.18"
 libxml2_version:
-  - "2.12.10"
-# data stack (slice2 D126 B): Rtools45's versions; libcurl on Schannel
+  # security release, past Rtools45's 2.12.10 (2.12 has no fixes since):
+  # CVE-2025-32415, CVE-2025-6021, CVE-2025-49794, CVE-2025-49796,
+  # CVE-2025-7425, and only in 2.15.x CVE-2025-10911, CVE-2026-0989,
+  # CVE-2026-0990, CVE-2026-0992 and 2.15.3/2.15.4's fixes; 2.15.x as
+  # conda-forge, and libxslt 1.1.45 needs >= 2.15.1
+  - "2.15.4"
+# data stack (slice2 D126 B): Rtools45's versions; libcurl on Schannel;
+# netcdf 4.10.1 for its security fixes (slice12)
+# hdf5: 1.12.3, the last 1.12 release, for its library security fixes
+# (RELEASE.txt: CVE-2016-4332, CVE-2018-11202, CVE-2019-8396,
+# CVE-2020-10812, CVE-2021-37501; 1.12.2: CVE-2020-10810); the 1_12 API
+# that hdf5r wants (slice12)
 hdf5_version:
-  - "1.12.1"
+  - "1.12.3"
+# libcurl: 8.24.0, not Rtools45's 8.18.0 (slice12 security update): 74
+# curl advisories affect 8.18.0, none 8.24.0 (CVE-2026-92392 HTTP/2 upload
+# use-after-free, CVE-2026-111952 OpenSSL, CVE-2026-124335 Schannel,
+# CVE-2026-111482 libssh2, ...); soname 4 kept; 8.24.0 drops NTLM (and
+# SMB/SMBS, which need it) and TLS-SRP upstream
 libcurl_version:
-  - "8.18.0"
+  - "8.24.0"
 netcdf_version:
-  - "4.9.2"
-# szip and HDF4 for hdf5/netcdf, as Rtools45 (slice2 D127 C)
+  - "4.10.1"
+# szip and HDF4 for hdf5/netcdf, as Rtools45 (slice2 D127 C); libaec
+# 1.1.8 for its decoder fixes (slice12)
 libaec_version:
-  - "1.0.6"
+  - "1.1.8"
 hdf4_version:
   - "4.2.15"
 # libcurl with Rtools45's features (slice3 D130): SFTP/SCP (libssh2, on
 # zig-openssl, not Rtools45's libgcrypt), HTTP/2 (nghttp2), IDN through
 # libidn2 (on libunistring and zig-libiconv) and the public suffix list
 # (libpsl). Rtools45 build 6768 versions, both arches.
+# nghttp2: 1.68.1, not Rtools45's 1.68.0 (slice12 security update):
+# CVE-2026-27135 (GHSA-6933-cjhr-5qg6, assertion failure DoS)
 nghttp2_version:
-  - "1.68.0"
+  - "1.68.1"
 libssh2_version:
   - "1.11.1"
 libunistring_version:
   - "1.4.1"
 libidn2_version:
   - "2.3.8"
+# libpsl 0.23.3 (slice12): 0.23.0's leading-dot handling, the libpsl
+# side of curl's CVE-2026-8924, replaces Rtools45's 0.21.5
 libpsl_version:
-  - "0.21.5"
+  - "0.23.3"
 # MXE's libgnurx (regex.h, libregex.a, libgnurx.a), as Rtools45's base
 # tarball (slice3 D131, r-zig-pixi build 14 request)
 libgnurx_version:
@@ -217,10 +277,11 @@ thrift_version:
 # package); Arrow 26.0.1's versions.txt pin (ARROW_BOOST_BUILD_VERSION)
 boost_version:
   - "1.92.0"
-# simdjson for Arrow's JSON reader and Parquet (Arrow 26.0.1's pin,
-# ARROW_SIMDJSON_BUILD_VERSION; Rtools45 has none)
+# simdjson for Arrow's JSON reader and Parquet (the 4.6 series of Arrow
+# 26.0.1's pin 4.6.4, ARROW_SIMDJSON_BUILD_VERSION, at 4.6.11 for its
+# memory-safety fixes, slice12; Rtools45 has none)
 simdjson_version:
-  - "4.6.4"
+  - "4.6.11"
 
 # group small
 # slice 4, group "small" (D138, D140: Rtools45 build 6768 versions)
@@ -232,59 +293,91 @@ fftw_version:
 # D301); BLAS and CBLAS only (D297)
 openblas_version:
   - "0.3.34"
+# hiredis: 1.3.1, not Rtools45's 1.3.0 (slice12 security update): the
+# 1.3 series' fix release for unbounded nested replies (stack overflow,
+# hiredis #1339) and map element count overflow (#1342), no CVE id;
+# not 1.5.x (breaking changes)
 hiredis_version:
-  - "1.3.0"
+  - "1.3.1"
+# sqlite: 3.54.1, not Rtools45's 3.51.2 (slice12: security release)
 
 # group text
-# slice4 group "text" (D138, D140: Rtools45's versions)
+# slice4 group "text" (D138, D140: Rtools45's versions; jq 1.8.2, not
+# Rtools45's 1.7.1, slice12: security release)
 oniguruma_version:
   - "6.9.8"
 jq_version:
-  - "1.7.1"
+  - "1.8.2"
 libxslt_version:
-  - "1.1.43"
+  # security release, past Rtools45's 1.1.43: CVE-2025-7424,
+  # CVE-2025-11731; needs libxml2 >= 2.15.1
+  - "1.1.45"
 
 # group git
-# slice4 group "git" (D140: Rtools45 build 6768 versions)
+# slice4 group "git" (D140: Rtools45 build 6768 versions; pcre2 10.50,
+# not Rtools45's 10.47, slice12: security release)
 pcre2_version:
-  - "10.47"
+  - "10.50"
+# libssh: 0.11.5, not Rtools45's 0.11.3 (slice12 security update):
+# 0.11.4 CVE-2025-14821, CVE-2026-0964..0968; 0.11.5 CVE-2026-15370,
+# CVE-2026-59843..59850; 0.11 series kept (soname libssh.so.4)
 libssh_version:
-  - "0.11.3"
+  - "0.11.5"
+# libgit2: 1.9.8, not Rtools45's 1.9.2 (slice12 security update): 1.9.5
+# CVE-2026-53583..53587, 1.9.7 CVE-2026-5917 (libssh2 transport), 1.9.8
+# about 30 GHSA advisories (writes through symlinks outside the workdir,
+# HTTP proxy CR/LF injection, patch parser over-reads, ...); 1.9 kept
+# (2.0.0 breaks the ABI)
 libgit2_version:
-  - "1.9.2"
+  - "1.9.8"
 
-# uriparser: Arrow's pin (Arrow requires it, slice4 S4-F2)
+# uriparser: Arrow requires it (slice4 S4-F2); 1.0.3, not Arrow's pin
+# 1.0.2, for CVE-2026-48841 (slice12)
 uriparser_version:
-  - "1.0.2"
+  - "1.0.3"
 # Apache Arrow C++, the C++ release of CRAN arrow 26.0.1.1 (slice4 goal 1)
 arrow_version:
   - "26.0.1"
 
 # slice5 group 1 (D145, D146: Rtools45 build 6768's where it ships the
 # library; libzmq the 4.3.5 release, Rtools has a git snapshot; mimalloc
-# Arrow 26.0.1's pin, cpp/thirdparty/versions.txt)
+# Arrow 26.0.1's pin, cpp/thirdparty/versions.txt; libarchive 3.8.12, not
+# Rtools45's 3.8.5, slice12: security release)
 libzmq_version:
   - "4.3.5"
 libarchive_version:
-  - "3.8.5"
+  - "3.8.12"
+# Connector/C 3.4.12 (slice12): 3.2 has had no release since 2022;
+# 3.4.11 and later fix CVE-2026-107819 (3.4.1-3.4.10); replaces
+# Rtools45's 3.2.7
 mariadb_connector_c_version:
-  - "3.2.7"
+  - "3.4.12"
 mimalloc_version:
   - "3.4.1"
 # slice5 group 2 (D145, D146: Rtools45 build 6768's; cairo 1.18.6 as
 # r-zig's own winCairo.dll, D149)
 pixman_version:
   - "0.46.4"
+# fontconfig 2.18.4 (slice12): the 2.18 hardening fixes (cache
+# validation, FcCharSetMerge bounds, NULL dereferences; no CVE ids, no
+# 2.17.x patch release), replaces Rtools45's 2.17.1
 fontconfig_version:
-  - "2.17.1"
+  - "2.18.4"
 cairo_version:
   - "1.18.6"
+# lcms2 2.20, not Rtools45's 2.18 (slice12): robustness fixes (2.19:
+# integer overflow guard reading .cube files, checks on PostScript
+# functions; 2.20: crash with malformed profiles, crash in PostScript CSA
+# generation; no CVE ids); zig-poppler, zig-libraw and zig-imagemagick
+# (built against 2.18.*, run_exports x.x) need a rebuild
 lcms2_version:
-  - "2.18"
+  - "2.20"
 openjpeg_version:
   - "2.5.4"
+# poppler 26.12.0 (slice12): security update off Rtools45's 26.01.0
+# (the recipe lists the CVEs)
 poppler_version:
-  - "26.01.0"
+  - "26.12.0"
 poppler_data_version:
   - "0.4.12"
 
@@ -295,8 +388,10 @@ libffi_version:
   - "3.8.3"
 icu_version:
   - "78.3"
+# 2.90: 2.88.4 is the last 2.88 release, its security fixes are in 2.90
+# only (slice12; the recipe names them)
 glib_version:
-  - "2.88.4"
+  - "2.90.3"
 pango_version:
   - "1.58.3"
 ncurses_version:
@@ -342,3 +437,7 @@ c_ares_version:
 # 29 and abseil 20250127, as conda-forge pairs them)
 grpc_version:
   - "1.71.2"
+# slice 12 (D425): unixODBC, the driver manager CRAN's odbc links on linux
+# and macOS (zig-unixodbc; not built for Windows, D426)
+unixodbc_version:
+  - "2.3.14"

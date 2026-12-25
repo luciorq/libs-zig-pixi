@@ -1,4 +1,4 @@
-# zig-netcdf: netCDF-C 4.9.2 (the version Rtools45 ships), static only,
+# zig-netcdf: netCDF-C 4.10.1 (Rtools45 ships 4.9.2), static only,
 # for Windows (win-64, win-arm64), linux (linux-64, linux-aarch64) and
 # macOS (osx-64, osx-arm64), cross-built on linux with zig-toolchain
 # through netCDF's own CMake build (D1), with Rtools45's features (slice2
@@ -30,19 +30,29 @@ package:
   version: ${{ version }}
 
 source:
-  # sha256 as in MXE's and Rtools45's netcdf.mk
+  # 4.10.1, not Rtools45's 4.9.2: the security release, CVE-2025-14932,
+  # CVE-2025-14933, CVE-2025-14934, CVE-2025-14935, CVE-2025-14936
+  # (overflows on names and time units of crafted files), fixed in 4.10.1
+  # only
   - url: https://github.com/Unidata/netcdf-c/archive/refs/tags/v${{ version }}.tar.gz
-    sha256: bc104d101278c68b303359b3dc4192f81592ae8640f1aee486921138f7f88cb7
-  # the package test (tests/pkgtest2.zig, tests/smoke/netcdf-v2.c), for
+    sha256: 33c27231c478c3b35da7c7758fbdd02da1fe407abcb16ddfe195f69d164f930d
+    patches:
+      # CVE-2026-86095, not in a release yet: HDF5 attribute and object
+      # names bounded by NC_MAX_NAME (the patch says why)
+      - 0001-hdf5-names-bounded-by-nc-max-name.patch
+      # no install prefix in the default plugin search path (the patch
+      # says why)
+      - 0002-plugin-search-path-without-install-prefix.patch
+  # the package test (tests/pkgtest2.zig, tests/smoke/netcdf-v3.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  # 2: rebuilt with zig-toolchain build 4's fixed SOURCE_DATE_EPOCH: no __DATE__/__TIME__ in derror.c.o (slice8 S8-F6, D232, D237)
-  # 5: netcdf's own strlcat renamed nc_strlcat (slice10 S10-F6)
-  # 6 (slice10 S10-F30): pkgconf in the build requirements
-  number: 6
+  # 0: 4.10.1 (CVE-2025-14932..14936) with patch 0001 (CVE-2026-86095);
+  # 4.10's NETCDF_* option names, HDF5 through FindHDF5, patch 0002;
+  # smoke netcdf-v3.c
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -125,15 +135,16 @@ tests:
   # relocated .pc resolves to existing paths, no absolute prefix in it, no
   # build path in the archives, no C symbol defined in two archives of
   # the closure (libnetcdf.a next to HDF4's libmfhdf.a, libdf.a and
-  # libxdr.a), no dllexport directive, and tests/smoke/netcdf-v2.c links
+  # libxdr.a), no dllexport directive, and tests/smoke/netcdf-v3.c links
   # (and runs where the host has the target's OS and arch: netCDF-4 with
   # deflate and szip variables, CDF-1 and CDF-5 files with attributes,
   # read back; an HDF4 SDS written with HDF4's SD API and read through
-  # nc_open; on linux it also links into a shared object). One plain
+  # nc_open; an HDF5 attribute name over NC_MAX_NAME gives NC_EMAXNAME,
+  # patch 0001; on linux it also links into a shared object). One plain
   # command for bash (linux) and cmd.exe (Windows).
   - script:
       content:
-        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lhdf5 --require -lmfhdf --require -lcurl --require -lxml2 --require -lsz --require -lz ${{ zt }} netcdf zig-libs-tests/smoke/netcdf-v2.c
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lhdf5 --require -lmfhdf --require -lcurl --require -lxml2 --require -lsz --require -lz ${{ zt }} netcdf zig-libs-tests/smoke/netcdf-v3.c
       # the zig that built the package, for the smoke links (slice8
       # D250): rattler-build test passes no other caller variable
       secrets:
@@ -141,7 +152,7 @@ tests:
     files:
       source:
         - zig-libs-tests/pkgtest2.zig
-        - zig-libs-tests/smoke/netcdf-v2.c
+        - zig-libs-tests/smoke/netcdf-v3.c
     requirements:
       build:
         - zig ==${{ zig }}
@@ -150,7 +161,7 @@ tests:
   # bin/nc-config (linux and macOS, slice10 D285), as CRAN's ncdf4 calls
   # it: --version, --has-nc4 yes (and this build's other features),
   # --cflags and --libs name existing paths under the installed
-  # sub-prefix, and tests/smoke/netcdf-v2.c links with exactly those
+  # sub-prefix, and tests/smoke/netcdf-v3.c links with exactly those
   # flags and runs (the test runs on the subdir's own OS and arch).
   - if: not win
     then:
@@ -167,7 +178,7 @@ tests:
           for w in $("$c" --cflags) $("$c" --libs); do
             case "$w" in -I*|-L*) [ -d "${w:2}" ] || { echo "missing: $w"; exit 1; } ;; esac
           done
-          "${ZIG_BIN:-zig}" cc -target ${{ zt }} -O2 zig-libs-tests/smoke/netcdf-v2.c $("$c" --cflags) $("$c" --libs) -o nc-config-smoke
+          "${ZIG_BIN:-zig}" cc -target ${{ zt }} -O2 zig-libs-tests/smoke/netcdf-v3.c $("$c" --cflags) $("$c" --libs) -o nc-config-smoke
           if [ "$(uname -s)-$(uname -m)" = "${{ native }}" ]; then
             ./nc-config-smoke | tee out.txt
             grep -qx OK out.txt
@@ -178,7 +189,7 @@ tests:
           - ZIG_BIN
       files:
         source:
-          - zig-libs-tests/smoke/netcdf-v2.c
+          - zig-libs-tests/smoke/netcdf-v3.c
       requirements:
         build:
           - zig ==${{ zig }}

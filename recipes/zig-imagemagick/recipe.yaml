@@ -56,7 +56,10 @@ source:
 
 build:
   # 1 (slice10 D321): the rsvg delegate (zig-librsvg)
-  number: 1
+  # 1 -> 2 (slice12): rebuilt against zig-zlib 1.4, zig-zstd 1.6.0,
+  # zig-freetype 2.15, zig-fontconfig 2.18, zig-lcms2 2.20, zig-libxml2
+  # 2.15 and zig-librsvg with its fixed .pc order (S12-F9)
+  number: 2
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

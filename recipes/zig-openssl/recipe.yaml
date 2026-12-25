@@ -8,7 +8,8 @@
 # lib/pkgconfig/{openssl,libssl,libcrypto}.pc (closed, relocatable,
 # Requires: zlib), licenses/openssl/.
 context:
-  # Rtools45 build 6768 (D9), variants.yaml
+  # 3.6.5, Rtools45 build 6768's 3.6 series (D9): a security release
+  # (slice12; the CVE ids in variants.yaml)
   version: ${{ openssl_version }}
   # zig's -target (with the floor on linux and macOS, slice7 D171) and the
   # sub-prefix directory (without it)
@@ -22,7 +23,7 @@ package:
 
 source:
   - url: https://github.com/openssl/openssl/releases/download/openssl-${{ version }}/openssl-${{ version }}.tar.gz
-    sha256: b6a5f44b7eb69e3fa35dbf15524405b44837a481d43d81daddde3ff21fcbb8e9
+    sha256: a2157c2830efdec3788939b00c9b0638306d3f0bbb76dc4832ee503bb397df98
     patches:
       # linux and macOS (slice7 D187): with SSL_CERT_FILE / SSL_CERT_DIR
       # unset, the default CA file is $CONDA_PREFIX/ssl/cacert.pem alone, else
@@ -35,8 +36,7 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  # 3: rebuilt with zig-toolchain build 4's fixed SOURCE_DATE_EPOCH: no build date in libcrypto's cversion.o (slice8 S8-F6, D232, D237)
-  number: 5
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

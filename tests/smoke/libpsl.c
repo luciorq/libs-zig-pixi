@@ -35,7 +35,7 @@ int main(void) {
     bad += expect_suffix(psl, "github.io", 1); /* private section */
     bad += expect_reg(psl, "www.bbc.co.uk", "bbc.co.uk");
     bad += expect_reg(psl, "a.b.example.com", "example.com");
-    /* 公司.cn (an IDN suffix), in UTF-8 and as punycode */
+    /* "\u516c\u53f8.cn" (an IDN suffix), in UTF-8 and as punycode */
     bad += expect_suffix(psl, "\xe5\x85\xac\xe5\x8f\xb8.cn", 1);
     bad += expect_suffix(psl, "xn--55qx5d.cn", 1);
     /* upper-case UTF-8 to lower case through libidn2/libunistring */

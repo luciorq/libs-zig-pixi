@@ -9,10 +9,13 @@
 # Built with SIMDJSON_EXCEPTIONS=OFF as Arrow's bundled copy
 # (ThirdpartyToolchain.cmake build_simdjson): consumers get
 # -DSIMDJSON_EXCEPTIONS=0 from the .pc and from the CMake target. Without
-# SIMDJSON_DEVELOPMENT_CHECKS in the Release archive (patch 0002). For Apache
-# Arrow's JSON reader and Parquet (slice4 D136).
+# SIMDJSON_DEVELOPMENT_CHECKS in the Release archive (upstream since 4.6.8:
+# Debug builds only). For Apache Arrow's JSON reader and Parquet (slice4
+# D136).
 context:
-  # Arrow 26.0.1's pin; Rtools45 has no simdjson (slice4 D140)
+  # 4.6.11, the 4.6 series of Arrow 26.0.1's pin 4.6.4: its memory-safety
+  # fixes (no CVE ids; 4.6.9 and the 4.6.11 audit); Rtools45 has no
+  # simdjson (slice4 D140)
   version: ${{ simdjson_version }}
   # zig's -target (with the floor on linux and macOS, slice7 D171) and the
   # sub-prefix directory (without it)
@@ -25,24 +28,22 @@ package:
   version: ${{ version }}
 
 source:
-  # GitHub's tag archive; the tarball and sha256 Arrow 26.0.1's
-  # versions.txt pins
+  # GitHub's tag archive
   - url: https://github.com/simdjson/simdjson/archive/refs/tags/v${{ version }}.tar.gz
-    sha256: b091107844fe928158c5c2265c20360fff312889ddf7ebc4528a0f0f8f2ff9cd
+    sha256: 61d948fc24f0d793829ad658058e7597d064988a89b4607ea02e401a82df98ff
     patches:
       # simdjson.pc: -DSIMDJSON_EXCEPTIONS=0 with SIMDJSON_EXCEPTIONS=OFF
       # (the patch says why)
       - patches/0001-pc-exceptions-define.patch
-      # SIMDJSON_DEVELOPMENT_CHECKS only in Debug builds, not as a PUBLIC
-      # define of every Release build (the patch says why)
-      - patches/0002-development-checks-debug-only.patch
   # the package test (tests/pkgtest2.zig, tests/smoke/simdjson.cpp), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 3
+  # 0: 4.6.11; patch 0002 (SIMDJSON_DEVELOPMENT_CHECKS for Debug only)
+  # dropped, upstream since 4.6.8
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

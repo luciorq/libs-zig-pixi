@@ -84,9 +84,9 @@ stays neutral.
 +
  const char *X509_get_default_private_dir(void)
  {
- #if defined (_WIN32)
+ #if defined(_WIN32)
 @@ -90,6 +162,9 @@
- #if defined (_WIN32)
+ #if defined(_WIN32)
      RUN_ONCE(&openssldir_setup_init, do_openssldir_setup);
      return x509_cert_dirptr;
 +#elif !defined(OPENSSL_SYS_VMS)
@@ -96,7 +96,7 @@ stays neutral.
      return X509_CERT_DIR;
  #endif
 @@ -100,6 +175,9 @@
- #if defined (_WIN32)
+ #if defined(_WIN32)
      RUN_ONCE(&openssldir_setup_init, do_openssldir_setup);
      return x509_cert_fileptr;
 +#elif !defined(OPENSSL_SYS_VMS)

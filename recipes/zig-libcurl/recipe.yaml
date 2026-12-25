@@ -18,6 +18,8 @@
 # libbrotlicommon libzstd libssh2 libnghttp2 libidn2 libpsl, and openssl
 # on linux and macOS), licenses/libcurl/.
 context:
+  # 8.24.0, not Rtools45's 8.18.0: a security update (slice12; the CVE
+  # ids in variants.yaml)
   version: ${{ libcurl_version }}
   # zig's -target (with the floor on linux and macOS, slice7 D171) and the
   # sub-prefix directory (without it)
@@ -37,22 +39,24 @@ package:
 source:
   # sha256 the same for curl.se's tarball and the GitHub release asset
   - url: https://curl.se/download/curl-${{ version }}.tar.xz
-    sha256: 40df79166e74aa20149365e11ee4c798a46ad57c34e4f68fd13100e2c9a91946
+    sha256: fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174
     patches:
       # macOS (slice7): CURL_MACOS_COPYPROXIES=OFF builds without the
       # SCDynamicStoreCopyProxies call and its Apple frameworks (zig ships
       # none, D172); default ON, set OFF by build.sh on osx-* only, so the
       # Windows and linux builds do not change
       - patches/0001-macos-no-copyproxies.patch
+      # Windows (slice2 D128): if_nametoindex from iphlpapi.dll at run
+      # time, so libcurl.a needs no -liphlpapi (8.24.0 calls it directly);
+      # USE_WINSOCK code only, so the linux and macOS builds do not change
+      - patches/0002-windows-if-nametoindex-at-run-time.patch
   # the package test (tests/pkgtest2.zig, tests/smoke/libcurl-v2.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  # 6 (slice10 D316): bin/curl-config on linux and macOS
-  # 7 (slice11 S11-F6): pkgconf declared
-  number: 7
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

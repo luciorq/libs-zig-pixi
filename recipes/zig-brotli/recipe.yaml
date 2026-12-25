@@ -21,14 +21,15 @@ package:
 
 source:
   - url: https://github.com/google/brotli/archive/refs/tags/v${{ version }}.tar.gz
-    sha256: 816c96e8e8f193b40151dad7e8ff37b1221d019dbcb9c35cd3fadbfe6477dfec
-  # the package test (tests/pkgtest2.zig, tests/smoke/brotli.c), for
+    sha256: 98d35d11a78dc453aebb7d10c3748f3f73ff78c8267c0dc697b8631f67bf7e8f
+  # the package test (tests/pkgtest2.zig, tests/smoke/brotli-v2.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 3
+  # 0: brotli 1.2.1, a security release (variants.yaml, slice12)
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -86,13 +87,14 @@ tests:
   # files resolve to existing paths (dec and enc pull libbrotlicommon
   # through Requires), no absolute prefix in them, no build path in the
   # archives, no C symbol in two of the three archives, no dllexport
-  # directive, and tests/smoke/brotli.c links (and runs where the host has
-  # the target's OS and arch: an encode/decode round trip; on linux it
-  # also links into a shared object). One plain command for bash (linux)
-  # and cmd.exe (Windows).
+  # directive, and tests/smoke/brotli-v2.c links (and runs where the host
+  # has the target's OS and arch: an encode/decode round trip, the
+  # decoder's version against the header; on linux it also links into a
+  # shared object). One plain command for bash (linux) and cmd.exe
+  # (Windows).
   - script:
       content:
-        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport ${{ zt }} libbrotlidec,libbrotlienc zig-libs-tests/smoke/brotli.c
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport ${{ zt }} libbrotlidec,libbrotlienc zig-libs-tests/smoke/brotli-v2.c
       # the zig that built the package, for the smoke links (slice8
       # D250): rattler-build test passes no other caller variable
       secrets:
@@ -100,7 +102,7 @@ tests:
     files:
       source:
         - zig-libs-tests/pkgtest2.zig
-        - zig-libs-tests/smoke/brotli.c
+        - zig-libs-tests/smoke/brotli-v2.c
     requirements:
       build:
         - zig ==${{ zig }}

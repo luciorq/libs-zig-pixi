@@ -34,7 +34,9 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 4
+  # 4 -> 5 (slice12): ASCII recipe and smoke comments (S12-F11, slice10
+  # S10-F36)
+  number: 5
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -110,7 +112,8 @@ tests:
   # target's OS and arch; on linux it also links into a shared object: a
   # PDF with a UniJIS-UCS2-H Type0 font (not embedded):
   # with no data directory set (CONDA_PREFIX unset) zig-poppler's
-  # compiled-in poppler-data gives "日本語テキスト"; a set directory wins
+  # compiled-in poppler-data gives the Japanese text (U+65E5 U+672C
+  # U+8A9E U+30C6 U+30AD U+30B9 U+30C8); a set directory wins
   # (a missing one: no text); set_data_dir(<this package's share/poppler,
   # from $PREFIX>) gives the text again; no network). One plain command
   # each for bash (linux) and cmd.exe (Windows).

@@ -18,7 +18,7 @@ echo "zig-libxslt: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin
 z="${ZIG_LIBS_PREFIX}"
 # libxml2: configure asks pkg-config (the build env's pkgconf,
 # PKG_CONFIG_LIBDIR the sub-prefix; --static for a static-only build), so
-# libxml-2.0.pc's closure (-DLIBXML_STATIC, zlib, liblzma, iconv) is what
+# libxml-2.0.pc's closure (-DLIBXML_STATIC, zlib, iconv) is what
 # compiles and links. Without it configure falls back to xml2-config (none
 # here) and fails. For a static MinGW build configure itself puts
 # -DLIBXSLT_STATIC and -DLIBEXSLT_STATIC into the .pc files' Cflags; on
@@ -52,9 +52,9 @@ cd ..
 # lib<n>.a only: no libtool archive (no shared library is built, the
 # .so/.dylib removal is a guard)
 rm -f "$z"/lib/*.la "$z"/lib/*.so* "$z"/lib/*.dylib
-# (lib/cmake/ and bin/xz are there: zig-xz's, from the host env, since
-# zig-xz build 2 ships the xz tool (slice8 D233); the recipe test checks
-# this package has neither bin/ nor share/ files, slice8 D253)
+# (the recipe test checks this package has neither bin/ nor share/
+# files, slice8 D253; until zig-libxml2 2.15 the host env also had
+# zig-xz's lib/cmake/ and bin/xz here, slice8 D233)
 [ ! -e "$z/share" ] \
   || { echo "zig-libxslt: unexpected share/ in the sub-prefix" >&2; ls -R "$z/share" >&2 || true; exit 1; }
 

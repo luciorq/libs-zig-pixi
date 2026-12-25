@@ -1,4 +1,5 @@
-//! `<triple>-nasm`: nasm with no build path in its objects (slice10 D286).
+//! `<triple>-nasm`: nasm with no build path and no time stamp in its
+//! objects (slice10 D286, slice12).
 //!
 //! nasm writes its input file's name, as given on the command line, into
 //! the object (ELF's file symbol, the COFF .file record, Mach-O's debug
@@ -9,8 +10,15 @@
 //! still resolve after the directory change are made absolute first: the
 //! output (`-o`), the dependency file (`-MD`, `-MF`; CMake 4's rule writes
 //! one), include directories (`-I`, `-i`) and pre-included files (`-P`,
-//! `-p`), in their separate and joined spellings. Without a source
-//! argument (`-v`, `-hf`: CMake's and aom's probes) it is plain nasm.
+//! `-p`), in their separate and joined spellings. With a source it also
+//! passes `--reproducible` (nasm 2.15.04 or later): nasm's COFF writer
+//! puts the wall-clock time in every win32/win64 object's TimeDateStamp
+//! and ignores SOURCE_DATE_EPOCH, so each build of libaom.a and libx265.a
+//! for Windows differed in its nasm members (slice12); the option writes
+//! 0 there and an empty .file record, and leaves ELF and Mach-O objects
+//! without debug info as they were (with -g it drops nasm's version from
+//! the DWARF producer; aom and x265 pass no -g). Without a source argument (`-v`, `-hf`: CMake's and
+//! aom's probes) it is plain nasm.
 //!
 //! The object format and everything else stay the caller's: x265 and aom
 //! pass `-f` themselves. The x86_64 recipes replaced their bash copies of
@@ -83,6 +91,9 @@ pub fn plan(a: mem.Allocator, cwd: []const u8, rest: []const []const u8) !Plan {
         try out.append(a, arg);
     }
     const s = src orelse return .{ .args = out.items, .dir = null };
+    for (out.items) |arg| {
+        if (mem.eql(u8, arg, "--reproducible")) break;
+    } else try out.append(a, "--reproducible");
     try out.append(a, fs.path.basename(s));
     return .{ .args = out.items, .dir = fs.path.dirname(s) orelse "/" };
 }
@@ -99,7 +110,7 @@ test "nasm: an absolute source runs in its directory on its bare name" {
     defer arena.deinit();
     const p = try plan(arena.allocator(), "/b/_build", &.{ "-f", "elf64", "-I/s/source/common/x86/", "-DARCH_X86_64=1", "-o", "common/pixel-a.asm.o", "/s/source/common/x86/pixel-a.asm" });
     try testing.expectEqualStrings("/s/source/common/x86", p.dir.?);
-    try expectArgs(&.{ "-f", "elf64", "-I/s/source/common/x86/", "-DARCH_X86_64=1", "-o", "/b/_build/common/pixel-a.asm.o", "pixel-a.asm" }, p.args);
+    try expectArgs(&.{ "-f", "elf64", "-I/s/source/common/x86/", "-DARCH_X86_64=1", "-o", "/b/_build/common/pixel-a.asm.o", "--reproducible", "pixel-a.asm" }, p.args);
 }
 
 test "nasm: CMake 4's relative depfile and a relative include become absolute" {
@@ -107,7 +118,7 @@ test "nasm: CMake 4's relative depfile and a relative include become absolute" {
     defer arena.deinit();
     const p = try plan(arena.allocator(), "/b", &.{ "-I", "inc", "-Iinc2/", "-MD", "dep/x.d", "-MT", "x.o", "-o", "x.o", "../src/x.asm" });
     try testing.expectEqualStrings("/src", p.dir.?);
-    try expectArgs(&.{ "-I", "/b/inc", "-I/b/inc2/", "-MD", "/b/dep/x.d", "-MT", "x.o", "-o", "/b/x.o", "x.asm" }, p.args);
+    try expectArgs(&.{ "-I", "/b/inc", "-I/b/inc2/", "-MD", "/b/dep/x.d", "-MT", "x.o", "-o", "/b/x.o", "--reproducible", "x.asm" }, p.args);
 }
 
 test "nasm: no source (version and format probes) is plain nasm" {
@@ -124,6 +135,13 @@ test "nasm: -MD alone, -MP and -Ox are not paths" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const p = try plan(arena.allocator(), "/b", &.{ "-Ox", "-MD", "-MP", "-o", "/o/x.o", "/s/X.ASM" });
-    try expectArgs(&.{ "-Ox", "-MD", "-MP", "-o", "/o/x.o", "X.ASM" }, p.args);
+    try expectArgs(&.{ "-Ox", "-MD", "-MP", "-o", "/o/x.o", "--reproducible", "X.ASM" }, p.args);
     try testing.expectEqualStrings("/s", p.dir.?);
+}
+
+test "nasm: --reproducible once, also when the caller passes it" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const p = try plan(arena.allocator(), "/b", &.{ "-f", "win64", "--reproducible", "-o", "x.obj", "/s/x.asm" });
+    try expectArgs(&.{ "-f", "win64", "--reproducible", "-o", "/b/x.obj", "x.asm" }, p.args);
 }

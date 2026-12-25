@@ -36,7 +36,7 @@ rm -rf "$z/bin" "$z/share"
 
 # The exported target carries the defines the archive is built with
 t="$z/lib/cmake/simdjson/simdjsonTargets.cmake"
-# (patched: SIMDJSON_DEVELOPMENT_CHECKS only for a Debug consumer)
+# (SIMDJSON_DEVELOPMENT_CHECKS only for a Debug consumer, upstream since 4.6.8)
 grep -E 'INTERFACE_COMPILE_DEFINITIONS ".*SIMDJSON_EXCEPTIONS=0' "$t" >/dev/null \
   || { echo "zig-simdjson: simdjson::simdjson lacks SIMDJSON_EXCEPTIONS=0:" >&2; grep -n INTERFACE "$t" >&2; exit 1; }
 ! grep -E 'INTERFACE_COMPILE_DEFINITIONS "(.*;)?SIMDJSON_DEVELOPMENT_CHECKS' "$t" \

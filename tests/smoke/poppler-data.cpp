@@ -4,7 +4,8 @@
 // R/onload.R hands it to poppler::set_data_dir()), offline. A one-page PDF
 // written here in memory uses a predefined CJK CMap and no embedded font:
 // a Type0 font with /Encoding /UniJIS-UCS2-H over a CIDFontType0 of the
-// Adobe-Japan1 collection, showing the UCS-2 codes of "日本語テキスト".
+// Adobe-Japan1 collection, showing the UCS-2 codes of a Japanese text
+// (U+65E5 U+672C U+8A9E U+30C6 U+30AD U+30B9 U+30C8).
 // Poppler needs both data files to extract its text: cMap/Adobe-Japan1/
 // UniJIS-UCS2-H (code -> CID) and cidToUnicode/Adobe-Japan1 (CID ->
 // Unicode).
@@ -46,7 +47,7 @@ static void on_error(const std::string &msg, void *)
     messages.push_back(msg);
 }
 
-// "日本語テキスト" as UCS-2BE, the codes UniJIS-UCS2-H takes
+// the Japanese text as UCS-2BE, the codes UniJIS-UCS2-H takes
 static const char32_t want[] = { 0x65E5, 0x672C, 0x8A9E, 0x30C6, 0x30AD, 0x30B9, 0x30C8 };
 
 static std::string make_pdf()

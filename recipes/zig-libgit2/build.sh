@@ -90,7 +90,9 @@ cmake -S . -B _build ${CMAKE_ARGS} \
   -DUSE_HTTP_PARSER=builtin \
   -DUSE_GSSAPI=OFF \
   -DUSE_THREADS=ON
-f=_build/src/util/git2_features.h
+# git2_features.h: _build/gen_headers/ since 1.9.4 (generated headers
+# apart from the source tree)
+f=_build/gen_headers/git2_features.h
 for d in GIT_THREADS GIT_SSH GIT_SSH_LIBSSH2 GIT_SSH_LIBSSH2_MEMORY_CREDENTIALS GIT_HTTPS GIT_REGEX_PCRE2 GIT_COMPRESSION_ZLIB GIT_SHA1_COLLISIONDETECT ${features}; do
   grep -qE "^#define $d( 1)?\$" "$f" \
     || { echo "zig-libgit2: $d not set in git2_features.h" >&2; cat "$f" >&2; exit 1; }

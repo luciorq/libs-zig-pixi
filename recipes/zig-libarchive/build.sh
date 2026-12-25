@@ -22,21 +22,28 @@ z="${ZIG_LIBS_PREFIX}"
 # SHA1, SHA2 for mtree, xar, 7-Zip, warc) through libcrypto; ENABLE_CNG
 # (on, libarchive's Windows default) gives the zip/7-Zip AES and the HMAC/
 # PBKDF2 through bcrypt, which libarchive prefers over OpenSSL on Windows
-# (archive_cryptor_private.h). nettle, mbed TLS: off.
+# (archive_cryptor_private.h). Since libarchive 3.8.8 (slice12) CNG also
+# gives MD5, SHA1 and SHA2 on Windows (CMakeLists sets them before the
+# OpenSSL probes, which then run for RIPEMD160 alone). nettle, mbed TLS:
+# off.
 # The probes' link: libarchive's ARCHIVE_CRYPTO_*_OPENSSL probes link
 # ${OPENSSL_LIBRARIES}, which is only libcrypto.a even with
 # OPENSSL_USE_STATIC_LIBS (FindOpenSSL puts the Windows libraries on its
 # imported target only), and its LIBXML_STATIC probes link libxml2.a
 # without liblzma.a; then every probe fails (undefined WSAStartup, ...)
-# and libarchive quietly falls back to CryptoAPI digests without
-# RIPEMD-160. So the probes' executables get what those two probes lack:
-# libcrypto.pc's zlib and Windows libraries (ws2_32, gdi32, crypt32,
-# user32, advapi32) and libxml-2.0.pc's lzma (lld resolves archives in any
-# order). Not -liconv: libarchive's own iconv probes must find it through
-# find_library, or HAVE_LIBICONV stays unset. The build itself makes no
+# and libarchive quietly builds without RIPEMD-160. So the probes'
+# executables get what those two probes lack: libcrypto.pc's zlib and
+# Windows libraries (ws2_32, gdi32, crypt32, user32, advapi32),
+# libxml-2.0.pc's lzma, and bcrypt (each digest probe compiles
+# archive_digest.c with the CNG digests on: undefined BCryptCreateHash ...
+# without it); lld resolves archives in any order. Not -liconv:
+# libarchive's own iconv probes must find it through find_library, or
+# HAVE_LIBICONV stays unset. The build itself makes no
 # executable. Checked in config.h below.
-# XML: libxml2 (XAR); expat and XmlLite are fallbacks for a missing
-# libxml2, off so a missing libxml2 fails the check below instead.
+# XML: libxml2 (XAR); expat, bsdxml and XmlLite are fallbacks for a
+# missing libxml2, off so a missing libxml2 fails the check below instead.
+# ENABLE_MD (FreeBSD libmd, probed only without OpenSSL, so on macOS):
+# off, CommonCrypto gives the digests there.
 # Off: lzo2, libb2 (the bundled BLAKE2 is used), ACL, xattr (POSIX only),
 # POSIX regex (only bsdtar/bsdcpio use it: POSIX_REGEX_LIB=NONE, pcre and
 # pcre2 off), the programs (bsdtar, bsdcpio, bsdcat; bsdunzip is off on
@@ -62,11 +69,11 @@ openssl_have="HAVE_LIBCRYPTO HAVE_OPENSSL_EVP_H ARCHIVE_CRYPTO_MD5_OPENSSL ARCHI
 case "${target_platform}" in
   win-*)
     os_args=(
-      -DCMAKE_EXE_LINKER_FLAGS="-L${z}/lib -llzma -lz -lws2_32 -lgdi32 -lcrypt32 -luser32 -ladvapi32"
+      -DCMAKE_EXE_LINKER_FLAGS="-L${z}/lib -llzma -lz -lws2_32 -lgdi32 -lcrypt32 -luser32 -ladvapi32 -lbcrypt"
       -DENABLE_OPENSSL=ON
       -DENABLE_CNG=ON
     )
-    os_have="HAVE_BCRYPT_H ${openssl_have}"
+    os_have="HAVE_BCRYPT_H HAVE_LIBCRYPTO HAVE_OPENSSL_EVP_H ARCHIVE_CRYPTO_MD5_WIN ARCHIVE_CRYPTO_RMD160_OPENSSL ARCHIVE_CRYPTO_SHA1_WIN ARCHIVE_CRYPTO_SHA256_WIN ARCHIVE_CRYPTO_SHA384_WIN ARCHIVE_CRYPTO_SHA512_WIN"
     ;;
   linux-*)
     os_args=(
@@ -103,6 +110,8 @@ cmake -S . -B _build ${CMAKE_ARGS} \
   -DENABLE_LIBB2=OFF \
   -DENABLE_LIBXML2=ON \
   -DENABLE_EXPAT=OFF \
+  -DENABLE_BSDXML=OFF \
+  -DENABLE_MD=OFF \
   -DENABLE_WIN32_XMLLITE=OFF \
   -DENABLE_ICONV=ON \
   -DENABLE_NETTLE=OFF \
@@ -126,7 +135,7 @@ for d in HAVE_LIBZ HAVE_ZLIB_H HAVE_LIBBZ2 HAVE_BZLIB_H HAVE_LIBLZMA HAVE_LZMA_H
   grep -qE "^#define $d( 1)?\$" "$f" \
     || { echo "zig-libarchive: $d not set in config.h" >&2; grep -E "^#define (HAVE_(LIB|ICONV|BCRYPT|OPENSSL|LZ|ZSTD|BZ)|ARCHIVE_CRYPTO)" "$f" >&2; exit 1; }
 done
-for d in HAVE_LIBNETTLE HAVE_LIBMBEDCRYPTO HAVE_LIBLZO2 HAVE_LIBB2 HAVE_LIBEXPAT HAVE_LIBACL HAVE_LIBATTR \
+for d in HAVE_LIBNETTLE HAVE_LIBMBEDCRYPTO HAVE_LIBLZO2 HAVE_LIBB2 HAVE_LIBEXPAT HAVE_LIBBSDXML HAVE_LIBACL HAVE_LIBATTR \
          HAVE_LIBPCREPOSIX HAVE_LIBPCRE2POSIX; do
   ! grep -qE "^#define $d( 1)?\$" "$f" \
     || { echo "zig-libarchive: $d is set in config.h" >&2; exit 1; }

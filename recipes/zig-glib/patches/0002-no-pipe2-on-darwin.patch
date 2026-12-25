@@ -11,7 +11,7 @@ Windows are unchanged.
 
 --- a/meson.build
 +++ b/meson.build
-@@ -751,7 +751,6 @@
+@@ -748,7 +748,6 @@
    'memmem',
    'mmap',
    'newlocale',
@@ -19,7 +19,7 @@ Windows are unchanged.
    'poll',
    'prlimit',
    'readlink',
-@@ -780,6 +779,14 @@
+@@ -777,6 +776,14 @@
    'sysctlbyname',
  ]
  

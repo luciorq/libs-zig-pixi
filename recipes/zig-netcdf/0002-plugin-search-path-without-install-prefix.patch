@@ -1,0 +1,22 @@
+No install prefix compiled into libnetcdf.a. The default plugin search
+path (NETCDF_PLUGIN_SEARCH_PATH in config.h, used by dplugins.c whether
+plugins are enabled or not, and handed to HDF5 at nc_initialize) starts
+with ${CMAKE_INSTALL_PREFIX}/hdf5/lib/plugin whenever an install prefix
+is defined, which is always: the rattler-build host prefix, a build path
+(D22), and wrong after install. With NETCDF_ENABLE_PLUGINS off (no
+plugins are built or installed) the path is the platform default alone
+(table row 1: /usr/local/hdf5/lib/plugin, HDF5's own default on linux
+and macOS; on Windows targets too, since CMakeLists.txt tells MinGW from
+the build host's uname). HDF5_PLUGIN_PATH still overrides it.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -668,7 +668,7 @@
+ if (DEFINED NETCDF_WITH_PLUGIN_DIR) # Table row 3
+     set(DEFAULT_PLUGIN_INSTALL_DIR "${NETCDF_WITH_PLUGIN_DIR}")
+     set(DEFAULT_PLUGIN_SEARCH_PATH "${NETCDF_WITH_PLUGIN_DIR}${PLATFORMSEP}${PLATFORMDEFAULT}")
+-elseif (DEFINED CMAKE_INSTALL_PREFIX) # Table row 2
++elseif (NETCDF_ENABLE_PLUGINS AND DEFINED CMAKE_INSTALL_PREFIX) # Table row 2
+     set(DEFAULT_PLUGIN_INSTALL_DIR "${CMAKE_INSTALL_PREFIX}/hdf5/lib/plugin")
+     set(DEFAULT_PLUGIN_SEARCH_PATH "${DEFAULT_PLUGIN_INSTALL_DIR}${PLATFORMSEP}${PLATFORMDEFAULT}")
+ else() # Table row 1

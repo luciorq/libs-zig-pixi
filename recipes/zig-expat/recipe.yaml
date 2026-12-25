@@ -7,6 +7,17 @@
 # (closed, relocatable, -DXML_STATIC in Cflags), lib/cmake/expat-<v>/,
 # licenses/expat/.
 context:
+  # 2.11.0, not Rtools45's 2.7.3 (D9): security release (slice12). Fixed
+  # since 2.7.3: CVE-2026-24515, CVE-2026-25210 (2.7.4); CVE-2026-32776,
+  # CVE-2026-32777, CVE-2026-32778 (2.7.5); CVE-2026-41080 (2.8.0, hash
+  # flooding); CVE-2026-45186 (2.8.1); CVE-2026-50219, CVE-2026-56131,
+  # CVE-2026-56132, CVE-2026-56403 to CVE-2026-56412 (2.8.2; 56409-56411
+  # xmlwf only); CVE-2026-72522 (2.8.3); CVE-2026-66046, CVE-2026-76641,
+  # CVE-2026-76956, CVE-2026-76957 (2.8.4); CVE-2026-93990 (2.8.5);
+  # CVE-2026-102633, CVE-2026-77214 (2.9.0); CVE-2026-113351,
+  # CVE-2026-115506, CVE-2026-117610, CVE-2026-118370 (2.10.0);
+  # CVE-2026-124317, CVE-2026-128241 (xmlwf), CVE-2026-134703 (2.11.0).
+  # Same libexpat 2.x ABI (additions only); no xmlwf is built here.
   version: ${{ expat_version }}
   tag: R_${{ version | replace(".", "_") }}
   # zig's -target (with the floor on linux and macOS, slice7 D171) and the
@@ -21,14 +32,14 @@ package:
 
 source:
   - url: https://github.com/libexpat/libexpat/releases/download/${{ tag }}/expat-${{ version }}.tar.xz
-    sha256: 71df8f40706a7bb0a80a5367079ea75d91da4f8c65c58ec59bcdfbf7decdab9f
+    sha256: 61e7614b602201c28a189dafee78f5bceaee192bbde46a930752ff09cf5542fa
   # the package test (tests/pkgtest2.zig, tests/smoke/expat.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 4
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

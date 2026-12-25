@@ -15,7 +15,7 @@
 static const char latin1_doc[] =
     "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>\n"
     "<root><item id=\"a\">caf\xe9</item><item id=\"b\">\xfc" "ber</item></root>\n";
-/* "日本語" in Shift_JIS */
+/* Japanese "nihongo" (U+65E5 U+672C U+8A9E) in Shift_JIS */
 static const char sjis_doc[] =
     "<?xml version=\"1.0\" encoding=\"Shift_JIS\"?>\n"
     "<root><item id=\"ja\">\x93\xfa\x96\x7b\x8c\xea</item></root>\n";

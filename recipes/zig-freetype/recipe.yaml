@@ -7,7 +7,11 @@
 # Library/zig-libs/ on Windows, slice7 D168): lib/libfreetype.a,
 # include/freetype2/ (ft2build.h, freetype/), lib/pkgconfig/freetype2.pc
 # (closed, relocatable, Requires: zlib, bzip2, libpng, libbrotlidec),
-# licenses/freetype/.
+# licenses/freetype/. 2.15.0, not Rtools45's 2.14.x (slice12): 2.14.2 and
+# 2.14.3 fix potential security problems (no CVE ids), and 2.15.0 alone
+# has the fixes for CVE-2026-95512 (CID loader, commit f3ca71c9) and
+# CVE-2026-50811 (out-of-bounds read in TT_Get_Var_Design, commit
+# 5a280ecd); both commits are in tag VER-2-15-0 only, not VER-2-14-3.
 context:
   version: ${{ freetype_version }}
   # zig's -target (with the floor on linux and macOS, slice7 D171) and the
@@ -21,15 +25,21 @@ package:
   version: ${{ version }}
 
 source:
-  - url: https://download.savannah.gnu.org/releases/freetype/freetype-${{ version }}.tar.xz
-    sha256: 32427e8c471ac095853212a37aef816c60b42052d4d9e48230bab3bdf2936ccc
+  # savannah's redirector, savannah's own server (no redirect) and the
+  # project's SourceForge release files (slice12; same tarball, sha256
+  # checked against each url for 2.15.0)
+  - url:
+      - https://download.savannah.gnu.org/releases/freetype/freetype-${{ version }}.tar.xz
+      - https://download-mirror.savannah.gnu.org/releases/freetype/freetype-${{ version }}.tar.xz
+      - https://downloads.sourceforge.net/project/freetype/freetype2/${{ version }}/freetype-${{ version }}.tar.xz
+    sha256: 93cd47eb719c325107f2d3cf087d06299e944c3b48a40b55537302304dea1dd5
   # the package test (tests/pkgtest2.zig, tests/smoke/freetype.c and its
   # test font freetype.h), for tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 4
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

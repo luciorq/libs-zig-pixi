@@ -5,9 +5,10 @@
 # under the private sub-prefix zig-libs/<dir>/ (D2; Library/zig-libs/ on
 # Windows, slice7 D168): lib/libproj.a, include/{proj.h,
 # proj_experimental.h,proj_constants.h,proj_symbol_rename.h,geodesic.h,
-# proj/}, lib/pkgconfig/proj.pc (closed, relocatable: Requires sqlite3,
-# -lproj -lc++, and -lole32 -lshell32 on Windows), share/proj/ (proj.db
-# and the other resource files, which sf and terra copy), licenses/proj/.
+# projapps_lib.h (installed since 9.9),proj/}, lib/pkgconfig/proj.pc
+# (closed, relocatable: Requires sqlite3, -lproj -lc++, and -lole32
+# -lshell32 on Windows), share/proj/ (proj.db and the other resource
+# files, which sf and terra copy), licenses/proj/.
 # proj.db is also embedded in the archive (PROJ's EMBED_RESOURCE_FILES
 # default for static builds, D16), so PROJ works without PROJ_DATA.
 context:
@@ -23,22 +24,23 @@ package:
   version: ${{ version }}
 
 source:
-  # md5 54fab91b4a9ec04910f843f8fb195fc2 as proj-9.7.1.tar.gz.md5 on
+  # md5 76ec5be59aa6efb5698957767572b66f as proj-9.9.1.tar.gz.md5 on
   # download.osgeo.org states
   # download.osgeo.org answered 502 in the publish run (slice8 S8-F10);
   # the GitHub release asset is the same file (sha256 checked, D237)
   - url:
       - https://download.osgeo.org/proj/proj-${{ version }}.tar.gz
       - https://github.com/OSGeo/PROJ/releases/download/${{ version }}/proj-${{ version }}.tar.gz
-    sha256: 6c097dc803c561929cdfcc46e4bf9945ea977611fb31493ad14e88edaeae260f
+    sha256: 26b62002f5ab5c8b0ea77172b7dcff32e01a69b080e473f3a3b8bf2de5e23fc6
   # the package test (tests/pkgtest2.zig, tests/smoke/proj.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  # 3: a second source URL (slice8 S8-F10, D237)
-  number: 5
+  # 0: 9.9.1, the NTv2/NTv1 grid integer overflow fixes (slice12,
+  # variants.yaml)
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

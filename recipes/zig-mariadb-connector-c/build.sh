@@ -13,17 +13,23 @@ echo "zig-mariadb-connector-c: ZIG_BIN='${zig_bin}' zig version: $v ($(command -
 [ "$v" = "${ZIG_VERSION}" ] || { echo "zig-mariadb-connector-c: zig is $v, variants.yaml says ${ZIG_VERSION}" >&2; exit 1; }
 
 z="${ZIG_LIBS_PREFIX}"
-# CMAKE_POLICY_VERSION_MINIMUM: the project asks for CMake 2.8.12, which
-# CMake 4 refuses. Plugins: every client plugin built into the library
-# (STATIC), none as a DLL (upstream's Windows default builds dialog,
-# client_ed25519, caching_sha2_password, sha256_password,
-# mysql_clear_password, auth_gssapi_client, pvio_npipe and pvio_shmem as
-# DLLs, loaded at run time from the plugin dir); mysql_native_password,
-# mysql_old_password and pvio_socket are STATIC upstream. The crypto
-# plugins (client_ed25519, caching_sha2_password, sha256_password) use
-# Windows CNG/CryptoAPI on WIN32 (win_crypt.c), auth_gssapi_client SSPI.
-# No remote_io (WITH_CURL off), no unit tests. OpenSSL and zlib are found
-# by CMake's FindOpenSSL/FindZLIB in the sub-prefix (the toolchain file's
+# Plugins: every client plugin built into the library (STATIC), none as
+# a DLL (upstream's default builds dialog, client_ed25519, parsec,
+# caching_sha2_password, sha256_password, mysql_clear_password, and on
+# Windows auth_gssapi_client and pvio_shmem as DLLs, loaded at run time
+# from the plugin dir); mysql_native_password, mysql_old_password,
+# pvio_socket, pvio_npipe and the zlib compression plugin are STATIC
+# upstream. The crypto plugins (client_ed25519, parsec,
+# caching_sha2_password, sha256_password) use OpenSSL (openssl_crypt.c;
+# parsec needs its EVP_PKEY interface, HAVE_evp_pkey), auth_gssapi_client
+# SSPI on Windows. No zstd compression plugin (FindZStd searches only the
+# sub-prefix, no zig-zstd in host), no replication plugin (OFF upstream),
+# no remote_io (WITH_CURL off), no tools, no unit tests.
+# DEFAULT_SSL_VERIFY_SERVER_CERT stays upstream's ON (3.4: a TLS
+# connection verifies the server certificate unless the application
+# turns MYSQL_OPT_SSL_VERIFY_SERVER_CERT off or
+# MARIADB_TLS_DISABLE_PEER_VERIFICATION is set). OpenSSL and zlib are
+# found by CMake's FindOpenSSL/FindZLIB in the sub-prefix (the toolchain file's
 # CMAKE_FIND_ROOT_PATH). HAVE_OPENSSL_APPLINK_C off: with OpenSSL's
 # applink.c in the include dir, openssl.c would compile it in, which
 # exports OPENSSL_Applink (dllexport) from the archive; applink is for an
@@ -62,7 +68,6 @@ case "${target_platform}" in
 esac
 cmake -S . -B _build ${CMAKE_ARGS} \
   "${os_args[@]}" \
-  -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
   -DPKG_CONFIG_EXECUTABLE=false \
   -DWITH_SSL=OPENSSL \
   -DOPENSSL_USE_STATIC_LIBS=ON \
@@ -80,6 +85,7 @@ cmake -S . -B _build ${CMAKE_ARGS} \
   -DCLIENT_PLUGIN_CACHING_SHA2_PASSWORD=STATIC \
   -DCLIENT_PLUGIN_SHA256_PASSWORD=STATIC \
   -DCLIENT_PLUGIN_CLIENT_ED25519=STATIC \
+  -DCLIENT_PLUGIN_PARSEC=STATIC \
   -DCLIENT_PLUGIN_DIALOG=STATIC \
   -DCLIENT_PLUGIN_MYSQL_CLEAR_PASSWORD=STATIC \
   -DCLIENT_PLUGIN_PVIO_SOCKET=STATIC \
@@ -93,7 +99,7 @@ grep -q -- '-DHAVE_OPENSSL' _build/build.ninja \
 ! grep -q 'HAVE_OPENSSL_APPLINK_C 1' _build/include/ma_config.h \
   || { echo "zig-mariadb-connector-c: applink is on" >&2; exit 1; }
 pl=_build/libmariadb/ma_client_plugin.c
-for p in mysql_native_password mysql_old_password caching_sha2_password sha256_password client_ed25519 dialog mysql_clear_password pvio_socket ${plugins}; do
+for p in mysql_native_password mysql_old_password caching_sha2_password sha256_password client_ed25519 parsec dialog mysql_clear_password zlib pvio_socket ${plugins}; do
   grep -q "&${p}_client_plugin" "$pl" \
     || { echo "zig-mariadb-connector-c: plugin $p not built in:" >&2; grep -n "_client_plugin" "$pl" >&2; exit 1; }
 done
@@ -157,8 +163,9 @@ esac
 # contents. Closed: libssl.pc (zig-openssl: libssl, libcrypto and their
 # Windows libraries) and zlib.pc for the TLS and compression code, and
 # the Windows libraries upstream's SYSTEM_LIBS and the plugins name:
-# ws2_32 shlwapi crypt32 advapi32 (SYSTEM_LIBS), bcrypt and crypt32 (the
-# crypto plugins' win_crypt.c), secur32 (auth_gssapi_client's SSPI).
+# ws2_32 shlwapi crypt32 bcrypt advapi32 (SYSTEM_LIBS; 3.4's crypto
+# plugins use OpenSSL, not win_crypt.c), secur32 (auth_gssapi_client's
+# SSPI).
 for n in libmariadbclient libmariadb; do
   pcf="$z/lib/pkgconfig/${n}.pc"
   mkdir -p "$(dirname "$pcf")"

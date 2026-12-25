@@ -8,6 +8,8 @@
 # D168): lib/libnghttp2.a, include/nghttp2/, lib/pkgconfig/libnghttp2.pc
 # (closed, relocatable, -DNGHTTP2_STATICLIB in Cflags), licenses/nghttp2/.
 context:
+  # 1.68.1, the 1.68 fix release for CVE-2026-27135 (slice12; Rtools45
+  # build 6768 has 1.68.0, variants.yaml)
   version: ${{ nghttp2_version }}
   # zig's -target (with the floor on linux and macOS, slice7 D171) and the
   # sub-prefix directory (without it)
@@ -22,14 +24,14 @@ package:
 source:
   # sha256 as the GitHub release asset's digest
   - url: https://github.com/nghttp2/nghttp2/releases/download/v${{ version }}/nghttp2-${{ version }}.tar.xz
-    sha256: 5511d3128850e01b5b26ec92bf39df15381c767a63441438b25ad6235def902c
+    sha256: 6abd7ab0a7f1580d5914457cb3c85eb80455657ee5119206edbd7f848c14f0b2
   # the package test (tests/pkgtest2.zig, tests/smoke/nghttp2.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 3
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

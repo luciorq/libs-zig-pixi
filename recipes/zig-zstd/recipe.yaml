@@ -20,15 +20,20 @@ package:
   version: ${{ version }}
 
 source:
-  - url: https://github.com/facebook/zstd/releases/download/v${{ version }}/zstd-${{ version }}.tar.gz
-    sha256: eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3
+  # the repository moved to github.com/meta/zstd (github.com/facebook/zstd
+  # redirects there); the same file either way
+  - url:
+      - https://github.com/meta/zstd/releases/download/v${{ version }}/zstd-${{ version }}.tar.gz
+      - https://github.com/facebook/zstd/releases/download/v${{ version }}/zstd-${{ version }}.tar.gz
+    sha256: 2ba599ae2a257976278e7e71e998433a387bfd18aa7b78678229fd5d84f5e9b8
   # the package test (tests/pkgtest2.zig, tests/smoke/zstd.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 3
+  # 0: zstd 1.6.0, a security release (variants.yaml, slice12)
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -109,4 +114,4 @@ about:
     - LICENSE
     - COPYING
   summary: Zstandard compression library, static library built with zig (private zig-libs sub-prefix)
-  repository: https://github.com/facebook/zstd
+  repository: https://github.com/meta/zstd

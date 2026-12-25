@@ -18,7 +18,12 @@ echo "zig-proj: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:-z
 # would be the rattler-build host prefix, a build path, D22); the data
 # are found through PROJ_DATA (R packages set it to their copied
 # share/proj) or the embedded proj.db.
+# PROJ_OUTPUT_NAME=proj: proj.pc.in has Libs -l@PROJ_OUTPUT_NAME@ in 9.9.1
+# (9.7.1 wrote -lproj), and src/lib_proj.cmake defaults it to proj_9 on
+# WIN32, while the static archive is libproj.a on every OS
+# (ARCHIVE_OUTPUT_NAME proj); linux and macOS default to proj already.
 cmake -S . -B _build ${CMAKE_ARGS} \
+  -DPROJ_OUTPUT_NAME=proj \
   -DENABLE_TIFF=OFF \
   -DENABLE_CURL=OFF \
   -DBUILD_APPS=OFF \
@@ -60,6 +65,8 @@ rmdir "${ZIG_LIBS_PREFIX}/lib/cmake" 2>/dev/null || true
 # src/lib_proj.cmake links on WIN32.
 pc="${ZIG_LIBS_PREFIX}/lib/pkgconfig/proj.pc"
 echo "zig-proj: proj.pc as installed:"; cat "$pc"
+grep -qE '^Libs: -L\$\{libdir\} -lproj *$' "$pc" \
+  || { echo "zig-proj: proj.pc Libs is not -lproj" >&2; exit 1; }
 # On linux and macOS PROJ's non-MinGW branch lists CMake's implicit C++
 # link libraries instead, which with zig c++ are absolute paths of the
 # libc++abi.a and libc++.a zig built in its cache (`-l/<cache>/libc++.a`, a

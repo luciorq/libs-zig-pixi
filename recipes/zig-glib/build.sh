@@ -117,8 +117,12 @@ for s in glib-mkenums glib-genmarshal; do
 done
 
 # The .pc files: GLib's glibconfig.h defines GLIB_STATIC_COMPILATION (and
-# GOBJECT_, GIO_, GMODULE_, GI_, G_INTL_) for a static build, so no
-# -D in Cflags is needed on Windows. Libs.private (Windows system
+# GOBJECT_, GIO_, GMODULE_, GI_) for a static build, so GLib's headers
+# need no -D in Cflags on Windows. G_INTL_STATIC_COMPILATION (without it
+# proxy-libintl's libintl.h declares the API dllimport on Windows) left
+# glibconfig.h in 2.90 (GLib !5182); meson writes it into Cflags where
+# proxy-libintl is used (macOS and Windows; the package test requires
+# it there). Libs.private (Windows system
 # libraries, -pthread, -lintl of proxy-libintl on macOS and Windows) and
 # Requires.private (zlib, libffi, libpcre2-8) move into Libs and Requires
 # (close-pc); the variables glib_mkenums etc. stay ${bindir}-relative.

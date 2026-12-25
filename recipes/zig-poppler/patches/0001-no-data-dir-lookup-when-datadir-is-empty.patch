@@ -11,9 +11,11 @@ data directory means none: the encoding files come only from
 poppler::set_data_dir() / GlobalParamsIniter::setCustomDataDir(), as
 pdftools does on Windows (R/onload.R, set_poppler_data()).
 
+diff --git a/poppler/GlobalParams.cc b/poppler/GlobalParams.cc
+index a1ffd38..e5e0d5b 100644
 --- a/poppler/GlobalParams.cc
 +++ b/poppler/GlobalParams.cc
-@@ -460,6 +460,12 @@
+@@ -478,6 +478,12 @@ GlobalParams::GlobalParams(std::string customPopplerDataDir) : popplerDataDir(st
  void GlobalParams::scanEncodingDirs()
  {
      std::string dataRoot = !popplerDataDir.empty() ? popplerDataDir : std::string { POPPLER_DATADIR };
@@ -26,9 +28,11 @@ pdftools does on Windows (R/onload.R, set_poppler_data()).
  
      std::error_code ec; // if ec is set, we also get the end iterator, so that's kind of okay.  If not creating with a error code, we get an exception if poppler data is missing
      for (const auto &entry : std::filesystem::directory_iterator { dataRoot + "/nameToUnicode", ec }) {
+diff --git a/poppler/GlobalParamsWin.cc b/poppler/GlobalParamsWin.cc
+index 4ddc443..1df0782 100644
 --- a/poppler/GlobalParamsWin.cc
 +++ b/poppler/GlobalParamsWin.cc
-@@ -377,7 +377,8 @@
+@@ -377,7 +377,8 @@ void GlobalParams::setupBaseFonts(const char *dir)
      const std::string fileName = std::string(dataRoot).append("/cidfmap");
  
      // try to open file

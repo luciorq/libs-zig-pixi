@@ -40,6 +40,10 @@ if grep -rn -F "${PREFIX}" "${cm}"; then echo "zig-nlopt: absolute prefix left i
 # (StoGO, AGS: 70 std::__1 references, slice2 S2-F19), so a C consumer
 # links libc++ too: -lc++ (DESIGN 5.5).
 zig-toolchain close-pc --libs "-lc++" "${ZIG_LIBS_PREFIX}/lib/pkgconfig/nlopt.pc"
+# nlopt installs man pages for its API (share/man); no zig-* package ships
+# them (slice12 S12-F4)
+rm -rf "${ZIG_LIBS_PREFIX}/share/man"
+rmdir "${ZIG_LIBS_PREFIX}/share" 2>/dev/null || true
 install -Dm644 COPYING "${ZIG_LIBS_PREFIX}/licenses/nlopt/COPYING"
 install -Dm644 COPYRIGHT "${ZIG_LIBS_PREFIX}/licenses/nlopt/COPYRIGHT"
 

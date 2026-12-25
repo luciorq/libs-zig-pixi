@@ -3,12 +3,14 @@
 # zstd filters), static only, for Windows (win-64, win-arm64), linux
 # (linux-64, linux-aarch64) and macOS (osx-64, osx-arm64), cross-built on
 # linux with zig-toolchain through libarchive's own CMake build (slice5
-# D145, D146: Rtools45's 3.8.5). Compression on zig-zlib, zig-bzip2,
+# D145, D146). Compression on zig-zlib, zig-bzip2,
 # zig-xz, zig-lz4, zig-zstd; XAR through zig-libxml2; charset conversion
 # through zig-libiconv; message digests through zig-openssl's libcrypto
-# (D147; Rtools45 uses nettle) on Windows and linux; zip/7-Zip AES and HMAC
-# through Windows CNG (bcrypt, libarchive's Windows default) on Windows and
-# through zig-openssl's libcrypto on linux; on macOS digests and AES
+# (D147; Rtools45 uses nettle) on linux, and on Windows RIPEMD-160 through
+# libcrypto, MD5, SHA-1 and SHA-2 through Windows CNG (libarchive's choice
+# since 3.8.8); zip/7-Zip AES and HMAC through Windows CNG (bcrypt,
+# libarchive's Windows default) on Windows and through zig-openssl's
+# libcrypto on linux; on macOS digests and AES
 # through CommonCrypto in libSystem (libarchive's own macOS choice; no
 # RIPEMD-160 there). Only the library: no bsdtar,
 # bsdcpio, bsdcat, bsdunzip, tests or man pages. Installed under the
@@ -18,6 +20,14 @@
 # relocatable, Requires: the zig-* modules, -DLIBARCHIVE_STATIC in
 # Cflags), licenses/libarchive/.
 context:
+  # 3.8.12, not Rtools45's 3.8.5 (D146): security release (slice12).
+  # Fixed since 3.8.5: CVE-2026-45308 / GHSA-xgqq-r5j8-3mch (zip writer
+  # heap out-of-bounds write, 3.8.8); 3.8.6 to 3.8.12 are security and
+  # bugfix releases without further CVE ids (3.8.7: iso9660 32-bit heap
+  # overflow #2934; 3.8.8: __archive_read_filter_ahead integer overflow
+  # #3083, archive_match stack overflow #2927, 7-Zip 32-bit heap overflow
+  # #3006, iso9660 Joliet overflows #2983 #3017, xar number-parser
+  # overflows #3030).
   version: ${{ libarchive_version }}
   # zig's -target (with the floor on linux and macOS, slice7 D171) and the
   # sub-prefix directory (without it)
@@ -36,14 +46,14 @@ package:
 source:
   # the release tarball (the same file on libarchive.org/downloads/)
   - url: https://github.com/libarchive/libarchive/releases/download/v${{ version }}/libarchive-${{ version }}.tar.xz
-    sha256: d68068e74beee3a0ec0dd04aee9037d5757fcc651591a6dcf1b6d542fb15a703
+    sha256: eee4c0cd98fd69ca77fa1d8aaca8fc5ecbb93551f3f577ab4fa81cee86faa950
   # the package test (tests/pkgtest2.zig, tests/smoke/libarchive-v2.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 3
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -113,7 +123,8 @@ tests:
   # target's OS and arch: in-memory tar with gzip, bzip2, xz, lz4 and zstd
   # filters, a zip (deflate) and an AES-256 zip (CNG on Windows, OpenSSL
   # on linux, CommonCrypto on macOS), a xar (libxml2), an mtree with
-  # sha256 and rmd160 digests (OpenSSL; no rmd160 on macOS), each read back
+  # sha256 and rmd160 digests (OpenSSL; sha256 through CNG on Windows; no
+  # rmd160 on macOS), each read back
   # and compared; no network; on linux it also
   # links into a shared object). One plain command for bash (linux) and
   # cmd.exe (Windows).

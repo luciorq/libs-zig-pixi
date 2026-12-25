@@ -4,7 +4,8 @@
 # zig-oniguruma from the host env (slice4 D138). Only libjq: libjq.a,
 # jq.h, jv.h, libjq.pc and jq.pc (below); not the jq program, its man
 # page or docs. jq's bundled decNumber (number literals kept as written)
-# stays on, jq's default and as Rtools45 (its libjq.a has decNumber.o).
+# stays on, jq's default and as Rtools45 (its libjq.a has decNumber.o;
+# vendor/decNumber since jq 1.8).
 set -euo pipefail
 : "${ZIG_LIBS_PREFIX:?zig-toolchain activation did not run}"
 # both zigs (D11, slice8 D250): $ZIG_BIN, upstream zig, when the default
@@ -19,29 +20,20 @@ z="${ZIG_LIBS_PREFIX}"
 # lookup), so the sub-prefix goes in CPPFLAGS/LDFLAGS as plain flags
 # (--with-oniguruma=<dir> would put the absolute build path into the
 # Makefile's onig_CFLAGS and onig_LDFLAGS). A missing one is replaced by
-# the copy in modules/oniguruma with only a notice, so the check below
+# the copy in vendor/oniguruma with only a notice, so the check below
 # fails the build instead (two copies of onig_* would clash with
 # zig-oniguruma in one link). --disable-docs: no man page rebuild (no
 # pipenv); --disable-maintainer-mode: the shipped lexer.c and parser.c,
-# no flex or bison.
-# pow10 on linux: configure's AC_CHECK_LIB([m], [pow10]) links against
-# zig's glibc 2.17 stubs, which still have the symbol, but zig's glibc
-# headers no longer declare it (removed in glibc 2.27), so builtin.c's
-# call is an implicit declaration (an error). Answered "no": jq's pow10
-# builtin is then absent as on Windows (libm.h leaves it out on WIN32)
-# and with any glibc >= 2.27; exp10 does the same.
-case "${target_platform}" in
-  linux-*) mathcache="ac_cv_lib_m_pow10=no" ;;
-  *) mathcache= ;;
-esac
+# no flex or bison. jq 1.8 has no pow10 builtin and no configure check
+# for it (builds up to 1.7.1 answered ac_cv_lib_m_pow10=no on linux).
 mkdir -p _build && cd _build
 CFLAGS="-O2 ${CFLAGS}" zig-toolchain configure ../configure \
   --disable-docs --disable-maintainer-mode --disable-valgrind \
   --with-oniguruma=yes \
-  CPPFLAGS="-I${z}/include -DONIG_STATIC" LDFLAGS="-L${z}/lib" ${mathcache}
+  CPPFLAGS="-I${z}/include -DONIG_STATIC" LDFLAGS="-L${z}/lib"
 # (automake's conditional: "#" comments out the bundled build's lines)
 grep -F 'S["BUILD_ONIGURUMA_TRUE"]="#"' config.status >/dev/null \
-  || { echo "zig-jq: configure builds modules/oniguruma" >&2; exit 1; }
+  || { echo "zig-jq: configure builds vendor/oniguruma" >&2; exit 1; }
 grep -E '^LIBS = .*-lonig' Makefile >/dev/null \
   || { echo "zig-jq: -lonig not in LIBS:" >&2; grep -E '^LIBS =' Makefile >&2; exit 1; }
 echo "zig-jq: configure LIBS: $(sed -n 's/^LIBS = //p' Makefile)"
@@ -69,7 +61,7 @@ rm -f "$z"/lib/*.la "$z"/lib/*.so* "$z"/lib/*.dylib
 # libjq.a calls pthread_key_create, pthread_once, ... (winpthreads, which
 # zig's MinGW libc provides; Rtools45's libjq.la lists -lpthread too, its
 # jq.pc does not). Rtools45's libjq.pc has an empty Version:; this one
-# says 1.7.1.
+# says the package version.
 pcf="$z/lib/pkgconfig/libjq.pc"
 grep -E '^Libs: -L\$\{libdir\} -ljq *$' "$pcf" >/dev/null && ! grep -E '^(Requires|Libs\.private)' "$pcf" >/dev/null \
   || { echo "zig-jq: unexpected libjq.pc:" >&2; cat "$pcf" >&2; exit 1; }

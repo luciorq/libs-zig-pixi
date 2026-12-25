@@ -11,7 +11,8 @@
 # include/libpq-fe.h and the client headers, lib/pkgconfig/libpq.pc (meson's,
 # closed and relocatable), licenses/libpq/.
 context:
-  # Rtools45 build 6768 (slice2 S2-F1), variants.yaml
+  # 16.16, Rtools45 build 6768's major 16 (slice2 S2-F1): a security
+  # update (slice12; the CVE ids in variants.yaml)
   version: ${{ libpq_version }}
   # zig's -target (with the floor on linux and macOS, slice7 D171) and the
   # sub-prefix directory (without it)
@@ -34,20 +35,18 @@ source:
   # with them ("Non-clean source code directory detected", S2-F26). The
   # libpq, common and port sources are the tarball's (compared).
   - url: https://github.com/postgres/postgres/archive/refs/tags/REL_${{ version | replace(".", "_") }}.tar.gz
-    sha256: 2cffb237019c02da8c11c7c3d3a85a58687bfdd46d1b654c63f58b3ccc517ca7
+    sha256: f456cec2fdc0db524e6c5f86c4517d454dc8388a44bc4e157004d339ef903f45
     # Rtools45's own c.h patch for its clang (aarch64) UCRT builds: plain
     # setjmp for sigsetjmp (slice2 S2-F27, D121)
     patches:
       - 0001-use-mingw-setjmp-on-ucrt.patch
-  # the package test (tests/pkgtest2.zig, tests/smoke/libpq.c), for
+  # the package test (tests/pkgtest2.zig, tests/smoke/libpq-v2.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  # 5: libpq's own pthread functions renamed on Windows (slice10 S10-F9)
-  # 6 (slice10 D316): bin/pg_config on linux and macOS
-  number: 6
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -118,13 +117,13 @@ tests:
   # libssl/libcrypto through Requires; the relocated .pc resolves to
   # existing paths, no absolute prefix in it, no build path in the
   # archives, no C symbol in two archives of the closure, no dllexport
-  # directive, and tests/smoke/libpq.c links (and runs where the host has
+  # directive, and tests/smoke/libpq-v2.c links (and runs where the host has
   # the target's OS and arch: version, OpenSSL in the build, conninfo
   # parsing, a refused connection; on linux it also links into a shared
   # object). One plain command for bash (linux) and cmd.exe (Windows).
   - script:
       content:
-        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport ${{ winreq }}--require -lpgcommon --require -lssl ${{ zt }} libpq zig-libs-tests/smoke/libpq.c
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport ${{ winreq }}--require -lpgcommon --require -lssl ${{ zt }} libpq zig-libs-tests/smoke/libpq-v2.c
       # the zig that built the package, for the smoke links (slice8
       # D250): rattler-build test passes no other caller variable
       secrets:
@@ -132,7 +131,7 @@ tests:
     files:
       source:
         - zig-libs-tests/pkgtest2.zig
-        - zig-libs-tests/smoke/libpq.c
+        - zig-libs-tests/smoke/libpq-v2.c
     requirements:
       build:
         - zig ==${{ zig }}
@@ -141,7 +140,7 @@ tests:
 
   # bin/pg_config (linux and macOS, slice10 D316), as CRAN's RPostgreSQL
   # calls it: no option (the listing), --includedir and --libdir, which
-  # exist and hold libpq-fe.h and libpq.a; tests/smoke/libpq.c links with
+  # exist and hold libpq-fe.h and libpq.a; tests/smoke/libpq-v2.c links with
   # -I<includedir> -L<libdir> -lpq and --libs (the closure RPostgreSQL
   # itself leaves out, D316) and runs (on the subdir's own OS and arch).
   - if: not win
@@ -157,7 +156,7 @@ tests:
           [ -f "$("$c" --libdir)/libpq.a" ]
           case " $("$c" --libs) " in *" -lpgcommon "*) ;; *) echo "--libs lacks -lpgcommon"; exit 1 ;; esac
           ! "$c" --nonesuch
-          "${ZIG_BIN:-zig}" cc -target ${{ zt }} -O2 zig-libs-tests/smoke/libpq.c -I"$("$c" --includedir)" -L"$("$c" --libdir)" -lpq $("$c" --libs) -o pg_config-smoke
+          "${ZIG_BIN:-zig}" cc -target ${{ zt }} -O2 zig-libs-tests/smoke/libpq-v2.c -I"$("$c" --includedir)" -L"$("$c" --libdir)" -lpq $("$c" --libs) -o pg_config-smoke
           if [ "$(uname -s)-$(uname -m)" = "${{ native }}" ]; then
             ./pg_config-smoke | tee out.txt
             grep -qx OK out.txt
@@ -168,7 +167,7 @@ tests:
           - ZIG_BIN
       files:
         source:
-          - zig-libs-tests/smoke/libpq.c
+          - zig-libs-tests/smoke/libpq-v2.c
       requirements:
         build:
           - zig ==${{ zig }}

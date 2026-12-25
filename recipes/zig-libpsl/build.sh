@@ -26,20 +26,29 @@ z="${ZIG_LIBS_PREFIX}"
 # libpsl.pc). Setting c_args replaces the CFLAGS meson would take from the
 # environment, so the activation's CFLAGS (-ffile-prefix-map=$SRC_DIR=.,
 # ...) go in first: without them libpsl.a holds the build path (pkgtest).
-# -Dpsl_file: the list the built-in data is made from, as a path relative
-# to src/ (meson resolves custom_target inputs there). psl-make-dafsa
-# writes the path it is given into libpsl.a (psl_builtin_filename(), and
-# psl_builtin_outdated() stats it); the default is the absolute path in
-# the source tree, a build path (pkgtest), so it is relative here and names
-# no file on the user's machine (psl_builtin_outdated() then says 0).
+# The built-in list: since 0.23.1 psl-make-dafsa writes only the list's
+# base name into libpsl.a (psl_builtin_filename(), which
+# psl_builtin_outdated() stats), no build path, so the default -Dpsl_file
+# (the source tree's list/public_suffix_list.dat) is kept.
+# meson.build (0.23.2) compiles and runs a small C program for the build
+# machine (native: true) at setup, for the copyright year in libpsl.h,
+# from SOURCE_DATE_EPOCH (the activation's fixed value). A native file
+# names `zig cc` as the build machine's C compiler, as zig-fribidi's:
+# never a compiler of the build machine itself (D97), and `zig ar` as its
+# static linker (slice11 S11-F6).
 # No docs, no tests (they need the build machine to run them).
+cat > _native.ini <<INI
+[binaries]
+c = ['${zig_bin:-zig}', 'cc']
+ar = ['${zig_bin:-zig}', 'ar']
+INI
 meson setup _build . \
   --cross-file "${ZIG_TOOLCHAIN_MESON_CROSS}" \
+  --native-file _native.ini \
   --prefix="${ZIG_LIBS_PREFIX}" --libdir=lib \
   --buildtype=release \
   -Ddefault_library=static \
   -Druntime=libidn2 -Dbuiltin=true \
-  -Dpsl_file=../list/public_suffix_list.dat \
   -Ddocs=false -Dtests=false \
   -Dc_args="${CFLAGS} -I${z}/include" -Dc_link_args="${LDFLAGS:-} -L${z}/lib"
 grep -E '^#define WITH_LIBIDN2( 1)?$' _build/config.h >/dev/null \

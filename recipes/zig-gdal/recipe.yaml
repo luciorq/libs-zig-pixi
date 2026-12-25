@@ -28,16 +28,20 @@ package:
   version: ${{ version }}
 
 source:
-  # 3.12.4 (slice10 D291): 3.12.1, MXE's (Rtools45 6768), does not
-  # compile its PDF driver against zig-poppler 26.01 (GDAL #13668, in
-  # 3.12.2); md5 66d1f979ae0d6da722db12bce3e9099c as
-  # gdal-3.12.4.tar.xz.md5 on download.osgeo.org states
+  # 3.13.4, off the 3.12 series of slice10 D291 (3.12.4; 3.12.1, MXE's
+  # Rtools45 6768, does not compile its PDF driver against zig-poppler
+  # 26.01, GDAL #13668): the security fixes of the netCDF and HDF4
+  # drivers, CVE-2026-49014 (netCDF scanForGeometryContainers stack
+  # overflow, after 3.12.4) and CVE-2026-155199 (HDF-EOS EHgetmetavalue
+  # out-of-bounds write), in 3.13.4 only; md5
+  # 8a1c1327d2a87457b482c02662226c7c as gdal-3.13.4.tar.xz.md5 on
+  # download.osgeo.org states
   # a second source (slice8 S8-F10, D237): the GitHub release asset is
   # the same file (sha256 checked)
   - url:
       - https://download.osgeo.org/gdal/${{ version }}/gdal-${{ version }}.tar.xz
       - https://github.com/OSGeo/gdal/releases/download/v${{ version }}/gdal-${{ version }}.tar.xz
-    sha256: 813094498c17522ac42821a5ea1ea783d8326c0adf286cce86a949038bd09198
+    sha256: 25a42ef83b89f24686aea4f6ef83c245c507100a3733543512dad468209d819b
     patches:
       # no install prefix compiled into libgdal.a (INST_DATA, SYSCONFDIR,
       # INSTALL_PLUGIN_FULL_DIR, GDAL_PREFIX): it would be the
@@ -48,14 +52,22 @@ source:
       # GDAL's internal libtiff keeps TIFFInitZSTD under its own name, which
       # zig-libtiff (in zig-poppler's closure) defines too (slice10 S10-F8)
       - 0002-rename-internal-libtiff-zstd-codec.patch
+      # CVE-2026-159329, fixed upstream for 3.14 only: the netCDF driver's
+      # CloneVariableContent stack overflow (the patch says why)
+      - 0003-netcdf-clone-variable-dim-ids.patch
+      # twelve external symbols of GDAL 3.13.4's internal libtiff that its
+      # rename header misses; zig-libtiff 4.7.2 defines nine of them
+      # (slice12 S12-F25)
+      - 0004-rename-internal-libtiff-new-symbols.patch
   # the package test (tests/pkgtest2.zig, tests/smoke/gdal.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  # 0: 3.12.4 with B7 step 1, the external format libraries (slice10
-  # D290, D291)
+  # 0: 3.13.4 (CVE-2026-49014, CVE-2026-155199) with patch 0003
+  # (CVE-2026-159329), on zig-netcdf 4.10.1; 3.12.4 build 0 had B7 step
+  # 1, the external format libraries (slice10 D290, D291)
   number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:

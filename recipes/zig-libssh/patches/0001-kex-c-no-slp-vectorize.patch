@@ -1,0 +1,25 @@
+Build kex.c with -fno-slp-vectorize. zig 0.17.1's clang (LLVM 22.1.8)
+packs four of ssh_generate_session_keys' six `== NULL` tests (IV,
+enckey, intkey, both directions) into one <4 x ptr> compare. The lane
+order the SLP vectorizer gives that vector follows heap addresses inside
+clang (the IR before the pass is the same, after it the insertelement
+lanes come in one of two orders). With ASLR off (zig-toolchain, slice8
+D270) the order is still a function of the whole compile input, path
+strings included: a build directory one character longer can flip it,
+so kex.c.o came out as one of two objects (slice12 S12-F8). No other
+libssh object differs that way. Without the vectorizer the tests stay
+scalar, and the object is the same with ASLR on or off.
+
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -306,6 +306,10 @@
+ target_compile_options(ssh
+                        PRIVATE
+                            ${DEFAULT_C_COMPILE_FLAGS})
++# kex.c without the SLP vectorizer: its lane order for
++# ssh_generate_session_keys' NULL checks follows heap addresses,
++# which move with the compile input (path lengths included)
++set_source_files_properties(kex.c PROPERTIES COMPILE_OPTIONS "-fno-slp-vectorize")
+ if (CYGWIN)
+     target_compile_definitions(ssh PRIVATE _GNU_SOURCE)
+ endif ()

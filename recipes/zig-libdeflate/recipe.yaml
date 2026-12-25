@@ -5,6 +5,9 @@
 # zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7 D168):
 # lib/libdeflate.a, include/libdeflate.h, lib/pkgconfig/libdeflate.pc
 # (closed, relocatable), lib/cmake/libdeflate/, licenses/libdeflate/.
+# 1.27 (slice12): C11 (CMAKE_C_STANDARD 11; C11 atomics for the CPU
+# feature cache), faster (de)compression with the same output, size
+# checks; no CVE.
 context:
   version: ${{ libdeflate_version }}
   # zig's -target (with the floor on linux and macOS, slice7 D171) and the
@@ -19,14 +22,14 @@ package:
 
 source:
   - url: https://github.com/ebiggers/libdeflate/archive/refs/tags/v${{ version }}.tar.gz
-    sha256: d11473c1ad4c57d874695e8026865e38b47116bbcb872bfc622ec8f37a86017d
+    sha256: ba2050017be82bac2b18b0bb0e27f1991fc2365cbe5ad5582e05371c617ab1cb
   # the package test (tests/pkgtest2.zig, tests/smoke/libdeflate.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 3
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

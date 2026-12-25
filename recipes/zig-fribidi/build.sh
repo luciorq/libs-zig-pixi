@@ -12,6 +12,19 @@ zig_bin="${ZIG_BIN:-}"; v=$("${zig_bin:-zig}" version)
 echo "zig-fribidi: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin:-zig}"))"
 [ "$v" = "${ZIG_VERSION}" ] || { echo "zig-fribidi: zig is $v, variants.yaml says ${ZIG_VERSION}" >&2; exit 1; }
 
+# The 1.0.18 tarball carries stale generated tables in lib/ (the
+# *.tab.i files and fribidi-unicode-version.h of 2022-04-19, Unicode
+# 14.0.0; git tracks none of them but arabic-misc.tab.i). lib/'s sources
+# include them with quotes, so lib/'s copies win over gen.tab's build
+# output: the library would carry Unicode 14.0.0 tables and version
+# string while the installed fribidi-unicode-version.h says 18.0.0
+# (gen.tab/unidata). Removed, the library is built from gen.tab's tables
+# (tests/smoke/fribidi-v2.c compares the library's Unicode version with
+# the header's).
+rm -f lib/bidi-type.tab.i lib/joining-type.tab.i lib/arabic-shaping.tab.i \
+  lib/mirroring.tab.i lib/brackets.tab.i lib/brackets-type.tab.i \
+  lib/fribidi-unicode-version.h
+
 # gen.tab/ builds the Unicode table generators for the build machine
 # (native: true) and runs them. A native file names `zig cc` as the build
 # machine's C compiler, as `zig-toolchain configure` sets CC_FOR_BUILD:

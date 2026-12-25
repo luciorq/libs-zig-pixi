@@ -84,18 +84,19 @@ int main(void) {
   u_getVersion(v);
   u_versionToString(v, vs);
   printf("ICU %s\n", vs);
-  /* de: "Äz" > "Af" (Ä is A plus an accent); phonebook: Ä is AE, so < */
+  /* de: "\u00c4z" > "Af" (U+00C4 is A plus an accent); phonebook: U+00C4
+     is AE, so < */
   check("de", "de", "\xC3\x84z", "Af", 1);
   check("de@collation=phonebook", "de@collation=phonebook", "\xC3\x84z", "Af", -1);
-  /* sv: ö after z; root: ö with o, before z */
+  /* sv: U+00F6 after z; root: U+00F6 with o, before z */
   check("sv", "sv", "\xC3\xB6" "a", "zz", 1);
   check("root", "root", "\xC3\xB6" "a", "zz", -1);
-  /* ja: kanji in JIS X 0208 order, 亜 (889F) before 一 (88EA); root
-     (radical-stroke): 一 before 亜 */
+  /* ja: kanji in JIS X 0208 order, U+4E9C (889F) before U+4E00 (88EA);
+     root (radical-stroke): U+4E00 before U+4E9C */
   check("ja", "ja", "\xE4\xBA\x9C", "\xE4\xB8\x80", -1);
   check("root", "root", "\xE4\xBA\x9C", "\xE4\xB8\x80", 1);
-  /* zh (pinyin): 阿 (a) before 中 (zhong); root: 中 (radical 2) before
-     阿 (radical 170) */
+  /* zh (pinyin): U+963F (a) before U+4E2D (zhong); root: U+4E2D (radical
+     2) before U+963F (radical 170) */
   check("zh", "zh", "\xE9\x98\xBF", "\xE4\xB8\xAD", -1);
   check("root", "root", "\xE9\x98\xBF", "\xE4\xB8\xAD", 1);
   if (fails) return 1;

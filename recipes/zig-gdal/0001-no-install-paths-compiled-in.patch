@@ -14,7 +14,7 @@ diff -ru a/cmake/template/cpl_config.h.in b/cmake/template/cpl_config.h.in
 diff -ru a/gcore/CMakeLists.txt b/gcore/CMakeLists.txt
 --- a/gcore/CMakeLists.txt
 +++ b/gcore/CMakeLists.txt
-@@ -92,11 +92,7 @@
+@@ -120,11 +120,7 @@
  if (NOT DEFINED GDAL_RESOURCE_PATH)
    message(FATAL_ERROR "GDAL_RESOURCE_PATH not set")
  endif ()

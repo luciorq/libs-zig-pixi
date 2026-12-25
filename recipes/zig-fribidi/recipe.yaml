@@ -5,7 +5,12 @@
 # zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7 D168):
 # lib/libfribidi.a, include/fribidi/, lib/pkgconfig/fribidi.pc (meson's,
 # -DFRIBIDI_LIB_STATIC in Cflags on Windows, closed and relocatable),
-# licenses/fribidi/.
+# licenses/fribidi/. 1.0.18, not Rtools45's 1.0.16 (slice12): fixes
+# without CVE ids, a stack buffer overflow in charset table parsing and an
+# out-of-bounds read on trailing '_' (1.0.17); an out-of-bounds write in
+# fribidi_remove_bidi_marks, unchecked allocations, an out-of-bounds read
+# in the CapRTL decoder where char is unsigned (aarch64), quadratic time
+# on nested isolates (1.0.18). Same 1.0.x ABI; Unicode 18.0 data.
 context:
   version: ${{ fribidi_version }}
   # zig's -target (with the floor on linux and macOS, slice7 D171) and the
@@ -20,14 +25,14 @@ package:
 
 source:
   - url: https://github.com/fribidi/fribidi/releases/download/v${{ version }}/fribidi-${{ version }}.tar.xz
-    sha256: 1b1cde5b235d40479e91be2f0e88a309e3214c8ab470ec8a2744d82a5a9ea05c
-  # the package test (tests/pkgtest2.zig, tests/smoke/fribidi.c), for
+    sha256: 1de5e8073d035388b71d0b2d452b1da1f8caeea8a7702997b401fe1b6250727f
+  # the package test (tests/pkgtest2.zig, tests/smoke/fribidi-v2.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 5
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -81,13 +86,14 @@ tests:
   # otherwise; meson.build adds it only there, build.sh); the
   # relocated .pc resolves to existing paths, no absolute prefix in it, no
   # build path in libfribidi.a, no dllexport directive, and
-  # tests/smoke/fribidi.c links (and runs where the host has the target's
-  # OS and arch: mixed Hebrew/Latin text reordered to visual order, the
-  # version; on linux it also links into a shared object). One
+  # tests/smoke/fribidi-v2.c links (and runs where the host has the
+  # target's OS and arch: mixed Hebrew/Latin text reordered to visual
+  # order, the library version against the header's; on linux it also
+  # links into a shared object). One
   # plain command for bash (linux) and cmd.exe (Windows).
   - script:
       content:
-        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport ${{ "--require -DFRIBIDI_LIB_STATIC " if target_platform in ["win-64", "win-arm64"] else "" }}${{ zt }} fribidi zig-libs-tests/smoke/fribidi.c
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport ${{ "--require -DFRIBIDI_LIB_STATIC " if target_platform in ["win-64", "win-arm64"] else "" }}${{ zt }} fribidi zig-libs-tests/smoke/fribidi-v2.c
       # the zig that built the package, for the smoke links (slice8
       # D250): rattler-build test passes no other caller variable
       secrets:
@@ -95,7 +101,7 @@ tests:
     files:
       source:
         - zig-libs-tests/pkgtest2.zig
-        - zig-libs-tests/smoke/fribidi.c
+        - zig-libs-tests/smoke/fribidi-v2.c
     requirements:
       build:
         - zig ==${{ zig }}

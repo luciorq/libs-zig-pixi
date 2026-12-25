@@ -38,7 +38,9 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  # 0 -> 1 (slice12): win-64 nasm objects without a COFF time stamp,
+  # through zig-toolchain 0.4.0 _6 (S12-F10)
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
