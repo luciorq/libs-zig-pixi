@@ -878,22 +878,41 @@ check-alignment with CI's --expect=win-64,win-arm64 rc=0, 383 new (the
 plan's 382 and zig-toolchain 0.4.0 _6), 194 already published (every
 rebuild's whole-file sha256 differs, so --skip-existing keeps universe's).
 
+**S12-F29 V (PR 61 CI run 52746409623 at 02ae103, both legs,
+2026-12-30).** The run (12:06Z to 18:35Z) concluded success: plan, both
+toolchain jobs, 12 cross-a and 12 cross jobs, alignment and the 24 test
+jobs passed; publish skipped (pull request). Each test job's summary
+line reads "0 failed", and the tested counts are the plan's on both
+legs: linux-64 65, linux-aarch64, osx-64 and osx-arm64 64, win-64 and
+win-arm64 63. No warning annotation. r-consumer win-64 and win-arm64
+failed with the S12-F28 solve error (r-zig-slim _18, zig-zstd
+<1.6.0a0) and, report-only since D434, did not fail the run; main has no
+branch protection or ruleset, so no check is required.
+Payloads by info/paths.json sha256 (b12-cmp.py, b12-cmp2.py):
+- default leg against run 52624426555 (5674e0d): every package identical
+  except zig-unixodbc on linux-64 and linux-aarch64 (unixodbc_conf.h
+  only, D436) and zig-netcdf on six subdirs (new build strings, D435).
+- default leg against tree C (omega): zig-netcdf on six subdirs and
+  zig-unixodbc on four identical, same file names. D435 and D436 are
+  verified on CI.
+- conda-forge-zig leg against default leg: every package differs (65,
+  64, 64, 64, 63, 63; zig-poppler-data in its provenance file only).
+  Expected: the provenance file names the zig binary, and conda-forge's
+  clang ident is in every object (S8-F21; slice8 notes the same for
+  #33's run). The leg is never published (D250).
+
 ## Not verified
 
-State 2026-12-30.
+State 2026-12-30, after S12-F29.
 
 - r-consumer (D434): no R package is built against slice12's libraries
   until r-zig relocks against them on universe; r-consumer then pins that
   build and is required again.
-- The tree C fixes (D435, D436) are verified on omega only; the push
-  re-runs CI, which rebuilds zig-netcdf (new build strings) and
-  zig-unixodbc.
 - Native runs beyond the CI smokes (S12-F28): a mariadb-connector-c TLS
   connection to a server, and the libpsl, libdeflate and libarchive
   Windows code paths their smokes do not reach.
-- The gated conda-forge-zig leg has not run on PR 61 (the
-  `conda-forge-zig` label).
-- The publish job's D426 condition runs only on main.
+- The publish job's D426 condition (and D434's 'failure' alternative)
+  runs only on main.
 - CVE and advisory ids in the decision rows come from the update agents'
   reading of upstream release notes; a second reviewer re-checked the
   sha256s and the patches, not every advisory id.
