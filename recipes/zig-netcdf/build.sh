@@ -104,7 +104,9 @@ C
 esac
 h5libs=$(pkg-config --libs hdf5_hl hdf5)
 echo "zig-netcdf: HDF5 closure for the configure checks: ${h5libs}"
+# NC_M4: the declared m4 (recipe.yaml), never one CMake finds in /usr/bin
 CFLAGS="${CFLAGS} ${ncflags}" cmake -S . -B _build ${CMAKE_ARGS} \
+  "-DNC_M4=${BUILD_PREFIX}/bin/m4" \
   -DBUILD_SHARED_LIBS=OFF \
   -DNETCDF_FIND_SHARED_LIBS=OFF \
   -DNETCDF_ENABLE_DLL=OFF \
@@ -159,6 +161,10 @@ for f in BYTERANGE S3 S3_AWS S3_INTERNAL PARALLEL PARALLEL4 PNETCDF ZSTD BLOSC; 
 done
 
 cmake --build _build
+# attr.c generated from attr.m4 (its NC_MAX_NAME bound), not the stale
+# shipped copy
+grep -q 'copy_len' _build/libsrc/attr.c \
+  || { echo "zig-netcdf: _build/libsrc/attr.c is not generated from attr.m4" >&2; exit 1; }
 cmake --install _build
 
 rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib "$z"/lib/*.so* "$z"/lib/*.dylib

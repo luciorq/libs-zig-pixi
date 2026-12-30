@@ -34,10 +34,18 @@ z="${ZIG_LIBS_PREFIX}"
 # zig-libltdl's compiled-in system path).
 # --disable-readline: only isql uses it, and no program is shipped. The
 # bundled drivers and driver setup libraries are off by default.
+# LT_DLSEARCH_PATH in the installed unixodbc_conf.h: on linux libtool's
+# probe reads the BUILD machine's /etc/ld.so.conf (CI's runner and omega
+# gave different packages, S12-F28), so it gets libtool's generic linux
+# value, as zig-libltdl does; macOS reads no build-machine file.
+case "${target_platform}" in
+  linux-*) dls=(lt_cv_sys_dlsearch_path="/lib /usr/lib") ;;
+  *) dls=() ;;
+esac
 mkdir -p _build && cd _build
 CFLAGS="-O2 ${CFLAGS}" zig-toolchain configure ../configure \
   --disable-readline --disable-editline \
-  CPPFLAGS="-I${z}/include" LDFLAGS="-L${z}/lib"
+  CPPFLAGS="-I${z}/include" LDFLAGS="-L${z}/lib" "${dls[@]}"
 grep -E '#define (HAVE_ICONV|ICONV_CONST|ASCII_ENCODING|UNICODE_ENCODING|SYSTEM_FILE_PATH|DEFLIB_PATH|SHLIBEXT|HAVE_LIBPTHREAD|HAVE_LIBDL|SIZEOF_LONG_INT|HAVE_LONG_LONG)' config.h || true
 # zig-libltdl, not the bundled copy: LIBLTDL is -lltdl and no convenience
 # libltdlc is part of the build

@@ -1092,6 +1092,11 @@ zig need (slice8 D250). This repo's r-consumer pinned `*_17` (slice8
 D251) and pins `*_18` since 2026-12-17, when r-zig deleted builds 15 to
 17 from universe (slice10 D289). Builds 18 and 19 are the only r-zig
 builds on universe (build 19 since 2026-12-21, on all six subdirs).
+r-consumer is report-only from slice12 on (slice12 D434): r-zig's run
+dependencies carry this repo's x.x run_exports (zig-zlib <1.4, zig-zstd
+<1.6, zig-harfbuzz <13) and its own zig-pcre2 10.47.* pin, so builds 18
+to 20 do not solve with slice12's libraries. r-consumer pins the first
+r-zig build relocked against them and is required again from then on.
 
 - rzig (`zigbuild/tools/rzig/environment.zig`), environment order: R's
   own env's `zig-libs/<triple>` (when it exists), R's env, the

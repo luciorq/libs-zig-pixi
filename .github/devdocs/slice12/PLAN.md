@@ -149,6 +149,9 @@ it):
 | D431 | unixODBC compiled-in config directory (S12-F23) | a * neutral /zig-libs/<dir>/etc (consumers set ODBCSYSINI/ODBCINI; ~/.odbcinst.ini and ~/.odbc.ini still read); b /etc; c relocatable | a, default (user may pick b) | the D185/D196 pattern; nothing from the build machine | default |
 | D432 | unixODBC .pc files (S12-F23) | a * written by the recipe: Requires libltdl (and iconv for odbc), thread library from upstream checked word by word, ulen from SIZEOF_LONG_INT; b patch upstream's | a, default (user mandate 2026-12-24) | upstream's odbcinstini variables name ${prefix}/etc, a directory the library never reads; ulen is empty in cross builds | default |
 | D433 | How to fix RUSTSEC-2026-0592 (url 2.5.8, GHSA-hrj5-67jp-wqp9) in zig-librsvg (S12-F26) | a * librsvg 2.63.5 (latest stable, url 2.5.9 upstream), build 0, crate list regenerated with pixi run crate-sources, patch 0002 dropped (upstream query-rustc.py now uses dict.fromkeys), capi --remap-path-prefix kept; b stay on 2.62.4 and override url to 2.5.9 in Cargo.lock (a local lock edit upstream never tested); c wait for a 2.62.5 | a, default (user mandate 2026-12-24) | upstream's own fix; 2.63.5 also carries S12-F7's .pc order fix, so one patch goes away; MSRV 1.92.0 is below rust 1.100.1; cost: a rendering change (EXIF orientation, 2.63.4) and a new x.x pin for dependents; the planned 2.62.4 build 1 is not built | default |
+| D434 | r-consumer when no published r-zig solves with this slice's libraries (S12-F28: r-zig-slim _18 and r-zig-base _19, and build 20, carry zig-zlib <1.4, zig-zstd <1.6, zig-harfbuzz <13, zig-pcre2 10.47.* and other x.x caps; r-zig can only relock against slice12 once it is on universe) | a report-only, and r-zig-pixi builds against PR 61's packages and runs its stress before the merge; b * report-only, no pre-check (job-level continue-on-error, the publish condition accepts 'failure'); c keep the old minor versions of the capped libraries; d keep it required, r-zig publishes first | b, user 2026-12-30 | a, c and d each either drop security releases or make the two repos wait on each other; r-zig-pixi preferred report-only (its message 2026-12-30). Exit: the first r-zig build relocked against slice12 is on universe, then r-consumer pins it and is required again (the D114/D116 pattern) | user |
+| D435 | zig-netcdf libsrc/*.c from the .m4 sources (S12-F28) | a * m4 ==1.4.21 (variants.yaml, as zig-gmp) in build, -DNC_M4=$BUILD_PREFIX/bin/m4, build.sh fails unless _build/libsrc/attr.c is generated; b patch the shipped attr.c with attr.m4's bound and keep CMake from finding m4 | a, default 2026-12-30 | upstream's CMake regenerates when it finds m4, and the shipped attr.c lacks attr.m4's NC_MAX_NAME bound; CI's packages already come from attr.m4 (/usr/bin/m4 on the runner) | default |
+| D436 | zig-unixodbc LT_DLSEARCH_PATH (S12-F28) | a * lt_cv_sys_dlsearch_path="/lib /usr/lib" on linux targets, as zig-libltdl's build.sh (the library D427 links); b leave libtool's probe of the build machine's /etc/ld.so.conf | a, default 2026-12-30 | the probe makes the installed unixodbc_conf.h depend on the build host, and gives linux-aarch64 the x86_64 host's directories | default |
 
 ## Findings
 
@@ -797,34 +800,100 @@ Consumer-visible: 2.63.4 applies EXIF orientation to embedded images
 embedded SVG at device resolution, 2.63.3 caps embedded raster images at
 512 MB unless RSVG_HANDLE_FLAG_UNLIMITED.
 
+**S12-F27 V (omega, 2026-12-29). pcre2 10.50 visibility on three
+subdirs.** Round A packages (zig-pcre2 10.50 _0: linux-64 c370bb9,
+osx-arm64 c372dca, win-64 e330ff9), libpcre2-8.a, llvm-nm and
+llvm-readelf/objdump 22: linux-64 88 public pcre2_* FUNC and 65 internal
+_pcre2_* (34 FUNC, 31 OBJECT), all GLOBAL HIDDEN; osx-arm64 the 88
+public and the 65 internal are private external (one non-external
+static data symbol, _pcre2_jit_compile_8.executable_allocator_is_working).
+A shared object linking libpcre2-8.a with one function f calling
+pcre2_compile and pcre2_code_free (zig 0.17.1 cc -shared -DPCRE2_STATIC,
+script b12-tools/b12-pcre2vis.sh in the slice12 scratch dir): linux-64
+.so dynamic symbols f only; osx-arm64 .dylib exports _f (and the linker's
+___dso_handle, __mh_dylib_header); win-64 .dll without dllexport exports
+f and three MinGW CRT helpers (_CRT_INIT, __mingw_module_is_dll,
+atexit: lld's MinGW auto-export leaves archive members out), with f
+dllexport'ed only f. No pcre2 symbol leaves a consumer's shared object
+on any of the three. COFF has no visibility; the other three subdirs
+use the same build.sh and toolchain flags.
+
+**S12-F28 V (PR 61 CI run 52624426555 and omega, 2026-12-30). CI,
+round B, reproducibility.** CI at 5674e0d: plan, toolchain, the six
+cross-a and six cross jobs, the twelve test jobs and alignment passed;
+the package tests that passed are the plan's lists: 64 recipes on
+linux-aarch64, osx-64 and osx-arm64, 65 on linux-64 (with zig-toolchain),
+63 on win-64 and win-arm64 (no zig-unixodbc, the D426 plan output). The
+native smokes in those test jobs cover the fontconfig fallback config
+(Windows) and font matching (linux, macOS), mariadb-connector-c's TLS
+library (OpenSSL 3) and every static client plugin, hdf5's native types
+including long double, poppler-data's Windows temp-file path (patch
+0003, no files left) and poppler rendering. r-consumer win-64 and
+win-arm64 failed at "Consumer env": r-zig-slim 4.6.2 _18 requires
+zig-zstd >=1.5.7,<1.6.0a0, and universe's 1.5.7 is excluded by strict
+channel priority (the run's channel holds zig-zstd 1.6.0). Universe's
+r-zig-slim _18 and r-zig-base _19 (win-arm64 repodata, 2026-12-30) also
+cap zig-zlib <1.4, zig-harfbuzz <13, zig-freetype <2.15, zig-fontconfig
+<2.18, zig-cairo <1.19, zig-pango <1.59, zig-libdeflate <1.26 (this
+repo's x.x run_exports carried into r-zig's run dependencies) and
+zig-pcre2 10.47.* (r-zig's own pin); r-zig build 20 locks the same
+versions (r-zig-pixi, 2026-12-30). Decision D434.
+Round B (omega, tree 5674e0d, all six subdirs in parallel on CPUs 0-39,
+2026-12-30): every recipe ok on every subdir, no failure; zig-gdal with
+patch 0004 built (445 s on linux-64).
+Payloads compared by info/paths.json sha256 per path (script
+b12-tools/b12-cmp.py in the slice12 scratch dir). Round A against round
+B: 244 identical (linux-64 87, osx-arm64 87, win-64 70); osx-arm64
+zig-imagemagick 2 differs only in svg.o's librsvg version constants
+(2.62.4 in round A's tree, 2.63.5 in round B's); round A's osx-arm64
+zig-libgifski file was truncated when omega went down. Round B against
+CI: all other packages identical on every subdir (63 per subdir), two
+differ:
+- zig-netcdf, all six subdirs: libnetcdf.a member attr.c.o
+  (NC3_inq_attname). 4.10.1's tarball ships libsrc/attr.c generated
+  from an older attr.m4: attr.m4 bounds the name copy by NC_MAX_NAME,
+  the shipped attr.c does not. libsrc/CMakeLists.txt (GEN_m4) generates
+  attr.c, ncx.c and putget.c when find_program finds m4 and uses the
+  shipped copies otherwise. CI's runner: "Found m4: /usr/bin/m4"; omega:
+  "m4 not found". CMake searches /usr/bin by itself, the gap fence.sh's
+  header names (the fence covers PATH lookups only). Decision D435.
+- zig-unixodbc, linux-64 and linux-aarch64: the installed
+  unixodbc_conf.h's LT_DLSEARCH_PATH, libtool's probe of the build
+  machine's /etc/ld.so.conf (omega: /usr/local/lib/x86_64-linux-gnu and
+  /usr/lib/x86_64-linux-gnu; CI's runner adds
+  /usr/lib/x86_64-linux-gnu/libfakeroot and /usr/lib32). Decision D436.
+A scan of every round B linux-64 and linux-aarch64 payload for those
+directories, libfakeroot and /home/luciorq found only zig-unixodbc, and
+/usr/lib32 in zig-cmake (CMake's own built-in search list).
+Tree C (5674e0d with D435 and D436), omega: zig-netcdf on six subdirs
+and zig-unixodbc on four built and passed their tests; the netcdf log
+says "Found m4: $BUILD_PREFIX/bin/m4". zig-netcdf's payloads are
+identical to CI's on all six subdirs (new build strings: m4 is in the
+hash). zig-unixodbc's LT_DLSEARCH_PATH is "/lib:/usr/lib" on both linux
+subdirs, the rest of its payload identical to CI's (same build strings:
+build.sh is not in the hash; nothing is published yet).
+`pixi run prepush` over tree C and the six output dirs (round B plus the
+tree C rebuilds): plan rc=0 (232 s), 382 new rows, no DIFFERS;
+check-alignment with CI's --expect=win-64,win-arm64 rc=0, 383 new (the
+plan's 382 and zig-toolchain 0.4.0 _6), 194 already published (every
+rebuild's whole-file sha256 differs, so --skip-existing keeps universe's).
+
 ## Not verified
 
-State 2026-12-25 ~15:30Z; omega (the build host) went offline at about
-05:55Z during the whole-set round A and was still offline at 15:30Z.
+State 2026-12-30.
 
-- Whole-set round A (the merged tree before librsvg 2.63.5, zig-unixodbc
-  and gdal patch 0004): linux-64 88 and osx-arm64 90 recipes ok, win-64
-  72, zig-gdal failed on two (S12-F25); the rest of the set did not run.
-  Round B (the final tree, payloads compared with round A), linux-aarch64,
-  osx-64 and win-arm64 whole sets, and `pixi run prepush` are still to
-  run.
-- zig-gdal with patch 0004 (the rename header itself was checked by a
-  compile of the internal libtiff, S12-F25), zig-librsvg 2.63.5 against the slice12
-  freetype/fontconfig/harfbuzz/libxml2, and zig-imagemagick 2 against
-  both.
-- Native runs (cross-built output only linked, not run): the fontconfig
-  2.18 fallback config on Windows and macOS, mariadb-connector-c 3.4
-  plugins and TLS, hdf5 1.12.3's Windows pregen H5Tinit.c, poppler 26.12's
-  Windows temp-file path for the compiled-in poppler-data, the libpsl,
-  libdeflate and libarchive Windows code paths.
-- pcre2 10.50's hidden public symbols: readelf on linux-64 only
-  (GLOBAL HIDDEN); macOS and Windows not looked at.
-- The build.yml and plan-recipes.py changes for a linux/macOS-only recipe
-  (D426) have not run on CI. plan-recipes.py ran on gamma over the final
-  tree (2026-12-25, `pixi run --locked plan`, rc=0 in 622 s): 382 new
-  rows, 188 same, no DIFFERS; 64 recipes, zig-unixodbc in the linux and
-  macOS lists and in none of the Windows lists. The `win` job output and
-  the build.yml gates are CI-only.
+- r-consumer (D434): no R package is built against slice12's libraries
+  until r-zig relocks against them on universe; r-consumer then pins that
+  build and is required again.
+- The tree C fixes (D435, D436) are verified on omega only; the push
+  re-runs CI, which rebuilds zig-netcdf (new build strings) and
+  zig-unixodbc.
+- Native runs beyond the CI smokes (S12-F28): a mariadb-connector-c TLS
+  connection to a server, and the libpsl, libdeflate and libarchive
+  Windows code paths their smokes do not reach.
+- The gated conda-forge-zig leg has not run on PR 61 (the
+  `conda-forge-zig` label).
+- The publish job's D426 condition runs only on main.
 - CVE and advisory ids in the decision rows come from the update agents'
   reading of upstream release notes; a second reviewer re-checked the
   sha256s and the patches, not every advisory id.

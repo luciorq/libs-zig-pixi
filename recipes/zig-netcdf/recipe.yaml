@@ -79,6 +79,12 @@ requirements:
     # pkg-config, which the build used to take from the host system
     # (slice10 S10-F30); exact: in the hash
     - pkgconf ==${{ pkgconf }}
+    # libsrc's attr.c, ncx.c and putget.c from their .m4 sources, as
+    # upstream's CMake does when it finds m4: 4.10.1's shipped attr.c
+    # lacks attr.m4's NC_MAX_NAME bound in NC3_inq_attname, and CMake
+    # took /usr/bin/m4 where a host had one (slice12 S12-F28); exact: in
+    # the hash
+    - m4 ==${{ m4 }}
   host:
     - zig-hdf5
     - zig-hdf4

@@ -666,12 +666,21 @@ jobs:
   # poppler) need under r-zig's conda-forge zig (slice8 D250, D251).
   # Pinned *_18 since 2026-12-17: r-zig deletes builds 15 to 17 from
   # universe (r-zig-pixi, run 50145071517; slice10 D289).
+  #
+  # Report-only since slice12 (slice12 PLAN.md D434, S12-F28): r-zig
+  # builds 18 to 20 carry this repo's x.x run_exports (zig-zlib <1.4,
+  # zig-zstd <1.6, zig-harfbuzz <13, zig-pcre2 10.47.*, ...), so they do
+  # not solve with slice12's libraries, and r-zig can only build against
+  # them once they are on universe. When an r-zig built against them is
+  # published: pin it, drop continue-on-error here and the 'failure'
+  # alternative in the publish job's condition.
   r-consumer:
     name: r-consumer ${{ matrix.subdir }}
     needs: [plan, cross]
     # the Windows legs' packages: none when plan selected only linux and
     # macOS recipes (zig-unixodbc, slice12 D426)
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.win == 'true' }}
+    continue-on-error: true
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     strategy:
@@ -928,7 +937,7 @@ jobs:
       needs.plan.result == 'success' && needs.toolchain.result == 'success' &&
       ((needs.plan.outputs.any == 'true' &&
         needs.cross.result == 'success' && needs.test.result == 'success' &&
-        (needs.r-consumer.result == 'success' ||
+        (needs.r-consumer.result == 'success' || needs.r-consumer.result == 'failure' ||
          (needs.plan.outputs.win != 'true' && needs.r-consumer.result == 'skipped')) &&
         needs.alignment.result == 'success') ||
        (needs.plan.outputs.any != 'true' &&
