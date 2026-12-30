@@ -32,7 +32,8 @@
 //!                               recipe puts first on PATH) the build env's nasm, the next
 //!                               `nasm` on PATH, run in the source's directory on its bare
 //!                               name, the -o/-MD/-MF/-I/-P paths made absolute first: no
-//!                               build path in the object (nasm.zig, slice10 D286)
+//!                               build path in the object (nasm.zig, slice10 D286); with
+//!                               --reproducible: no time stamp in a COFF object (slice12)
 //!
 //! <triple> is one of target.zig's GNU triples: x86_64-w64-mingw32,
 //! aarch64-w64-mingw32, x86_64-linux-gnu, aarch64-linux-gnu,

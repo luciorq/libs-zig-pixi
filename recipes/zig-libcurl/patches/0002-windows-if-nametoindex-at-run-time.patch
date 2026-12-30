@@ -1,0 +1,44 @@
+zig-libs (slice2 D128, Windows): curl 8.24.0's curl_setup.h defines
+HAVE_IF_NAMETOINDEX for every MinGW build, so lib/peer.c calls
+if_nametoindex (IPv6 zone names) directly and libcurl.a needs
+-liphlpapi; curl 8.18 loaded it from iphlpapi.dll at run time. This
+patch restores the run-time lookup in peer.c (LoadLibraryExA from
+System32 and GetProcAddress per call), so libcurl.a imports nothing from
+iphlpapi and links with Rtools45's system library list (R packages that
+hard-code it: Rhtslib). Not UWP; no effect on linux or macOS
+(USE_WINSOCK only).
+
+--- a/lib/peer.c
++++ b/lib/peer.c
+@@ -64,6 +64,31 @@
+ #include <iphlpapi.h>
+ #endif
+ 
++#if defined(HAVE_IF_NAMETOINDEX) && defined(USE_WINSOCK) && \
++  !defined(CURL_WINDOWS_UWP)
++/* zig-libs (slice2 D128): if_nametoindex from iphlpapi.dll at run time,
++   as curl 8.18 did, so libcurl.a imports nothing from iphlpapi and links
++   with Rtools45's system library list. 0 (no index) when the DLL or the
++   function is missing. Only a zone name that is not a number gets here. */
++typedef ULONG (WINAPI *zig_libs_if_nametoindex_fn)(PCSTR);
++
++static unsigned int zig_libs_if_nametoindex(const char *name)
++{
++  unsigned int idx = 0;
++  HMODULE h = LoadLibraryExA("iphlpapi.dll", NULL,
++                             LOAD_LIBRARY_SEARCH_SYSTEM32);
++  if(h) {
++    zig_libs_if_nametoindex_fn fn = (zig_libs_if_nametoindex_fn)
++      (void (*)(void))GetProcAddress(h, "if_nametoindex");
++    if(fn)
++      idx = (unsigned int)fn(name);
++    FreeLibrary(h);
++  }
++  return idx;
++}
++#define if_nametoindex(n) zig_libs_if_nametoindex(n)
++#endif
++
+ #include "curl_addrinfo.h"
+ #include "curl_trc.h"
+ #include "protocol.h"

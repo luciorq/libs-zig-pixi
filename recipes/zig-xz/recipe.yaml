@@ -1,7 +1,7 @@
 # zig-xz: liblzma from XZ Utils, static only, for Windows (win-64,
 # win-arm64), linux (linux-64, linux-aarch64) and macOS (osx-64,
 # osx-arm64), cross-built on linux with zig-toolchain through XZ Utils' own
-# CMake build: liblzma and, from build 2, the xz tool (slice8 D236; no
+# CMake build: liblzma and the xz tool (from 5.8.2 build 2, slice8 D236; no
 # xzdec, lzmadec, lzmainfo, unxz/xzcat links, scripts, docs or
 # translations). Installed under the private sub-prefix
 # zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7 D168):
@@ -25,15 +25,16 @@ package:
 
 source:
   - url: https://github.com/tukaani-project/xz/releases/download/v${{ version }}/xz-${{ version }}.tar.xz
-    sha256: 890966ec3f5d5cc151077879e157c0593500a522f413ac50ba26d22a9a145214
+    sha256: 753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2
   # the package test (tests/pkgtest2.zig, tests/smoke/xz-v2.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  # 2: the xz tool in bin/ (slice8 D236)
-  number: 4
+  # 0: xz 5.8.5, a security release (variants.yaml, slice12); 5.8.2
+  # build 2 added the xz tool in bin/ (slice8 D236)
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   # bin/xz is static with no run path (build.sh), and rattler-build's
   # Mach-O relinking needs install_name_tool, which the linux build machine

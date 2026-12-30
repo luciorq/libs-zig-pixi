@@ -9,14 +9,15 @@
    and mysql_real_escape_string. No network; prints OK. The plugins: the
    Windows build also has auth_gssapi_client (SSPI), pvio_npipe and
    pvio_shmem; linux and macOS have no GSSAPI (krb5) and no named pipes
-   or shared memory transport. tests/smoke/mariadb.c is the Windows-only
+   or shared memory transport. 3.4 (slice12) also has parsec and the zlib
+   compression plugin. tests/smoke/mariadb.c is the Windows-only
    predecessor (published Windows packages carry it, slice7 BRIEF). */
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
-/* mysql/plugin_auth_common.h uses SOCKET and HANDLE without including
-   their headers on Windows: a client of the plugin API includes them
-   first */
+/* mysql/plugin_auth_common.h (3.2; mysql/plugin_auth.h in 3.4) uses
+   Windows types (HANDLE) without including their headers on Windows: a
+   client of the plugin API includes them first */
 #ifdef _WIN32
 #include <winsock2.h>
 #include <windows.h>
@@ -71,6 +72,10 @@ int main(void) {
         {"dialog", MYSQL_CLIENT_AUTHENTICATION_PLUGIN},
         {"mysql_clear_password", MYSQL_CLIENT_AUTHENTICATION_PLUGIN},
         {"pvio_socket", MARIADB_CLIENT_PVIO_PLUGIN},
+#if MARIADB_PACKAGE_VERSION_ID >= 30400
+        {"parsec", MYSQL_CLIENT_AUTHENTICATION_PLUGIN},
+        {"zlib", MARIADB_CLIENT_COMPRESSION_PLUGIN},
+#endif
 #ifdef _WIN32
         {"auth_gssapi_client", MYSQL_CLIENT_AUTHENTICATION_PLUGIN},
         {"pvio_npipe", MARIADB_CLIENT_PVIO_PLUGIN},

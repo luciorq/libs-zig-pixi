@@ -12,7 +12,11 @@
 # include/{tiff,tiffconf,tiffio,tiffvers}.h, include/tiffio.hxx,
 # lib/pkgconfig/libtiff-4.pc (closed, relocatable, Requires: the codec
 # modules; C only, no C++ runtime), lib/pkgconfig/libtiffxx.pc (Requires:
-# libtiff-4; -ltiffxx -lc++), licenses/libtiff/.
+# libtiff-4; -ltiffxx -lc++), licenses/libtiff/. 4.7.2, not Rtools45's
+# 4.7.1 (slice12): library memory-safety fixes without CVE ids (heap
+# overflows in TIFFReadRGBAImage #787 and PixarLog #824, OJPEG/YCbCr
+# out-of-bounds writes #753 #796, use-after-free in TIFFGrowStrips,
+# uninitialised heap in JPEG #826 #892); no API/ABI break.
 context:
   version: ${{ libtiff_version }}
   # zig's -target (with the floor on linux and macOS, slice7 D171) and the
@@ -27,16 +31,14 @@ package:
 
 source:
   - url: https://download.osgeo.org/libtiff/tiff-${{ version }}.tar.xz
-    sha256: b92017489bdc1db3a4c97191aa4b75366673cb746de0dce5d7a749d5954681ba
-  # the package test (tests/pkgtest2.zig, tests/smoke/libtiff.c and
-  # libtiffxx.cpp), for
-  # tests.files below; the build does not use it
+    sha256: 4996f0c4f93094719b1ca5c6279b20e588773ba8a247533e486416fb662ddb88
+  # the package test (tests/pkgtest2.zig, tests/smoke/libtiff-v2.c and
+  # libtiffxx.cpp), for tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  # 1: libtiffxx added (slice5 D155), same version
-  number: 4
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -100,13 +102,14 @@ tests:
   # every codec's .pc through Requires (--require -l<n> for each); the
   # relocated .pc resolves to existing paths, no absolute prefix in it, no
   # build path in the archives, no C symbol defined in two archives of the
-  # closure, no dllexport directive, and tests/smoke/libtiff.c links (and
-  # runs where the host has the target's OS and arch: an RGB TIFF written
-  # and read back per codec; on linux it also links into a shared object).
+  # closure, no dllexport directive, and tests/smoke/libtiff-v2.c links
+  # (and runs where the host has the target's OS and arch: an RGB TIFF
+  # written and read back per codec, the library version against the
+  # header's; on linux it also links into a shared object).
   # One plain command for bash (linux) and cmd.exe (Windows).
   - script:
       content:
-        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -ljpeg --require -lwebp --require -lzstd --require -llzma --require -ldeflate --require -lz --forbid -lc++ ${{ zt }} libtiff-4 zig-libs-tests/smoke/libtiff.c
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -ljpeg --require -lwebp --require -lzstd --require -llzma --require -ldeflate --require -lz --forbid -lc++ ${{ zt }} libtiff-4 zig-libs-tests/smoke/libtiff-v2.c
       # the zig that built the package, for the smoke links (slice8
       # D250): rattler-build test passes no other caller variable
       secrets:
@@ -119,7 +122,7 @@ tests:
       # --forbid -lc++: libtiff-4.pc stays C-only with tiff-cxx on (D155)
       source:
         - zig-libs-tests/pkgtest2.zig
-        - zig-libs-tests/smoke/libtiff.c
+        - zig-libs-tests/smoke/libtiff-v2.c
         - zig-libs-tests/smoke/libtiffxx.cpp
     requirements:
       build:

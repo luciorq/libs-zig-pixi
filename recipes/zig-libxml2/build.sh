@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # libxml2's own autotools configure + make (D1), static only (D3), into the
 # sub-prefix (D2), through `zig-toolchain configure` (slice2 D104), on
-# zig-zlib, zig-xz and zig-libiconv from the host env (slice2 D125 B).
+# zig-zlib and zig-libiconv from the host env (slice2 D125 B; libxml2 2.15
+# has no lzma support, so no zig-xz).
 # Only the library, its headers and libxml-2.0.pc: not xmllint,
 # xmlcatalog, xml2-config, the CMake config, libxml.m4 or the docs.
 set -euo pipefail
@@ -14,8 +15,8 @@ echo "zig-libxml2: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin
 [ "$v" = "${ZIG_VERSION}" ] || { echo "zig-libxml2: zig is $v, variants.yaml says ${ZIG_VERSION}" >&2; exit 1; }
 
 z="${ZIG_LIBS_PREFIX}"
-# zlib and lzma: configure asks pkg-config (the build env's pkgconf,
-# PKG_CONFIG_LIBDIR the sub-prefix) and so writes `Requires: zlib liblzma`
+# zlib: configure asks pkg-config (the build env's pkgconf,
+# PKG_CONFIG_LIBDIR the sub-prefix) and so writes `Requires: zlib`
 # into libxml-2.0.pc. iconv: configure has no pkg-config lookup and links
 # -liconv itself, so the sub-prefix goes in CPPFLAGS/LDFLAGS (as plain
 # flags; --with-iconv=<dir> would write the absolute build path into the
@@ -23,15 +24,16 @@ z="${ZIG_LIBS_PREFIX}"
 # comes first, so configure's iconv_open probe without -liconv fails (the
 # header renames it libiconv_open) and the one with -liconv succeeds;
 # libxml2.a then calls libiconv_*, never glibc's or libSystem's iconv.
-# Each missing library silently turns its option off, so the check
-# below fails the build instead. --without-python: configure would find the
-# build machine's python and build the bindings; --without-icu is the
-# default, said explicitly (slice2 D125).
+# A missing zlib or iconv fails configure; the check below makes sure
+# both are on. --without-python: configure would find the
+# build machine's python and build the bindings; --without-icu and
+# --without-http (the removed HTTP client's ABI stubs) are the defaults,
+# said explicitly (slice2 D125).
 mkdir -p _build && cd _build
 CFLAGS="-O2 ${CFLAGS}" zig-toolchain configure ../configure \
-  --with-zlib --with-lzma --with-iconv --without-icu --without-python \
+  --with-zlib --with-iconv --without-icu --without-http --without-python \
   CPPFLAGS="-I${z}/include" LDFLAGS="-L${z}/lib"
-for opt in ZLIB LZMA ICONV; do
+for opt in ZLIB ICONV; do
   grep -E "^WITH_${opt} = 1$" Makefile >/dev/null \
     || { echo "zig-libxml2: ${opt} support not enabled (see config.log)" >&2; exit 1; }
 done
@@ -49,18 +51,18 @@ cd ..
 rm -f "$z"/lib/*.la "$z"/lib/*.so* "$z"/lib/*.dylib
 
 # libxml-2.0.pc: a static-only configure already folds the private fields
-# into Requires (zlib liblzma) and Libs (-liconv; on Windows -lws2_32 for
-# nanohttp and nanoftp; on linux and macOS -lm: configure finds dlopen and
-# pthread_join in zig's libc, so no -ldl or -lpthread), and on Windows puts
+# into Requires (zlib) and Libs (-liconv; on Windows -lbcrypt for the
+# random seed; on linux and macOS -lm: configure finds dlopen and
+# pthread_create in zig's libc, so no -ldl or -lpthread), and on Windows puts
 # -DLIBXML_STATIC in Cflags (xmlexports.h dllimports every symbol without
 # it; on linux and macOS it does not read the macro and configure does not
 # write it). iconv goes into Requires too:
 # libxml/encoding.h includes <iconv.h>, which sits in include/, not in
 # include/libxml2/ (Cflags' only -I); iconv.pc's Cflags brings it.
 pcf="$z/lib/pkgconfig/libxml-2.0.pc"
-grep -E '^Requires: +zlib liblzma *$' "$pcf" >/dev/null \
+grep -E '^Requires: +zlib *$' "$pcf" >/dev/null \
   || { echo "zig-libxml2: unexpected Requires in libxml-2.0.pc:" >&2; cat "$pcf" >&2; exit 1; }
-sed -i -E 's/^Requires: +zlib liblzma *$/Requires: zlib liblzma iconv/' "$pcf"
+sed -i -E 's/^Requires: +zlib *$/Requires: zlib iconv/' "$pcf"
 zig-toolchain close-pc "$pcf"
 install -Dm644 Copyright "$z/licenses/libxml2/Copyright"
 

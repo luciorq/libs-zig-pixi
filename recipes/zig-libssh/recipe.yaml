@@ -9,6 +9,8 @@
 # lib/pkgconfig/libssh.pc (closed, relocatable, Requires: libcrypto zlib,
 # -DLIBSSH_STATIC in Cflags), licenses/libssh/.
 context:
+  # 0.11.5, the newest 0.11 release: a security update (slice12; the CVE
+  # ids in variants.yaml; Rtools45 build 6768 has 0.11.3)
   version: ${{ libssh_version }}
   # zig's -target (with the floor on linux and macOS, slice7 D171) and the
   # sub-prefix directory (without it)
@@ -26,17 +28,20 @@ package:
 
 source:
   - url: https://www.libssh.org/files/${{ minor }}/libssh-${{ version }}.tar.xz
-    sha256: 7d8a1361bb094ec3f511964e78a5a4dba689b5986e112afabe4f4d0d6c6125c3
+    sha256: 6898ba9dd836d618b71dc7a4bb786a502c173cef5cafbf20fe5e0567ba4ea30c
+    patches:
+      # kex.c with -fno-slp-vectorize: the SLP vectorizer's lane order in
+      # ssh_generate_session_keys follows heap addresses, which move with
+      # the compile input (path lengths) even with ASLR off (slice12
+      # S12-F8; slice8 S8-F59)
+      - patches/0001-kex-c-no-slp-vectorize.patch
   # the package test (tests/pkgtest2.zig, tests/smoke/libssh.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  # 2 -> 3 (slice8 D273, user B4): rebuilt with zig-toolchain's fixed
-  # address space (D270), so kex.c gets one register allocation per host
-  # (S8-F59: the published _2 has one of two)
-  number: 3
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

@@ -30,8 +30,8 @@ context:
   shlib: '${{ {"win-64": "libopenblas_zig.dll", "win-arm64": "libopenblas_zig.dll", "linux-64": "libopenblas_zig.so.0", "linux-aarch64": "libopenblas_zig.so.0", "osx-64": "libopenblas_zig.0.dylib", "osx-arm64": "libopenblas_zig.0.dylib"}[target_platform] }}'
   shcomp: '${{ {"win-64": "libopenblas_zig.dll.a", "win-arm64": "libopenblas_zig.dll.a", "linux-64": "libopenblas_zig.so", "linux-aarch64": "libopenblas_zig.so", "osx-64": "libopenblas_zig.dylib", "osx-arm64": "libopenblas_zig.dylib"}[target_platform] }}'
   # -ladvapi32 (the registry reads of patch 0002) in openblas.pc on
-  # win-arm64 only
-  winreq: ${{ "--require -ladvapi32 " if target_platform == "win-arm64" else "" }}
+  # win-arm64 only; no MSVC -defaultlib: word on Windows (slice11 S11-F4)
+  winreq: ${{ "--require -ladvapi32 " if target_platform == "win-arm64" else "" }}${{ "--forbid -defaultlib:advapi32 " if target_platform in ["win-64", "win-arm64"] else "" }}
 
 package:
   name: zig-openblas
@@ -51,7 +51,9 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 1
+  # 1 -> 2 (slice12): openblas.pc and openblas_zig.pc without
+  # -defaultlib:advapi32 on Windows (S12-F11)
+  number: 2
   string: zig_${{ hash }}_${{ build_number }}
   # the shared library needs system libraries only: no RPATH (rattler-build
   # would add $ORIGIN/../../../lib) and no prefix in a binary to replace
@@ -112,7 +114,8 @@ tests:
           - ${{ sub }}/bin/**
           - ${{ sub }}/share/**
   # tests/pkgtest2.zig (its header says what it checks): openblas.pc gives
-  # -lopenblas (and, on win-arm64, -ladvapi32); the relocated .pc resolves
+  # -lopenblas (and, on win-arm64, -ladvapi32; on Windows no
+  # -defaultlib:advapi32); the relocated .pc resolves
   # to existing paths, no build path in the archive, no dllexport
   # directive, no C symbol defined twice, and tests/smoke/openblas.c links
   # statically (and runs where the host has the target's OS and arch:

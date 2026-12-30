@@ -1,0 +1,30 @@
+Make the installed mysql/client_plugin.h compile outside the library's
+source tree. Since 3.3 it declares the compression plugin type
+(MARIADB_COMPRESSION_PLUGIN) with ma_compress_ctx from
+#include <ma_compress.h>, a header of the source tree that is not
+installed (nor is ma_sys.h, which it includes); a consumer that includes
+<mysql/client_plugin.h> (mysql_client_find_plugin, the plugin structs)
+stops at "fatal error: 'ma_compress.h' file not found" (3.4.12, and the 3.3
+and 3.4 branches as of 2026-12). In the source tree every file includes
+ma_global.h first, which defines _global_h; outside it ma_compress_ctx is
+an opaque struct, as ma_pvio.h already tests for ma_global.h (CONC-492)
+to build plugins outside the tree. Pointers only: the compression plugin
+struct keeps its layout.
+
+--- a/include/mysql/client_plugin.h
++++ b/include/mysql/client_plugin.h
+@@ -145,7 +145,14 @@
+   MYSQL_CLIENT_PLUGIN_HEADER
+ };
+ 
++/* zig-mariadb-connector-c: ma_compress.h (with ma_sys.h) is a header of
++   the library's source tree, not installed; outside it (no ma_global.h,
++   as ma_pvio.h's CONC-492 test) the compression context is opaque */
++#if defined(_global_h) || defined(MY_GLOBAL_INCLUDED)
+ #include <ma_compress.h>
++#else
++typedef struct st_ma_compress_ctx ma_compress_ctx;
++#endif
+ 
+ typedef struct st_mariadb_client_plugin_COMPRESS
+ {

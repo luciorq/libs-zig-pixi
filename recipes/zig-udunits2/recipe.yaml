@@ -31,7 +31,9 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 3
+  # 3 -> 4 (slice12): rebuilt against zig-expat 2.11.0 (published _3
+  # pins expat <2.8)
+  number: 4
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

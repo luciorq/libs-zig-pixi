@@ -9,7 +9,7 @@ in the fallback takes over the cache.
 
 --- a/src/fcxml.c
 +++ b/src/fcxml.c
-@@ -1327,7 +1327,9 @@
+@@ -1488,7 +1488,9 @@
      } else if (strcmp ((const char *)path, "WINDOWSUSERFONTDIR") == 0) {
  	path = buffer;
  	if (!(pSHGetFolderPathA && SUCCEEDED (pSHGetFolderPathA (NULL, /* CSIDL_LOCAL_APPDATA */ 28, NULL, 0, (char *)buffer)))) {
@@ -20,7 +20,7 @@ in the fallback takes over the cache.
  	    return NULL;
  	}
  	strcat ((char *)path, "\\Microsoft\\Windows\\Fonts");
-@@ -2279,7 +2281,8 @@
+@@ -2576,7 +2578,8 @@
  	size_t len;
  
  	if (!(pSHGetFolderPathA && SUCCEEDED (pSHGetFolderPathA (NULL, /* CSIDL_LOCAL_APPDATA */ 28, NULL, 0, szFPath)))) {

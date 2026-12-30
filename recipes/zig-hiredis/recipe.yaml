@@ -2,12 +2,13 @@
 # hiredis_ssl (TLS on zig-openssl), static only, for Windows (win-64,
 # win-arm64), linux (linux-64, linux-aarch64) and macOS (osx-64,
 # osx-arm64), cross-built on linux with zig-toolchain through hiredis's own
-# CMake build (slice4 D138, D140: Rtools45's 1.3.0, with hiredis_ssl as
-# Rtools45 ships it). Installed under the private sub-prefix
-# zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7 D168):
-# lib/libhiredis.a, lib/libhiredis_ssl.a, include/hiredis/*.h (with
-# adapters/), lib/pkgconfig/hiredis.pc, hiredis_ssl.pc (closed,
-# relocatable; hiredis_ssl Requires: hiredis libssl), licenses/hiredis/.
+# CMake build (slice4 D138, D140: Rtools45's 1.3 series, with hiredis_ssl
+# as Rtools45 ships it; 1.3.1, the series' security fix release,
+# slice12). Installed under the private sub-prefix zig-libs/<dir>/ (D2;
+# Library/zig-libs/ on Windows, slice7 D168): lib/libhiredis.a,
+# lib/libhiredis_ssl.a, include/hiredis/*.h (with adapters/),
+# lib/pkgconfig/hiredis.pc, hiredis_ssl.pc (closed, relocatable;
+# hiredis_ssl Requires: hiredis libssl), licenses/hiredis/.
 context:
   version: ${{ hiredis_version }}
   # zig's -target (with the floor on linux and macOS, slice7 D171) and the
@@ -23,9 +24,12 @@ package:
   version: ${{ version }}
 
 source:
-  # GitHub's tag archive (hiredis publishes no release asset)
+  # GitHub's tag archive (hiredis publishes no release asset). The v1.3.1
+  # tag keeps hiredis.h's HIREDIS_PATCH 0, so hiredis.pc says Version:
+  # 1.3.0 (upstream's; read.c's nesting depth and map count checks are
+  # the only library change from v1.3.0)
   - url: https://github.com/redis/hiredis/archive/refs/tags/v${{ version }}.tar.gz
-    sha256: 25cee4500f359cf5cad3b51ed62059aadfc0939b05150c1f19c7e2829123631c
+    sha256: ecdde75bcbc1918dd43ce9af4843b980cdcac87c2d8ac83c9801759451beb757
     patches:
       # ssl.c passes NULL as CertOpenSystemStore's integer hProv, an error
       # under clang's -Wint-conversion (the patch says why)
@@ -36,7 +40,7 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 4
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

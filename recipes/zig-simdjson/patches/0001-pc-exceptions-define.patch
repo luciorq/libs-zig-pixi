@@ -9,7 +9,7 @@ to SIMDJSON_THREADS_ENABLED.
 
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -303,6 +303,9 @@
+@@ -306,6 +306,9 @@
          set(PKGCONFIG_LIBS_PRIVATE "Libs.private: ${CMAKE_THREAD_LIBS_INIT}")
        endif()
      endif()

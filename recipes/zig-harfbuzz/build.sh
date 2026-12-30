@@ -16,7 +16,12 @@ echo "zig-harfbuzz: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bi
 # Every optional dependency off by name ('auto' would pick up whatever the
 # pkg-config path offers), freetype required. gdi and directwrite (Windows
 # shapers, off by default) stay off: they would add Windows system
-# libraries and, for DirectWrite, the C++ runtime.
+# libraries and, for DirectWrite, the C++ runtime. wasm (the WebAssembly
+# shaper, off by default) stays off too. raster, vector and gpu (15.x,
+# on by default: glyph rasterization, vector drawing and GPU libraries)
+# and their png and zlib dependencies are off: the package keeps
+# harfbuzz and harfbuzz-subset. --buildtype=release: HarfBuzz's
+# b_ndebug=if-release default (12.3.2 and later) defines NDEBUG.
 meson setup _build . \
   --cross-file "${ZIG_TOOLCHAIN_MESON_CROSS}" \
   --prefix="${ZIG_LIBS_PREFIX}" --libdir=lib \
@@ -25,7 +30,9 @@ meson setup _build . \
   -Dfreetype=enabled \
   -Dglib=disabled -Dgobject=disabled -Dcairo=disabled -Dchafa=disabled \
   -Dicu=disabled -Dgraphite=disabled -Dgraphite2=disabled \
-  -Dgdi=disabled -Ddirectwrite=disabled \
+  -Dgdi=disabled -Ddirectwrite=disabled -Dwasm=disabled \
+  -Dsubset=enabled -Draster=disabled -Dvector=disabled -Dgpu=disabled \
+  -Dgpu_demo=disabled -Dpng=disabled -Dzlib=disabled \
   -Ddocs=disabled -Dtests=disabled -Dintrospection=disabled \
   -Dutilities=disabled -Dbenchmark=disabled
 ninja -C _build -j"${CPU_COUNT:-2}"

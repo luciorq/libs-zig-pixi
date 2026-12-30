@@ -5,11 +5,10 @@ __builtin_setjmp, which clang rejects on aarch64 and for the sigjmp_buf type
 (slice2 PLAN.md S2-F27, D121).
 
 diff --git a/src/include/c.h b/src/include/c.h
-index c8ede08..e445524 100644
 --- a/src/include/c.h
 +++ b/src/include/c.h
-@@ -1360,15 +1360,15 @@ extern unsigned long long strtoull(const char *str, char **endptr, int base);
-  * so on that toolchain we cheat and use gcc's builtins.
+@@ -1378,15 +1378,15 @@
+  * If you change this, see also PG_PERL_TRY in plperl.h.
   */
  #ifdef WIN32
 -#ifdef __MINGW64__

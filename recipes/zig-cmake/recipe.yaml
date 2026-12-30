@@ -37,7 +37,10 @@ build:
   # 1 (slice10 D310): the bundled libraries' licence texts, no run
   # dependencies; 2 (D311): licenses/cmake/LINKED and the linked zig-*
   # packages' licences
-  number: 2
+  # 2 -> 3 (slice12): bin/cmake links curl, nghttp2, openssl, zlib,
+  # zstd, xz, expat, libarchive and libxml2 statically: rebuilt to carry
+  # their slice12 security releases (4.4.5 kept)
+  number: 3
   string: zig_${{ hash }}_${{ build_number }}
   # bin/cmake links no library of the env (static libc++ and zig-*
   # libraries; system libraries only), so nothing to relocate, and the

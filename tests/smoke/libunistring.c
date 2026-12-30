@@ -24,7 +24,7 @@ int main(void) {
     /* _libunistring_version: major << 16 | minor << 8 | subminor */
     printf("libunistring %d.%d.%d\n", _libunistring_version >> 16, (_libunistring_version >> 8) & 0xff,
            _libunistring_version & 0xff);
-    /* "Straße Ÿ" in UTF-8; an overlong sequence is invalid */
+    /* "Stra\u00dfe \u0178" in UTF-8; an overlong sequence is invalid */
     const uint8_t s[] = "Stra\xc3\x9f" "e \xc5\xb8";
     if (u8_check(s, sizeof s - 1) != NULL) { printf("FAIL: u8_check valid\n"); bad++; }
     const uint8_t overlong[] = "\xc0\xaf";
@@ -32,7 +32,7 @@ int main(void) {
 
     size_t n = 0;
     uint8_t *f = u8_casefold(s, sizeof s - 1, NULL, NULL, NULL, &n);
-    /* ß folds to "ss", Ÿ (U+0178) to ÿ (U+00FF) */
+    /* U+00DF folds to "ss", U+0178 to U+00FF */
     bad += same("casefold", f, n, "strasse \xc3\xbf");
     free(f);
 
@@ -41,7 +41,7 @@ int main(void) {
     bad += same("toupper", up, n, "STRASSE \xc5\xb8");
     free(up);
 
-    /* é precomposed (U+00E9) <-> e + U+0301 */
+    /* e acute precomposed (U+00E9) <-> e + U+0301 */
     const uint8_t nfc[] = "caf\xc3\xa9";
     n = 0;
     uint8_t *d = u8_normalize(UNINORM_NFD, nfc, sizeof nfc - 1, NULL, &n);
@@ -52,7 +52,7 @@ int main(void) {
     free(d);
     free(c);
 
-    /* the iconv bridge: "café" in ISO-8859-1 */
+    /* the iconv bridge: "caf\u00e9" in ISO-8859-1 */
     const char latin1[] = "caf\xe9";
     n = 0;
     uint8_t *u = u8_conv_from_encoding("ISO-8859-1", iconveh_error, latin1, 4, NULL, NULL, &n);

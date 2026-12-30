@@ -1,7 +1,8 @@
 # zig-lcms2: Little CMS 2 (colour management engine, MIT), static only,
 # for Windows (win-64, win-arm64), linux (linux-64, linux-aarch64) and
 # macOS (osx-64, osx-arm64), cross-built on linux with zig-toolchain
-# through lcms2's own meson build (slice5 D145, D146: Rtools45's 2.18).
+# through lcms2's own meson build (slice5 D145, D146; 2.20 over Rtools45's
+# 2.18 for its robustness fixes, slice12, variants.yaml).
 # The library alone: no utilities (jpgicc, tificc, linkicc, transicc,
 # psicc), so no libjpeg/libtiff; no fast-float or threaded plugins (GPL-3,
 # the core is MIT). Installed under the private sub-prefix
@@ -32,14 +33,15 @@ source:
   # the release asset (GitHub release lcms<version>; the same file as
   # sourceforge's lcms/<version>/lcms2-<version>.tar.gz)
   - url: https://github.com/mm2/Little-CMS/releases/download/lcms${{ version }}/lcms2-${{ version }}.tar.gz
-    sha256: ee67be3566f459362c1ee094fde2c159d33fa0390aa4ed5f5af676f9e5004347
+    sha256: 18ff5504fa9cc8a2b1f3591180d90ead16c8a2ea78e530523b46eab70e1ca6b9
   # the package test (tests/pkgtest2.zig, tests/smoke/lcms2-v2.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 3
+  # 0: 2.20 (slice12, variants.yaml)
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

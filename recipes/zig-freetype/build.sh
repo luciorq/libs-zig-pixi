@@ -14,13 +14,16 @@ echo "zig-freetype: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bi
 [ "$v" = "${ZIG_VERSION}" ] || { echo "zig-freetype: zig is $v, variants.yaml says ${ZIG_VERSION}" >&2; exit 1; }
 
 # FT_REQUIRE_*: a missing dependency fails the configure step instead of
-# quietly building without it.
+# quietly building without it. FT_DISABLE_HVF (2.15.0): no probe for
+# Apple's HVF scaler (hvf/Scaler.h and libhvf, an SDK component zig does
+# not have), so the configure step is the same on every target.
 cmake -S . -B _build ${CMAKE_ARGS} \
   -DFT_REQUIRE_ZLIB=ON \
   -DFT_REQUIRE_PNG=ON \
   -DFT_REQUIRE_BZIP2=ON \
   -DFT_REQUIRE_BROTLI=ON \
-  -DFT_DISABLE_HARFBUZZ=ON
+  -DFT_DISABLE_HARFBUZZ=ON \
+  -DFT_DISABLE_HVF=ON
 cmake --build _build
 cmake --install _build
 

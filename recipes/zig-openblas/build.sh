@@ -110,11 +110,15 @@ esac
 # library), written here: OpenBLAS's own has no prefix= line, which
 # close-pc needs to make it relocatable, and repeats its extralib words
 # ("-lm -lpthread -lm -lpthread"). The system libraries are OpenBLAS's
-# extralib, each once.
+# extralib, each once, without -defaultlib:<lib> (an MSVC linker word
+# OpenBLAS's Makefile adds on Windows, which zig's GNU-style driver does
+# not act on, as zig-lapack; slice11 S11-F4). win-64's archive imports
+# kernel32 names only (zig's default); win-arm64's -ladvapi32 (the
+# registry reads of patch 0002) comes from close-pc --libs below.
 pcf="$z/lib/pkgconfig/openblas.pc"
 [ -f "$pcf" ] || { echo "zig-openblas: no openblas.pc" >&2; exit 1; }
 cat "$pcf"
-extralib=$(sed -n 's/^extralib=//p' "$pcf" | tr ' ' '\n' | awk 'NF && !s[$0]++' | tr '\n' ' ' | sed 's/ $//')
+extralib=$(sed -n 's/^extralib=//p' "$pcf" | tr ' ' '\n' | sed '/^-defaultlib:/d' | awk 'NF && !s[$0]++' | tr '\n' ' ' | sed 's/ $//')
 echo "zig-openblas: extralib '${extralib}'"
 writepc() { # <file> <name> <library> <description>
   cat > "$1" <<EOF

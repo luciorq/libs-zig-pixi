@@ -43,7 +43,8 @@ source:
 
 build:
   # 2: no strchrnul call (macOS has it only from 15.4; 0001 patch, slice8 D240)
-  number: 4
+  # 4 -> 5 (slice12): ASCII smoke comments (S12-F11, slice10 S10-F36)
+  number: 5
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

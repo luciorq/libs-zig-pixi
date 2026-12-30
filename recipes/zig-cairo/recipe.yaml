@@ -54,7 +54,9 @@ source:
 
 build:
   # 4 (slice10 D319): cairo-gobject (libcairo-gobject.a, cairo-gobject.pc)
-  number: 4
+  # 4 -> 5 (slice12): rebuilt against zig-zlib 1.4, zig-freetype 2.15
+  # and zig-fontconfig 2.18 (published _4 pins the older series)
+  number: 5
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

@@ -53,6 +53,13 @@ export MACOSX_DEPLOYMENT_TARGET=13.0
 export CARGO_HOME="$SRC_DIR/.cargo-home" CARGO_NET_OFFLINE=true
 export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 CARGO_INCREMENTAL=0
 export RUSTFLAGS="--remap-path-prefix=$SRC_DIR=. --remap-path-prefix=$CARGO_HOME=/cargo -C debuginfo=0"
+# cargo-c hands rustc extra args for librsvg-c (rsvg_2) and its target
+# deps; on windows-gnu they hold -Wl,--output-def,<work dir>/...def.
+# cargo hashes extra args into -C extra-filename (the object names in
+# librsvg-2.a) unless they hold a --remap-path-prefix, as it skips
+# RUSTFLAGS; the capi rustflags below are such args (S11-F6, slice12)
+sed -i "/^name = \"rsvg_2\"\$/a rustflags = \"--remap-path-prefix=$SRC_DIR=.\"" librsvg-c/Cargo.toml
+grep -q '^rustflags = "--remap-path-prefix=' librsvg-c/Cargo.toml || { echo "zig-librsvg: librsvg-c/Cargo.toml has no capi rustflags" >&2; exit 1; }
 # the cargo config above is in the source root; cargo reads it from the
 # directory it runs in and its parents, and meson runs cargo in the build
 # directory under the source root

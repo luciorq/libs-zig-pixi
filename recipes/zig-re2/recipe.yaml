@@ -36,7 +36,9 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 3
+  # 3 -> 4 (slice12): rebuilt against zig-abseil 20250127.2 (published
+  # _3 pins 20250127.0)
+  number: 4
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

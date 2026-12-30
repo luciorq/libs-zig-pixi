@@ -251,8 +251,8 @@ if ("gsl" %in% pkgs) {
 # slice 2: zig-libpq (RPostgres, through zig-openssl)
 if ("RPostgres" %in% pkgs) {
   library(DBI)
-  chk("RPostgres: libpq 16.10 (PQlibVersion)", {
-    RPostgres:::client_version() == 160010L
+  chk("RPostgres: libpq 16.16 (PQlibVersion)", {
+    RPostgres:::client_version() == 160016L
   })
   chk("RPostgres: a refused connection is an error", {
     !dbCanConnect(RPostgres::Postgres(), host = "127.0.0.1", port = 1L,
@@ -353,7 +353,8 @@ if ("ragg" %in% pkgs) {
   })
 }
 
-# slice 2 libxml2 (D125 B): zig-libxml2 with zig-libiconv, zlib and lzma
+# slice 2 libxml2 (D125 B): zig-libxml2 with zig-libiconv and zlib (lzma
+# until 2.12.10; 2.15 removed it)
 if ("xml2" %in% pkgs) {
   chk("xml2: parse and XPath (libxml2)", {
     d <- xml2::read_xml("<a><b n='1'>x</b><b n='2'>y</b></a>")
@@ -619,16 +620,17 @@ if ("unigd" %in% pkgs) {
   }))
 }
 if ("pdftools" %in% pkgs) {
-  # zig-poppler 26.01.0 and zig-poppler-data (slice5): a PDF from R's own
-  # pdf() device, text, info and a rendered page
-  # (poppler 26.01.0 is zig-poppler's; pdftools' r-windows bundle is 26.08)
-  chk("pdftools: poppler 26.01.0 with data, text, info, render", local({
+  # zig-poppler 26.12.0 (slice12; 26.01.0 before) and zig-poppler-data
+  # (slice5): a PDF from R's own pdf() device, text, info and a rendered
+  # page (poppler 26.12.0 is zig-poppler's; pdftools' r-windows bundle is
+  # 26.08)
+  chk("pdftools: poppler 26.12.0 with data, text, info, render", local({
     f <- tempfile(fileext = ".pdf"); on.exit(unlink(f))
     pdf(f, width = 4, height = 3); plot.new(); text(0.5, 0.5, "zig libs"); dev.off()
     cfg <- pdftools::poppler_config()
     txt <- pdftools::pdf_text(f)
     img <- pdftools::pdf_render_page(f, dpi = 36)
-    if (identical(cfg$version, "26.01.0") && isTRUE(cfg$can_render) && grepl("zig libs", txt) &&
+    if (identical(cfg$version, "26.12.0") && isTRUE(cfg$can_render) && grepl("zig libs", txt) &&
         pdftools::pdf_info(f)$pages == 1L && all(dim(img)[2:3] == c(144L, 108L))) TRUE else c(cfg$version, txt, dim(img))
   }))
 }

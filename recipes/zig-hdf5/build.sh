@@ -23,7 +23,13 @@ zt="${ZIG_TOOLCHAIN_TARGET}"
 # build cannot run a target program, and an H5detect of the build machine
 # describes its own types (Windows: 4-byte long; macOS arm64: long double
 # is double), so the build uses H5detect's output for the target itself
-# (HDF5_USE_PREGEN), pregen/<dir>/H5Tinit.c:
+# (HDF5_USE_PREGEN), pregen/<dir>/H5Tinit.c. H5detect.c of 1.12.3 writes
+# the same file as 1.12.1's: the two differ in comments, in two copyright
+# lines of the generated file's header comment, and in an `#elif
+# H5_SIZEOF_LONG_DOUBLE != 0` that is `#else` now (the same branch on
+# every target here), so the files below, made with 1.12.1, stand for
+# 1.12.3 (slice12; gen-unix.sh run with 1.12.3 reproduces the unix ones
+# but for that header comment):
 # - Windows: byte for byte the H5Tinit.c.mingw64 and H5Tinit.c.aarch64 of
 #   Rtools45's MXE hdf5-2-platform-detection.patch (R-dev-web trunk
 #   WindowsBuilds/winutf8/ucrt3/toolchain_libs/mxe/src, r6263, Tomas
@@ -59,7 +65,7 @@ cp "${pregen}" _pregen/H5Tinit.c
 # result as a cache value (<VAR>, and <VAR>__TRYRUN_OUTPUT where the
 # output is read). The values are what each test program returns on the
 # target, from its source (config/cmake/ConversionTests.c,
-# config/cmake_ext_mod/HDFTests.c), the same on all six; MXE's and
+# config/cmake/HDFTests.c), the same on all six; MXE's and
 # Rtools45's hdf5.mk set the same ConversionTests, LFS and IOEO values
 # (for the last two items they differ, below):
 #   *_LDOUBLE_TO_LONG_SPECIAL, *_LONG_TO_LDOUBLE_SPECIAL: 1 (no): IBM
@@ -70,14 +76,18 @@ cp "${pregen}" _pregen/H5Tinit.c
 #   *_LDOUBLE_TO_LLONG_ACCURATE, *_LLONG_TO_LDOUBLE_CORRECT: 0 (yes): the
 #     tests fail only for that same double-double long double.
 #   *_DISABLE_SOME_LDOUBLE_CONV: 1 (no): ppc64le only (`uname -m`).
-#   *_NO_ALIGNMENT_RESTRICTIONS: 0 (yes): x86_64 and arm64 (Windows,
-#     linux, macOS) load and store unaligned (H5detect in every H5Tinit.c
-#     finds every ALIGN_g 1).
+#   *_NO_ALIGNMENT_RESTRICTIONS: none: 1.12.3's ConversionTests.c has no
+#     H5_NO_ALIGNMENT_RESTRICTIONS_TEST program any more (CMake still
+#     calls the check), so the test never compiles, cross or native, and
+#     H5_NO_ALIGNMENT_RESTRICTIONS stays undefined: H5Tvlen.c, its only
+#     reader, copies the user's hvl_t with memcpy instead of reading it
+#     in place (1.12.1 had it defined; x86_64 and arm64 load and store
+#     unaligned, H5detect finds every ALIGN_g 1).
 #   TEST_LFS_WORKS_RUN: set, as MXE does, only so that CMake skips the
 #     Linux large-file block, which cannot run its test (defined, the
 #     block adds no -D_FILE_OFFSET_BITS=64). HDF5's Windows I/O is 64-bit
 #     without it (H5win32defs.h: HDoff_t __int64, _lseeki64, _fstati64);
-#     on 64-bit linux off_t is 64-bit without the defines, and HDF5 1.12.1
+#     on 64-bit linux off_t is 64-bit without the defines, and HDF5 1.12.3
 #     calls no *64 function (H5_HAVE_LSEEK64/STAT64 are read nowhere in
 #     src/). macOS never enters the block.
 #   HAVE_IOEO: 0: InitOnceExecuteOnce (Vista and later); the check runs
@@ -90,13 +100,11 @@ cp "${pregen}" _pregen/H5Tinit.c
 #     values); MXE fails it ("unknown"). linux and macOS: "ll" (glibc
 #     reads "%I64d" as the I flag and width 64, "%l64d" is no
 #     conversion; hsize_t is unsigned long long).
-#   RUN_RESULT_VAR + pac_Cconftest.out: the C_RUN "maximum decimal
-#     precision for C" program writes "<DECIMAL_DIG>;<FLT128_DIG>;" to
-#     the build dir; DECIMAL_DIG is read from zig's float.h for the
-#     target (x86_64 21, aarch64 17 on Windows and macOS, 36 on linux),
-#     FLT128_DIG is 0: zig ships no quadmath.h (H5_HAVE_QUADMATH_H). Only
-#     the Fortran interface uses it (Rtools45 patches in "21;33;", its
-#     gcc's, for both arches).
+# The __float128 and _Quad sizes and the "maximum decimal precision for
+# C" C_RUN are Fortran-only checks since 1.12.3 (ConfigureChecks.cmake,
+# under HDF5_BUILD_FORTRAN): H5pubconf.h leaves H5_HAVE_FLOAT128 undefined
+# and H5_SIZEOF___FLOAT128, H5_SIZEOF__QUAD, H5_PAC_C_MAX_REAL_PRECISION
+# empty; no C or high-level source reads them.
 # H5_DEFAULT_PLUGINDIR, the filter plugin directory compiled into
 # libhdf5.a when HDF5_PLUGIN_PATH is unset: on Windows upstream's
 # "%ALLUSERSPROFILE%\hdf5\lib\plugin" (unchanged); on linux and macOS the
@@ -104,20 +112,19 @@ cp "${pregen}" _pregen/H5Tinit.c
 # upstream's /usr/local/hdf5/lib/plugin, so nothing is loaded from the
 # system unless HDF5_PLUGIN_PATH says so (as zig-openssl's OPENSSLDIR,
 # slice7 D186).
+# H5_HAVE_VASPRINTF (Windows): the link check finds MinGW-w64's vasprintf,
+# whose declaration stdio.h gives only under _GNU_SOURCE; 1.12.1's CMake
+# defined that for MinGW, 1.12.3's only for linux, and zig cc refuses the
+# undeclared call (H5E.c, H5Eint.c). Off: HDF5's own HDvasprintf
+# (H5system.c, on vsnprintf).
 case "${target_platform}" in
   win-*)
     llwidth='"I64"'
-    plugindir=() ;;
+    tcache=(-DH5_HAVE_VASPRINTF=0) ;;
   *)
     llwidth='"ll"'
-    plugindir=(-DH5_DEFAULT_PLUGINDIR="/zig-libs/${zt}/lib/hdf5/plugin") ;;
+    tcache=(-DH5_DEFAULT_PLUGINDIR="/zig-libs/${zt}/lib/hdf5/plugin") ;;
 esac
-mkdir -p _build
-dig=$(printf '#include <float.h>\nzig_hdf5_dig=DECIMAL_DIG\n' | "${CC}" -E -P -x c - \
-  | sed -n 's/^zig_hdf5_dig=\([0-9]*\)$/\1/p')
-case "$dig" in ''|*[!0-9]*) echo "zig-hdf5: DECIMAL_DIG for ${zt} is '${dig}'" >&2; exit 1 ;; esac
-printf '%s;0;' "$dig" > _build/pac_Cconftest.out
-
 cmake -S . -B _build ${CMAKE_ARGS} \
   -DONLY_SHARED_LIBS=OFF \
   -DBUILD_TESTING=OFF \
@@ -150,14 +157,10 @@ cmake -S . -B _build ${CMAKE_ARGS} \
   -DH5_LLONG_TO_LDOUBLE_CORRECT_RUN__TRYRUN_OUTPUT= \
   -DH5_DISABLE_SOME_LDOUBLE_CONV_RUN=1 \
   -DH5_DISABLE_SOME_LDOUBLE_CONV_RUN__TRYRUN_OUTPUT= \
-  -DH5_NO_ALIGNMENT_RESTRICTIONS_RUN=0 \
-  -DH5_NO_ALIGNMENT_RESTRICTIONS_RUN__TRYRUN_OUTPUT= \
   -DTEST_LFS_WORKS_RUN=0 \
   -DHAVE_IOEO_EXITCODE=0 \
   -DH5_PRINTF_LL_WIDTH="${llwidth}" \
-  "${plugindir[@]}" \
-  -DRUN_RESULT_VAR=0 \
-  -DRUN_RESULT_VAR__TRYRUN_OUTPUT= | tee _configure.log
+  "${tcache[@]}" | tee _configure.log
 grep -E '^#define H5_HAVE_FILTER_DEFLATE 1$' _build/src/H5pubconf.h >/dev/null \
   || { echo "zig-hdf5: deflate filter (zlib) not enabled (see _build/src/H5pubconf.h)" >&2; exit 1; }
 
@@ -165,8 +168,7 @@ grep -E '^#define H5_HAVE_FILTER_DEFLATE 1$' _build/src/H5pubconf.h >/dev/null \
 # sign, float field, byte order and struct alignment (offsetof after a
 # char, H5detect's COMP_ALIGNMENT) the file sets becomes a _Static_assert,
 # compiled with the build's compiler and H5pubconf.h. ALIGN_g (unaligned
-# access works) is a run-time fact; NO_ALIGNMENT_RESTRICTIONS above
-# says the same.
+# access works) is a run-time fact.
 awk -f "${RECIPE_DIR}/h5tinit-asserts.awk" _pregen/H5Tinit.c > _build/h5tinit_check.c
 grep -c _Static_assert _build/h5tinit_check.c
 "${CC}" ${CFLAGS} -std=c11 -Isrc -I_build/src -c _build/h5tinit_check.c -o _build/h5tinit_check.o

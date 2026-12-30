@@ -18,10 +18,13 @@ echo "zig-libheif: ZIG_BIN='${zig_bin}' zig version: $v ($(command -v "${zig_bin
 # SVT, kvazaar, uvg266, vvdec/vvenc, JPEG, OpenJPEG, OpenJPH, FFmpeg),
 # no libsharpyuv, no uncompressed codec, no examples, gdk-pixbuf loader,
 # tests, docs or fuzzers. The static defines: static-defines.cmake.
+# PLUGIN_DIRECTORY empty: its default, ${CMAKE_INSTALL_FULL_LIBDIR}/libheif,
+# goes into heif_version.h (LIBHEIF_PLUGIN_DIRECTORY) as the build's
+# absolute host prefix, unused without plugin loading (slice11 S11-F6).
 cmake -S . -B _build ${CMAKE_ARGS} \
   -DCMAKE_PROJECT_INCLUDE="$RECIPE_DIR/static-defines.cmake" \
   -DBUILD_SHARED_LIBS=OFF \
-  -DENABLE_PLUGIN_LOADING=OFF \
+  -DENABLE_PLUGIN_LOADING=OFF -DPLUGIN_DIRECTORY= \
   -DWITH_LIBDE265=ON -DWITH_LIBDE265_PLUGIN=OFF \
   -DWITH_X265=ON -DWITH_X265_PLUGIN=OFF \
   -DWITH_AOM_DECODER=ON -DWITH_AOM_DECODER_PLUGIN=OFF \
@@ -43,6 +46,22 @@ cmake --install _build
 z="${ZIG_LIBS_PREFIX}"
 rm -f "$z"/lib/*.dll.a "$z"/lib/*.lib "$z"/lib/*.so* "$z"/lib/*.dylib
 rm -rf "$z/bin" "$z/share" "$z/lib/libheif"
+
+# lib/cmake/libheif/libheif-config.cmake (the export set) links
+# libx265.a and libde265.a by the absolute paths FindX265 and
+# FindLIBDE265 found in the host env (slice11 S11-F6); zig-x265 and
+# zig-libde265 install into the same sub-prefix, so ${_IMPORT_PREFIX}/lib
+# names them in any env. AOM::aom stays (zig-aom's lib/cmake/AOM).
+sed -i "s|${z}/lib/|\${_IMPORT_PREFIX}/lib/|g" "$z/lib/cmake/libheif/libheif-config.cmake"
+grep -q 'INTERFACE_LINK_LIBRARIES "${_IMPORT_PREFIX}/lib/libx265.a;${_IMPORT_PREFIX}/lib/libde265.a;' "$z/lib/cmake/libheif/libheif-config.cmake" \
+  || { echo "zig-libheif: libheif-config.cmake does not link the codecs from \${_IMPORT_PREFIX}" >&2; grep INTERFACE_LINK_LIBRARIES "$z/lib/cmake/libheif/libheif-config.cmake" >&2; exit 1; }
+# no absolute build path in libheif's headers or CMake files
+[ -d "$z/include/libheif" ] && [ -d "$z/lib/cmake/libheif" ] || { echo "zig-libheif: include/libheif or lib/cmake/libheif missing" >&2; exit 1; }
+if grep -rl "${PREFIX}\|${BUILD_PREFIX}\|${SRC_DIR}" "$z/include/libheif" "$z/lib/cmake/libheif"; then
+  echo "zig-libheif: absolute build path in include/libheif or lib/cmake/libheif" >&2; exit 1
+fi
+grep -q '^#define LIBHEIF_PLUGIN_DIRECTORY ""$' "$z/include/libheif/heif_version.h" \
+  || { echo "zig-libheif: LIBHEIF_PLUGIN_DIRECTORY is not empty" >&2; grep PLUGIN "$z/include/libheif/heif_version.h" >&2; exit 1; }
 
 # heif_export.h needs LIBHEIF_STATIC_BUILD on Windows; upstream's .pc has
 # it in Cflags.private, which pkg-config reads only with --static. A

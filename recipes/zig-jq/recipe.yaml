@@ -2,8 +2,8 @@
 # Windows (win-64, win-arm64), linux (linux-64, linux-aarch64) and macOS
 # (osx-64, osx-arm64), cross-built on linux with zig-toolchain
 # through jq's own autotools configure (D1), run by `zig-toolchain
-# configure` (slice2 D104), on zig-oniguruma (slice4 D138), Rtools45's
-# version (D140), with jq's bundled decNumber. For CRAN's jqr. The library
+# configure` (slice2 D104), on zig-oniguruma (slice4 D138), with jq's
+# bundled decNumber. For CRAN's jqr. The library
 # only: no jq program, no man page. Installed under the private sub-prefix
 # zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7 D168):
 # lib/libjq.a, include/jq.h,
@@ -11,6 +11,17 @@
 # oniguruma) and jq.pc (Requires libjq: the name jqr and Rtools45 use),
 # licenses/jq/.
 context:
+  # 1.8.2, not Rtools45's 1.7.1 (D140): security release (slice12; no
+  # 1.7.x fix release exists). Fixed since 1.7.1: CVE-2024-23337,
+  # CVE-2024-53427, CVE-2025-48060 (1.8.0); CVE-2025-49014 (1.8.1);
+  # CVE-2026-32316, CVE-2026-33947, CVE-2026-33948, CVE-2026-39956,
+  # CVE-2026-39979, CVE-2026-40164, CVE-2026-40612, CVE-2026-41256,
+  # CVE-2026-41257, CVE-2026-43894, CVE-2026-43895, CVE-2026-43896,
+  # CVE-2026-44777, CVE-2026-47770, CVE-2026-49839, CVE-2026-54679,
+  # GHSA-gvwx-xj9r-3frq, GHSA-ggc9-rpv2-xgpm, GHSA-hj52-j2c9-r8r4,
+  # GHSA-gf4g-95wj-4q4r (1.8.2). jq 1.8.0 changes some filter results
+  # (NEWS.md: binding-syntax precedence, code point indices/1, tonumber/0,
+  # ltrimstr/1, limit/2; pow10/0 removed).
   version: ${{ jq_version }}
   # zig's -target (with the floor on linux and macOS, slice7 D171) and the
   # sub-prefix directory (without it)
@@ -27,14 +38,14 @@ package:
 source:
   # sha256 as computed on download (GitHub release asset)
   - url: https://github.com/jqlang/jq/releases/download/jq-${{ version }}/jq-${{ version }}.tar.gz
-    sha256: 478c9ca129fd2e3443fe27314b455e211e0d8c60bc8ff7df703873deeee580c2
+    sha256: 71b8d6e8f5fe81f6c6d0d110e3892251f6ce76ed095abd315e26e6e1193af3af
   # the package test (tests/pkgtest2.zig, tests/smoke/jq.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 3
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -116,10 +127,12 @@ tests:
         - llvm-tools
 
 about:
-  homepage: https://jqlang.github.io/jq/
+  homepage: https://jqlang.org/
   # jq: MIT; its bundled decNumber: ICU licence; jv_dtoa.c (David M.
-  # Gay's dtoa): its own permissive notice; all in COPYING
-  license: MIT AND ICU
+  # Gay's dtoa): its own permissive notice; jv_thread.h and parts of jv.c
+  # (Heimdal) and the strptime() copy (NetBSD): BSD-2-Clause; all in
+  # COPYING
+  license: MIT AND ICU AND BSD-2-Clause
   license_file: COPYING
   summary: libjq (jq JSON query language), static library built with zig (private zig-libs sub-prefix)
   repository: https://github.com/jqlang/jq

@@ -33,7 +33,7 @@ int main(void) {
     if (jit != 1 || uni != 1) { printf("FAIL: want jit 1, unicode 1\n"); return 1; }
 
     int err; PCRE2_SIZE off;
-    /* 8-bit: "café (\d+)" in UTF-8 */
+    /* 8-bit: "caf\u00e9 (\d+)" in UTF-8 */
     pcre2_code_8 *c8 = pcre2_compile_8((PCRE2_SPTR8)"caf\xc3\xa9 (\\d+)", PCRE2_ZERO_TERMINATED, PCRE2_UTF | PCRE2_UCP, &err, &off, NULL);
     if (!c8) { printf("FAIL: pcre2_compile_8 error %d\n", err); return 1; }
     pcre2_match_data_8 *m8 = pcre2_match_data_create_from_pattern_8(c8, NULL);
@@ -54,7 +54,7 @@ int main(void) {
     pcre2_match_data_free_8(m8); pcre2_code_free_8(c8);
     printf("8-bit JIT: %lu bytes of machine code, match ok\n", (unsigned long)jit_size);
 
-    /* 16-bit and 32-bit: "\x{e9}+" against "aééb" */
+    /* 16-bit and 32-bit: "\x{e9}+" against "a\u00e9\u00e9b" */
     PCRE2_UCHAR16 p16[] = {'\\','x','{','e','9','}','+',0};
     PCRE2_UCHAR16 s16[] = {'a',0xe9,0xe9,'b',0};
     pcre2_code_16 *c16 = pcre2_compile_16(p16, PCRE2_ZERO_TERMINATED, PCRE2_UTF, &err, &off, NULL);

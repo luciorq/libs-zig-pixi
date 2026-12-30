@@ -47,7 +47,9 @@ source:
 
 build:
   # 2: the Windows executables linked with -s too (no PDB record; slice8 D233)
-  number: 4
+  # 4 -> 5 (slice12): rebuilt against zig-abseil 20250127.2 (published
+  # _4 pins 20250127.0); protoc carries the fixes
+  number: 5
   string: zig_${{ hash }}_${{ build_number }}
   # the executables need no relinking: they load only the C library (no
   # run path, build.sh), and rattler-build's Mach-O relinking needs

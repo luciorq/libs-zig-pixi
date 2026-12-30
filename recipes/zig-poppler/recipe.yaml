@@ -2,14 +2,21 @@
 # static only, for Windows (win-64, win-arm64), linux (linux-64,
 # linux-aarch64) and macOS (osx-64, osx-arm64), cross-built on linux with
 # zig-toolchain through Poppler's own CMake build (slice5 D145, D146:
-# Rtools45's 26.01.0). libpoppler (Splash rasteriser; fonts through the
+# Rtools45's 26.01.0 up to build 4; 26.12.0 from build 0 (slice12), a
+# security update off Rtools45's version: CVE-2026-10118, CVE-2026-93653,
+# CVE-2026-102621, CVE-2026-131846 (Splash), CVE-2026-93311
+# (SampledFunction), CVE-2026-93312, CVE-2026-93313 (JBIG2Stream),
+# CVE-2026-93314, CVE-2026-102620 (FoFiTrueType), CVE-2026-107705
+# (Decrypt)). libpoppler (Splash rasteriser; fonts through the
 # Win32 font lookup on Windows as Rtools45/MXE, through zig-fontconfig on
 # linux and macOS (its compiled-in fallback config, slice7 D185/D197);
 # JPEG through zig-libjpeg, JPEG 2000 through
 # zig-openjpeg, colour management through zig-lcms2, PNG/TIFF writers)
 # and libpoppler-cpp (the API R's pdftools uses, with zig-libiconv). No
 # glib/Qt wrappers, utils, tests, cairo backend, NSS3/GPGME signature
-# backends or libcurl. C++ with zig's libc++ on every OS (slice7 D170).
+# backends, libcurl, brotli streams or HarfBuzz font subsetting (both
+# new in 26.x, on by default upstream). C++ with zig's libc++ on every OS
+# (slice7 D170).
 # Installed under the private sub-prefix zig-libs/<dir>/ (D2;
 # Library/zig-libs/ on Windows, slice7 D168): lib/libpoppler.a,
 # lib/libpoppler-cpp.a, include/poppler/ (with the "unstable" xpdf headers,
@@ -39,12 +46,12 @@ package:
 
 source:
   - url: https://poppler.freedesktop.org/poppler-${{ version }}.tar.xz
-    sha256: 1cb944a4b88847f5fb6551683bc799db59f04990f5d8be07aba2acbf38601089
+    sha256: 1c15f3b4ce790e30bc3c4d32d98efb068a4d48701820ea377d257ced083be024
     patches:
       # an empty POPPLER_DATADIR means no data directory (the patch says why)
       - patches/0001-no-data-dir-lookup-when-datadir-is-empty.patch
-      # _MAX_PATH on aarch64-windows-gnu (the patch says why)
-      - patches/0002-gfile-include-cstdlib-for-max-path.patch
+      # (0002, <cstdlib> for _MAX_PATH in gfile.cc, dropped with 26.12.0:
+      # openFile() uses windows.h's MAX_PATH now)
       # poppler-data compiled in, used when no data directory is set (the
       # patch says how; nothing changes without ZIG_POPPLER_DATA_SOURCE)
       - patches/0003-embedded-poppler-data.patch
@@ -68,7 +75,8 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 4
+  # 0: 26.12.0 (slice12, security)
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -114,7 +122,7 @@ requirements:
   run_exports:
     weak:
       # poppler changes libpoppler's soname with nearly every release
-      # (156 for 26.01); the pin is the release (26.01)
+      # (156 for 26.01, 167 for 26.12); the pin is the release (26.12)
       - ${{ pin_subpackage("zig-poppler", upper_bound="x.x") }}
 
 tests:

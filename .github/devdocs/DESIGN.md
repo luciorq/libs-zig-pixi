@@ -1,14 +1,14 @@
 # libs-zig-pixi: design and first slice
 
-This is the design record of the first slice (2026-11-20). Later slices changed parts of it (all six subdirs from slice 7, upstream zig for the published packages from slice 8, zig-openblas's shared library in slice 10); the branch PLAN.md files record those decisions, and `CONVENTIONS.md`, `CONTRACT.md` and `ZIG-TOOLCHAIN.md` state the current rules. The licence table (5.8) is kept up to date.
+This is the design record of the first slice (2026-11-20). Later slices changed parts of it (all six subdirs from slice 7, upstream zig for the published packages from slice 8, zig-openblas's shared library in slice 10, zig-toolchain-core taken by url and zig hash instead of a vendored copy in slice 11, security releases in place of Rtools45's versions for about 40 libraries in slice 12); the branch PLAN.md files record those decisions, and `CONVENTIONS.md`, `CONTRACT.md` and `ZIG-TOOLCHAIN.md` state the current rules. The licence table (5.8) is kept up to date; the notes marked "As built" or "Superseded" give the current state where it differs from the design.
 
-Date: 2026-11-20. **Status: accepted 2026-11-20** (the user: "Yes, continue with recommended", which accepts every * option of the draft's menus; see section 10). Milestone M0 is in progress on branch `m0` (`.github/devdocs/m0/PLAN.md`).
+Date: 2026-11-20. **Status: accepted 2026-11-20** (the user: "Yes, continue with recommended", which accepts every * option of the draft's menus; see section 10). Milestones M0-M5 are done (records: `.github/devdocs/m0/PLAN.md`; `slice1/PLAN.md` for M1-M3; r-zig-pixi PR #51 for M4; `m5/PLAN.md` for M5, first publish run 45198060836); M6 became slice 2 (`slice2/PLAN.md`), and each later slice has its own `.github/devdocs/<slice>/PLAN.md`.
 
 **Sources.** The research reports are cited by area name: **[infra]**, **[mxe]**, **[cross]**, **[consumer]**, **[zigports]** and **[review]** (the adversarial review of the draft). Their scratch evidence is under `/data/gamma/luciorq/workspaces/temp/r-zig-pixi/next/libs-design/` (`precedent-infra/`, `mxe-blueprint/`, `rattler-cross/`, `consumer/`, `zig-ports/`, `review/`, plus `CRITIQUE.md`). The Rtools x86_64 probe is `/data/gamma/luciorq/workspaces/temp/r-zig-pixi/next/probe-rtools-x64/FINDINGS.md` (X1-X6). r-zig-pixi line numbers refer to origin/main f951022.
 
 **Tags.** **V** verified (by a report, the review, or while writing this). **I** inferred. **A** an assumption the slice must test.
 
-**Where the R packages stand today.** r-zig-pixi `stress/packages.tsv` (origin/main) gives these Windows expectations (V). The most specific key wins, so `windows=` covers win-arm64 too when no `windows-aarch64=` key exists (`stress/stress.R:757-762`, V):
+**Where the R packages stood on 2026-11-20.** r-zig-pixi `stress/packages.tsv` (origin/main) gives these Windows expectations (V). The most specific key wins, so `windows=` covers win-arm64 too when no `windows-aarch64=` key exists (`stress/stress.R:757-762`, V):
 
 | package | win-64 | win-arm64 |
 |---|---|---|
@@ -83,10 +83,14 @@ libs-zig-pixi/
 
 No Python and no `scripts/` directory: build-number alignment and `.pc` closing are subcommands of the `zig-toolchain` program (D17).
 
+**As built (slice 11).** There is no `zigbuild/` (no recipe needed a build.zig port). `toolchain/share/` holds `<triple>.cmake`, `<triple>.ini` and `activate.sh` for the triples of all six subdirs; the program in `toolchain/src/` takes its shared rules and shims from zig-toolchain-core v0.6.1, named by url and zig hash in `toolchain/build.zig.zon` (slice11 D333). `variants.yaml` holds no triples. `tests/pkgtest2.zig` is the package test of the six-subdir recipes; the frozen `tests/pkgtest.zig` serves only zig-libgnurx (slice7 D177). `manifest/universe.tsv` is the published library manifest (slice8 D220). `.github/scripts/` holds the build and CI helpers, Python among them: `plan-recipes.py` (slice2 D129), `manifest.py` (slice8 D220), `macos-weak.py` (slice8 D240), `fetch-zig.sh` (slice8 D242), `canonicalize.sh` (slice8 D276), `crate-sources.zig` (slice10 D314), `fence.sh` (slice11 D330). `.github/devdocs/` also holds `CONTRACT.md` and `ZIG-TOOLCHAIN.md`.
+
 **pixi environments** (kept small; `/` has little space, big scratch goes to `/data/gamma/luciorq/workspaces/temp/r-zig-pixi/libs-m0/` locally with `RATTLER_CACHE_DIR` and `ZIG_GLOBAL_CACHE_DIR` under it):
 - `default`: `rattler-build`, `zig ==0.17.1` (conda-forge), `cmake`, `ninja`, `perl` (OpenSSL Configure), `sqlite` (host `sqlite3` for `proj.db`), `pkgconf`, `llvm-tools` (`llvm-nm`, build/test only; zig has no `nm`).
 - `upstream-zig`: adds PyPI `ziglang ==0.17.1`; it only supplies the `ZIG_BIN` path for the gated leg (D11).
 - No locked Windows test env. Windows tests use `rattler-build test --package-file` and `pixi exec -c file://... -c conda-forge`, so CI never writes a lock against a `file://` channel [review M7].
+
+As built (slice8 D242, D250): `default` has no `llvm-tools` (each recipe's test requirements carry it) and sets `ZIG_BIN` to the ziglang.org 0.17.1 archive zig that `pixi run fetch-zig` downloads (sha256 pinned), so it builds what is published; the gated env is `conda-forge-zig` (`ZIG_BIN` empty: the build env's conda-forge zig); there is no `upstream-zig` env. `pixi run build <recipe> <subdir>` runs rattler-build through `.github/scripts/fence.sh` (slice11 D330) with `-c https://prefix.dev/universe` between the local channel and conda-forge (slice2 D129), runs the recipe tests, then `.github/scripts/canonicalize.sh` (slice8 D276).
 
 **Building.** `rattler-build build --recipe recipes/<pkg> --target-platform <subdir> -m variants.yaml -c file://$OUT -c conda-forge --test skip`. No pixi-build backend: it cannot express a split build/target platform [infra section 2]. Recipes are v1 (`recipe.yaml`) without v3-only features [infra section 4].
 
@@ -109,9 +113,10 @@ No Python and no `scripts/` directory: build-number alignment and `.pc` closing 
       env:
         ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
   ```
-  Empty means the build env's conda zig. **Whether `env.get` reaches the script this way is A, to verify in M0.**
+  Empty means the build env's conda zig. **Whether `env.get` reaches the script this way is A, to verify in M0** (verified: m0 M0-F4).
 - **Gated leg** (`full-ci` label or dispatch, as r-zig-pixi's CI tiers): set `ZIG_BIN` to the `upstream-zig` env's zig, rebuild the packages into a separate output dir, run the same Windows package tests, and link the R packages against them. These artifacts carry the same build string and are **never uploaded**.
 - **Risk:** libc++ ABI drift between archives built by one zig and linked by the other. zig builds libc++ from source per link, so archives see the headers of the zig that compiled them (I). The gated leg tests it (R3).
+- **Superseded by slice8 D242, D250 (register M-17):** the published packages are built with upstream zig, the ziglang.org 0.17.1 archive (sha256 pinned, `.github/scripts/fetch-zig.sh`), which the `default` env passes as `ZIG_BIN`; the gated leg is the `conda-forge-zig` env (`ZIG_BIN` empty; label `conda-forge-zig` or `full-ci`, or dispatch), whose packages are never uploaded.
 
 ### 4.3 Cross toolchain: package `zig-toolchain` (D8)
 The cross probe built zlib for win-64 and win-arm64 under rattler-build 0.80.1 with zig 0.17.1, using triple-named wrappers plus a CMake toolchain file [cross section 1, section 2, section 4] V (`rattler-cross/probe2/out/win-64/zig-zlib-probe-1.3.1-h9490d1a_0.conda`, `.../win-arm64/zig-zlib-probe-1.3.1-h5667933_0.conda`).
@@ -160,7 +165,9 @@ The wrappers add these defaults, so the archives match what rzig links [review M
 | `-Wno-date-time` | as blast and rzig |
 | `-ffile-prefix-map=$SRC_DIR=.` | no build paths from `__FILE__` in the archives |
 
-**`-march` rewrite, generalised.** blast rewrites only `-march=armv8-a+crc`. Any `-march=<arch>+<f1>+<f2>...` becomes `-mcpu=generic+<f1>+<f2>...` (blast's verified spelling; the interaction with the default `-mcpu=baseline` is A). abseil matches `"arm.*|aarch64"` case-sensitively (`AbseilConfigureCopts.cmake:61`), so `CMAKE_SYSTEM_PROCESSOR ARM64` adds no `-march=armv8-a+crypto` and randen uses its portable path [review L2] V. Keep the `ARM64` spelling; the rewrite covers the other case.
+As built: the wrappers add `-mcpu=baseline -fno-sanitize=undefined -Wno-date-time` (`toolchain/src/flags.zig` `defaults`), plus `-fPIC` for linux targets (slice7 D176); `-g0 -ffunction-sections -fdata-sections` and `-ffile-prefix-map=$SRC_DIR=.` come from the activation script's `CFLAGS`/`CXXFLAGS` (`toolchain/share/activate.sh`), so a build system can still override them.
+
+**`-march` rewrite, generalised.** blast rewrites only `-march=armv8-a+crc`. Any `-march=<arch>+<f1>+<f2>...` becomes `-mcpu=generic+<f1>+<f2>...` (blast's verified spelling; the interaction with the default `-mcpu=baseline` is A; verified in M0 as `-march=armv8-a+crc+crypto` -> `-mcpu=generic+v8a+crc+crypto`, m0 M0-F10). abseil matches `"arm.*|aarch64"` case-sensitively (`AbseilConfigureCopts.cmake:61`), so `CMAKE_SYSTEM_PROCESSOR ARM64` adds no `-march=armv8-a+crypto` and randen uses its portable path [review L2] V. Keep the `ARM64` spelling; the rewrite covers the other case.
 
 ### 4.5 Binutils
 No GNU binutils: `zig ar`, `ranlib`, `dlltool`, `rc`. `zig objcopy` does not handle PE/COFF (m0 PLAN M0-F7), so `-strip` is a no-op. zig has no `nm`, so symbol checks use `llvm-nm` from `llvm-tools` in the build/test env only, never in run requirements (D17). The zigports report already used `llvm-nm` on zig-built Windows archives [zigports section 3] V.
@@ -189,7 +196,7 @@ Ship `lib<n>.a` only: no DLL, no `lib<n>.dll.a`, never `<n>.lib`.
 <envdir>/zig-libs/<zig-triple>/{include, lib/*.a, lib/pkgconfig/*.pc, lib/cmake/*, share/gdal, share/proj, licenses/<pkg>/}
 ```
 `<envdir>` is `$PREFIX/Library` on Windows and `$PREFIX` on unix (rzig's `Env.dir`).
-- `lib/cmake/*` only where the upstream config is relocatable and links with zig: slice 1 ships absl, expat, GEOS and TBB, and removes OpenSSL's (static deps not closed), PROJ's and GDAL's (`shell32.lib`/`ole32.lib` spellings the zig MinGW link cannot find); the `.pc` is the interface (slice1 PLAN D51, D67, S1-F15) V. The triple is `x86_64-windows-gnu` or `aarch64-windows-gnu`.
+- `lib/cmake/*` only where the upstream config is relocatable and links with zig: slice 1 ships absl, expat, GEOS and TBB, and removes OpenSSL's (static deps not closed), PROJ's and GDAL's (`shell32.lib`/`ole32.lib` spellings the zig MinGW link cannot find); the `.pc` is the interface (slice1 PLAN D51, D67, S1-F15) V. The triple is `x86_64-windows-gnu` or `aarch64-windows-gnu` (from slice 7 also `x86_64-linux-gnu`, `aarch64-linux-gnu`, `x86_64-macos`, `aarch64-macos`; slice7 D167).
 - No file in common with any conda-forge package, so zig-* packages coexist with `libgdal-core` and friends [consumer section 3]. Installing at conda-forge's paths would overwrite `Library/include/{gdal,ogr,cpl,proj,geos,absl,tbb}*`, conflict on zlib/sqlite (r-zig-slim needs `zlib`) and abseil/libprotobuf, and block conda-forge GDAL on linux/macOS.
 - Both arches can sit side by side; noarch "sysroot-like" packages for linking from linux become possible later (I).
 - No header name zig itself ships (no MinGW sysroot headers, no `c++/`, no `omp.h`; W15 rule) [consumer section 3].
@@ -220,7 +227,7 @@ Written by `zig-toolchain close-pc` after install [consumer section 1, section 3
 | zig-expat | MIT | |
 | zig-geos | **LGPL-2.1-or-later** | static linking into a redistributed binary carries the relink obligation (matters for r-zig-packages binaries, Phase 3) |
 | zig-proj | MIT | |
-| zig-gdal | MIT | internal libtiff (libtiff), libgeotiff, libjpeg (**IJG notice**), libpng, giflib, json-c, LERC (Apache-2.0), **qhull** (own licence), shapelib |
+| zig-gdal | MIT | internal libtiff (libtiff), libgeotiff, the 12-bit libjpeg (**IJG notice**), giflib, json-c, LERC (Apache-2.0), **qhull** (own licence), shapelib; since 3.12.4 build 0 libjpeg and libpng are external zig-* packages (slice10 D290) |
 | zig-abseil | Apache-2.0 | |
 | zig-onetbb | Apache-2.0 | |
 | zig-openssl | Apache-2.0 | |
@@ -262,7 +269,7 @@ Written by `zig-toolchain close-pc` after install [consumer section 1, section 3
 | zig-fftw (slice 4) | **GPL-2.0-or-later** | |
 | zig-hiredis (slice 4) | BSD-3-Clause | |
 | zig-oniguruma (slice 4) | BSD-2-Clause | |
-| zig-jq (slice 4) | MIT AND ICU | decNumber (ICU licence) and jv_dtoa.c (David M. Gay's notice), in jq's COPYING |
+| zig-jq (slice 4) | MIT AND ICU AND BSD-2-Clause (BSD-2-Clause from 1.8.2, slice12 D374) | decNumber (ICU licence), jv_dtoa.c (David M. Gay's notice) and, from 1.8.2, the Heimdal and NetBSD notices (BSD-2-Clause), in jq's COPYING |
 | zig-libxslt (slice 4) | MIT | |
 | zig-pcre2 (slice 4) | BSD-3-Clause WITH PCRE2-exception | |
 | zig-libssh (slice 4) | LGPL-2.1-or-later | |
@@ -311,6 +318,7 @@ Written by `zig-toolchain close-pc` after install [consumer section 1, section 3
 | zig-c-ares (slice 11) | MIT | |
 | zig-grpc (slice 11) | Apache-2.0 AND BSD-3-Clause AND MPL-2.0 | gRPC's LICENSE carries the BSD-3-Clause and MPL-2.0 parts; NOTICE.txt shipped (slice11 D327) |
 | zig-lapack (slice 11) | BSD-3-Clause | reference LAPACK's modified BSD and OpenBLAS's BSD-3-Clause (slice11 D328) |
+| zig-unixodbc (slice 12) | LGPL-2.1-or-later | the driver manager and odbcinst; unixODBC's GPL-2.0-or-later programs are not shipped (slice12 D429) |
 
   Slice 2 (slice2 PLAN.md D105, user 2026-11-23): the GPL and LGPL
   libraries the Rtools45 tree served without redistributing them (gsl and
@@ -327,8 +335,9 @@ Written by `zig-toolchain close-pc` after install [consumer section 1, section 3
   `about` links the recipe repo, which holds the exact source URLs, hashes and patches.
 
 ### 5.9 run_exports and dependencies
-- `run_exports: weak: pin_subpackage(<name>, upper_bound="x.x")` (exact x.x for proj, geos, gdal, abseil). A host dependency becomes a run dependency: `zig-gdal` runs with `zig-proj 9.7.*`, `zig-geos 3.14.*`, `zig-sqlite`, `zig-expat`, `zig-zlib`.
-- `ignore_run_exports`: `libstdcxx`, `libgcc`, `vc`, `vc14_runtime`, `ucrt`, `vs2022_runtime` (conda-forge zig quirk, 4.2).
+- `run_exports: weak: pin_subpackage(<name>, upper_bound="x.x")` (exact x.x for proj, geos, gdal, abseil). A host dependency becomes a run dependency: `zig-gdal` runs with `zig-proj 9.7.*`, `zig-geos 3.14.*`, `zig-sqlite`, `zig-expat`, `zig-zlib` (since 3.12.4 build 0 also with the 19 libraries of slice10 D290). Later recipes pin `upper_bound="x"` where upstream keeps its ABI within a major version, stated in the recipe (zig-c-ares, zig-nghttp2, ...).
+- As built (slice 12): zig-gdal 3.13.4 runs with `zig-proj 9.9.*`, `zig-geos 3.15.*` and `zig-poppler 26.12.*` (slice12 D391, D408, D412, D414); abseil's x.x pins the LTS patch level (20250127.2, D392); zig-libxml2 moved from "x" to "x.x" with 2.15.4 (D397). A new version outside a dependent's pin rebuilds that dependent at a new build number (CONTRACT.md section 5).
+- `ignore_run_exports`: `libstdcxx`, `libgcc`, `vc`, `vc14_runtime`, `ucrt`, `vs2022_runtime` (conda-forge zig quirk, 4.2). As built: not needed (m0 M0-F3: zig as a build requirement adds no run dependency); no library recipe sets it, only zig-cmake, by name, for the zig-* packages it links statically (slice10 D310).
 - Host requirements contain only zig-* packages, never conda-forge Windows libraries [cross section 1] V.
 
 ### 5.10 Tests per recipe
@@ -351,22 +360,22 @@ Written by `zig-toolchain close-pc` after install [consumer section 1, section 3
 
 ## 6. First slice
 
-Versions are Rtools45 build 6768 [mxe section B] (D9). Build order follows the dependency graph [mxe section D]. Every recipe uses the section 4 toolchain and its own build system (D1); zig ports are references or fallbacks only.
+Versions are Rtools45 build 6768 [mxe section B] (D9); as built, slice 12 replaced most of them with security releases (the "now" values below; slice12 D355-D424). Build order follows the dependency graph [mxe section D]. Every recipe uses the section 4 toolchain and its own build system (D1); zig ports are references or fallbacks only.
 
 ### 6.1 Recipes
 
 | # | Package | Version | Build system | Key options | Patches | Zig port; reused? |
 |---|---|---|---|---|---|---|
-| 0 | zig-toolchain | 0.1.0 | build.zig (own code) | | | |
-| 1 | zig-zlib | 1.3.1 | CMake (cross verified, both arches [cross section 4] V) | `-DBUILD_SHARED_LIBS=OFF`; `.pc` into the sub-prefix; `libzlibstatic.a`->`libz.a` | none | AYCB/zlib: fallback only; `main` needs zig 0.18-dev and names output `z.lib` [zigports section 3] V |
-| 2 | zig-sqlite | 3.51.2 (3510200) | amalgamation compiled directly (`$CC -c`, `$AR rcs`) plus a written `sqlite3.pc` | the Rtools option set (6.2) | none | AYCB/sqlite3 fails on zig 0.17; CIC/sqlite has no RTREE [zigports section 2-3] V |
-| 3 | zig-expat | 2.7.3 | CMake | static; `EXPAT_BUILD_TOOLS/EXAMPLES/TESTS=OFF` | none expected (A) | AYCB/libexpat 2.9.0: reference (x86_64 Windows CI only) [zigports section 2] |
-| 4 | zig-geos | 3.14.1 | CMake (C++) | `-DBUILD_SHARED_LIBS=OFF -DBUILD_GEOSOP=OFF -DBUILD_TESTING=OFF` | none; our closed `geos.pc` replaces CRAN's `geos-config` patch | none usable (stale) |
-| 5 | zig-proj | 9.7.1 | CMake | `-DBUILD_SHARED_LIBS=OFF -DENABLE_TIFF=OFF -DENABLE_CURL=OFF -DBUILD_APPS=OFF -DBUILD_TESTING=OFF`; build-env `sqlite3` as `EXE_SQLITE3` | none expected | CIC/proj 9.9.0: not reused (exports 286 `sqlite3_*` symbols from a private SQLite, one maintainer, not rechecked on 0.17) [zigports section 3] V; its `proj-db-gen` is a reference |
-| 6 | zig-gdal | 3.12.4 (slice10 D291; 3.12.1 before) | CMake (C++) | 6.3 | `0001-no-install-paths-compiled-in.patch` (slice1 PLAN D59) V; CRAN's `gdal-1..3` concern apps, 3.12.0 or poppler [mxe section B] V | none exists [mxe section E] |
-| 7 | zig-abseil | 20250127.0 | CMake | `-DCMAKE_CXX_STANDARD=17 -DABSL_PROPAGATE_CXX_STD=ON -DBUILD_SHARED_LIBS=OFF -DABSL_BUILD_TESTING=OFF`; `.pc` post-step | `0001-cctz-mingw-without-windows-globalization-h.patch` (zig's MinGW headers lack `windows.globalization.h`, slice1 PLAN D53, S1-F13) V; `ABSL_FORCE_WAITER_MODE` not set | AYCB/abseil 20260526.0: fallback (builds both arches in 37 s, but one `abseil.lib`, no `absl_*.pc`; s2 needs 25 `absl_*` modules) [zigports section 3] [consumer section 1] V |
+| 0 | zig-toolchain | 0.1.0 (0.4.0 build 6 now; slice11 D333, slice12 D348) | build.zig (own code) | | | |
+| 1 | zig-zlib | 1.3.1 (1.4 now: `-DZLIB_BUILD_SHARED=OFF`, Windows `libzs.a`->`libz.a`, its `lib/cmake/zlib` removed; slice12 D355, D356) | CMake (cross verified, both arches [cross section 4] V) | `-DBUILD_SHARED_LIBS=OFF`; `.pc` into the sub-prefix; `libzlibstatic.a`->`libz.a` | none | AYCB/zlib: fallback only; `main` needs zig 0.18-dev and names output `z.lib` [zigports section 3] V |
+| 2 | zig-sqlite | 3.51.2 (3510200; 3.54.1 now, slice12 D376) | amalgamation compiled directly (`$CC -c`, `$AR rcs`) plus a written `sqlite3.pc` | the Rtools option set (6.2) | none | AYCB/sqlite3 fails on zig 0.17; CIC/sqlite has no RTREE [zigports section 2-3] V |
+| 3 | zig-expat | 2.7.3 (2.11.0 now; slice12 D372) | CMake | static; `EXPAT_BUILD_TOOLS/EXAMPLES/TESTS=OFF` | none expected (A) | AYCB/libexpat 2.9.0: reference (x86_64 Windows CI only) [zigports section 2] |
+| 4 | zig-geos | 3.14.1 (3.15.1 now; slice12 D414) | CMake (C++) | `-DBUILD_SHARED_LIBS=OFF -DBUILD_GEOSOP=OFF -DBUILD_TESTING=OFF` | none; our closed `geos.pc` replaces CRAN's `geos-config` patch | none usable (stale) |
+| 5 | zig-proj | 9.7.1 (9.9.1 now; slice12 D412) | CMake | `-DBUILD_SHARED_LIBS=OFF -DENABLE_TIFF=OFF -DENABLE_CURL=OFF -DBUILD_APPS=OFF -DBUILD_TESTING=OFF`; build-env `sqlite3` as `EXE_SQLITE3` | none expected | CIC/proj 9.9.0: not reused (exports 286 `sqlite3_*` symbols from a private SQLite, one maintainer, not rechecked on 0.17) [zigports section 3] V; its `proj-db-gen` is a reference |
+| 6 | zig-gdal | 3.13.4 (slice12 D391; 3.12.4 from slice10 D291; 3.12.1 before) | CMake (C++) | 6.3 | `0001-no-install-paths-compiled-in.patch` (slice1 PLAN D59) V; CRAN's `gdal-1..3` concern apps, 3.12.0 or poppler [mxe section B] V | none exists [mxe section E] |
+| 7 | zig-abseil | 20250127.0 (20250127.2 now; slice12 D392) | CMake | `-DCMAKE_CXX_STANDARD=17 -DABSL_PROPAGATE_CXX_STD=ON -DBUILD_SHARED_LIBS=OFF -DABSL_BUILD_TESTING=OFF`; `.pc` post-step | `0001-cctz-mingw-without-windows-globalization-h.patch` (zig's MinGW headers lack `windows.globalization.h`, slice1 PLAN D53, S1-F13) V; `ABSL_FORCE_WAITER_MODE` not set | AYCB/abseil 20260526.0: fallback (builds both arches in 37 s, but one `abseil.lib`, no `absl_*.pc`; s2 needs 25 `absl_*` modules) [zigports section 3] [consumer section 1] V |
 | 8 | zig-onetbb | 2022.2.0 | CMake | `-DTBB_TEST=OFF -DTBB_STRICT=OFF -DBUILD_SHARED_LIBS=OFF`; archive named `libtbb12.a` (terra hard-codes `-ltbb12`) | CRAN's `intel-tbb-1-msys2-fixes.patch` [mxe section B]; `0002-static-build-exports-nothing.patch` (no `-export:` in the static archive, slice1 PLAN D68, S1-F5) V | RichieSams/zig-oneTBB: reference |
-| 9 | zig-openssl | 3.6.0 | Perl `Configure mingw64` / `mingwarm64` | `--prefix=/zig-libs/<triple> --openssldir=/zig-libs/<triple>/ssl` installed with `DESTDIR=$PREFIX/Library`, `-DOSSL_WINCTX=zig_libs` (slice1 PLAN D50), `--libdir=lib no-shared no-module no-capieng no-tests zlib`, `CC/AR/RANLIB` = wrappers | none expected | AYCB/openssl 3.3.2: not reused (old, no CI) [zigports section 2] |
+| 9 | zig-openssl | 3.6.0 (3.6.5 now; slice12 D363) | Perl `Configure mingw64` / `mingwarm64` | `--prefix=/zig-libs/<triple> --openssldir=/zig-libs/<triple>/ssl` installed with `DESTDIR=$PREFIX/Library`, `-DOSSL_WINCTX=zig_libs` (slice1 PLAN D50), `--libdir=lib no-shared no-module no-capieng no-tests zlib`, `CC/AR/RANLIB` = wrappers | none expected | AYCB/openssl 3.3.2: not reused (old, no CI) [zigports section 2] |
 
 **OpenSSL `--libdir=lib` is required.** 3.6.0's `mingw64` target has `multilib => "64"` and `mingwarm64` `multilib => "-arm64"`, and `unix-Makefile.tmpl:330` sets `$libdir = "lib$target{multilib}"`, so without it the archives land in `lib64/` or `lib-arm64/` [review M1] V. MXE passes `--libdir` too. `no-asm` is a documented fallback if aarch64 perlasm fails (I; llvm-mingw builds it with asm).
 
@@ -382,6 +391,7 @@ The Rtools `libsqlite3.a` compile options (`strings`, V [review H2]):
 - No `SQLITE_OMIT_LOAD_EXTENSION` in any form: SQLite tests it with `#ifndef` (`src/loadext.c:22`, 3.51.2), so `=0` would **remove** extension loading; MXE passes `--enable-load-extension` (`mxe-blueprint/r6768/sqlite.mk`) V.
 - The autosetup configure adds `ENABLE_MATH_FUNCTIONS`, `ENABLE_PERCENTILE`, `TEMP_STORE=1` by itself; the direct amalgamation compile must pass them explicitly.
 - The recipe keeps this list and the smoke test compares it with `PRAGMA compile_options`.
+- As built (slice12 D376): zig-sqlite 3.54.1 keeps this option set; its list adds 3.54's default `MAX_SCHEMA=10000000`, which `PRAGMA compile_options` now reports.
 
 ### 6.3 GDAL (D6, D14)
 ```
@@ -397,6 +407,7 @@ The Rtools `libsqlite3.a` compile options (`strings`, V [review H2]):
 - **OpenMP and armadillo are not needed.** GDAL's CMake has no OpenMP use (grep, V). CRAN's `-lgomp -fopenmp` in the sf/terra/gdalraster fallback `PKG_LIBS` come from armadillo/openblas, which GDAL uses only for TPS; the pkg-config branches (`sf.Makevars.ucrt`, `terra.Makevars.ucrt`, `gdalraster.Makevars.win`) add no `-fopenmp` V. Without armadillo, TPS uses GDAL's fallback solver [review M6].
 - No external libtiff anywhere, so nothing clashes with the renamed internal libtiff [mxe section D]. Superseded by slice10 D290: zig-poppler brings zig-libtiff into zig-gdal's closure; GDAL's rename list missed only `TIFFInitZSTD`, which patch 0002 adds (S10-F8).
 - **Missing network features** (no curl): `/vsicurl` and other `/vsi*` network handlers, `sf_proj_network(TRUE)` / PROJ CDN grids, gdalraster's vsicurl tests, WMS/WMTS/WFS/OGC API drivers. Tests touching them fail or skip (R13) [review L10].
+- **Superseded by slice10 D290:** zig-gdal 3.12.4 build 0 links 19 more zig-* libraries, among them zig-libcurl and zig-openssl (`/vsicurl/`), and zig-libjpeg and zig-libpng in place of the internal copies (`GDAL_USE_JPEG_INTERNAL=OFF`, `GDAL_USE_PNG_INTERNAL=OFF`); iconv stays off (`recipes/zig-gdal/build.sh`). zig-gdal 3.13.4 build 0 (slice12 D391) keeps this set.
 
 ### 6.4 Slice 2 candidates and existing zig ports
 The AYCB GitHub org (130 public repos, V) has ports of libraries slice 2 needs; the Codeberg org has 15 repos, none in this stack [review section 0] V. They are references or fallbacks under D1, each pinned to a commit. Re-checked 2026-11-23 (slice2 PLAN.md S2-F4..F7, PORTS.md): the Codeberg org still has the same 15 repos; the GitHub AYCB repos are not archived and get commits (boringssl 2026-11-09, libpng 2026-11-06, curl 2026-10-12, "upgrade to zig 0.17.0"), with no move notice. A fallback port (slice2 D104 C) may come from any host, maintained and pinned to a commit (slice2 D111). No surveyed port installs a `.pc` or CMake package files, so a recipe that uses one writes them.
@@ -430,7 +441,7 @@ A branch in r-zig-pixi after M3 [consumer section 3(b)]; lines are origin/main f
 1. **`zigbuild/tools/rzig/environment.zig` `list()` (:126-141):** for R's env and `R_ZIG_EXTRA_ENV`, when `<dir>/zig-libs/<triple>` exists, insert it as an `Env` before its parent (`.conda=false`, new `.zig_libs` flag; `openmp()` skips it). Tests next to :262-345. Order alone makes zig-libs win, which also fixes the conda-abseil header/archive skew (W15) [consumer section 2] V.
 2. **`build.zig` `rcmdEnviron` (:2813-2841)** (D10): prepend `${R_HOME}/../../zig-libs/<triple>/lib/pkgconfig` to `PKG_CONFIG_PATH`; `PKG_CONFIG_LIBDIR="${PKG_CONFIG_LIBDIR-<zig-libs pc>;...}"` (the s2 fix: `Makevars.win:11` replaces `PKG_CONFIG_PATH`) [consumer section 1] V; `R_TOOLS_SOFT="${R_TOOLS_SOFT-${R_HOME}/../../zig-libs/<triple>}"` (`Makeconf.win:57` uses `?=`). Later an rzig `pkg-config` mode.
 3. **`build.zig` `cmakeToolchain` (:4268):** zig-libs first on `CMAKE_PREFIX_PATH` (D80). Not `CMAKE_SYSTEM_PREFIX_PATH`: CMake searches the prefixes it derives from PATH before that one, so a conda-forge copy under the env's `Library` won (r-zig-pixi feat-zig-libs ZL11, V on gamma).
-4. **`stress/stress.R`:** `:416` `R_TOOLS_SOFT` to zig-libs when present; `:719-721` `.pc` order zig-libs, tree, env. The Rtools tree stays behind zig-libs for the libraries no zig-* package has yet (nlopt, gsl, gmp, mpfr, glpk, hdf5, netcdf, udunits2, harfbuzz, libpq); only GDAL/GEOS/PROJ precedence changes (r-zig-pixi feat-zig-libs ZL14).
+4. **`stress/stress.R`:** `:416` `R_TOOLS_SOFT` to zig-libs when present; `:719-721` `.pc` order zig-libs, tree, env. The Rtools tree stays behind zig-libs for the libraries no zig-* package has yet (nlopt, gsl, gmp, mpfr, glpk, hdf5, netcdf, udunits2, harfbuzz, libpq); only GDAL/GEOS/PROJ precedence changes (r-zig-pixi feat-zig-libs ZL14). Since slice 2 each of the ten has a zig-* package (5.8), and r-zig build 14 retired the tree (below).
 5. **`stress/packages.tsv` sysdeps:** sf, gdalraster `libgdal-core@linux libgdal-core@macos zig-gdal@windows zig-geos@windows zig-proj@windows`; terra the same plus `zig-onetbb@windows`; s2 `zig-abseil@windows zig-openssl@windows`. Expectations become `windows=ok`, with an explicit `windows-aarch64=` key where the arches differ [review L9].
 6. **`pixi.toml`:** universe is already before conda-forge. Until M5, tests used a `file://` channel from the libs-zig-pixi CI artifact through `stress.R --libs-channel`; since M5 the stress env takes the published zig-* packages and `--libs-channel` is gone (r-zig-pixi PR #52; CONTRACT.md).
 7. **`CXX-STDLIB.md`:** amend the "Ruled out" entry (section 1).
@@ -446,6 +457,7 @@ Static archives are linked into every sf, terra, gdalraster and s2 DLL, so an up
 
 - **Cadence:** follow Rtools45 updates (each new Rtools build is the version reference, D9), and review all pins at every zig bump (which rebuilds everything anyway, D4).
 - **Security watch list:** OpenSSL, expat, SQLite, zlib, libtiff (internal to GDAL); curl when it arrives. A security release triggers a rebuild of that package with a bumped build number. Dependent zig-* archives hold no copy of it (the code is joined only at the consumer's link, I), so they need a rebuild only when the fix changes headers or the version pin.
+- **As built (slice 12, D355-D424, user 2026-12-24):** a security release replaces the Rtools45 version (variants.yaml and the recipe headers name the ids); a new version starts at build 0, and the dependents whose run_exports pin excludes it are rebuilt at a new build number (CONTRACT.md section 5). The watch list's libraries are now OpenSSL 3.6.5 (the last 3.6 release; 3.6 is out of upstream support, a 3.5 LTS or 4.x move is open, D363), expat 2.11.0, SQLite 3.54.1 (SQLite fixes only its newest release, so the next fix needs 3.55 or later, D376), zlib 1.4 (D355), libtiff 4.7.2 (also an external zig-libtiff in zig-gdal's closure since slice10 D290) and libcurl 8.24.0 (D365); about 40 libraries moved in all (CONTRACT.md "Slice 12 version changes").
 - **Consumers learn to reinstall** through the stress-report column (section 7, item 8) that shows the zig-* builds each R package was linked with; a mismatch with the newest build means reinstall from source.
 - **Sizes:** record each archive's size and each `.conda` size per build in PLAN.md (a static all-driver GDAL is guessed at ~100 MB uncompressed, I); check prefix.dev upload limits before M5 [review L7].
 
@@ -456,12 +468,14 @@ Static archives are linked into every sf, terra, gdalraster and s2 DLL, so an up
 ### 9.1 CI (`.github/workflows/build.yml`)
 CI tiers as r-zig-pixi: a core set on every push; the full matrix and the upstream-zig leg via the `full-ci` label or dispatch.
 
+As built (slice 11; the header comment of `build.yml` lists the jobs): `plan` (the legs, and the recipes to build through `.github/scripts/plan-recipes.py`, slice2 D129), `toolchain`, `cross-a` and `cross` (six subdirs, slice7 D179, D217), `test` (a native runner per subdir), `r-consumer`, `alignment` and `publish`. The `default` leg builds with upstream zig and is published; the gated leg is `conda-forge-zig` (slice8 D250).
+
 1. **toolchain** (ubuntu-latest): `pixi run build-toolchain` into a local channel (`-c file://$LIBS_ZIG_OUT -c conda-forge`), `bld/`, `src_cache/`, `test/` deleted before the upload, as flang-pixi's stage action [infra section 3]. As built in M0: m0 PLAN D33-D35; a `plan` job writes the env list (`default`, plus the gated `upstream-zig`) and toolchain runs once per env with `fail-fast: false`, so a failing leg does not skip the other leg's jobs (m0 D43, from the M0 review).
 2. **cross (win-64), cross (win-arm64)** (ubuntu-latest): the chain in order (zlib -> sqlite -> expat -> geos -> proj -> gdal; abseil, onetbb, openssl) as `pixi run build-libs <subdir>` (one `depends-on` line per recipe in pixi.toml), with each recipe's tests run on linux after its build; upload `channel-<subdir>-<env>`. Time: A.
 3. **test** on `windows-latest` and `windows-11-arm`: Defender exclusions, short timeouts (MSYS spawn flake) [infra section 5]; native conda-forge zig; `rattler-build test --package-file` per package through `pixi exec`, whose stored test is `tests/pkgtest.zig` (m0 D31).
 4. **r-consumer** (win-64, win-arm64) x (conda-zig | upstream-zig, gated): `pixi exec` with `r-zig-slim` from universe plus the artifact channel; install sf, terra, gdalraster, s2 from source; run `tests/r/smoke.R`. No lock writes in CI.
 5. **publish** (ubuntu-latest; not in the workflow until M5, m0 D30): push/dispatch on main **and** `vars.CONDA_PUBLISH == 'true'`; `permissions: id-token: write`; `rattler-build -v upload prefix --channel universe --skip-existing dist/<subdir>/*.conda`; then flang-pixi's GraphQL verify (`build.yml:298-319`) [infra section 3, section 4]. **User action:** register `luciorq/libs-zig-pixi` / `build.yml` as a Trusted Publisher on universe (Base/Overrides empty). Before any local publish the preflight (CONVENTIONS.md) is required.
-6. **alignment** (ubuntu-latest): `zig-toolchain check-alignment` over the built packages. As built in M0: the locally built default-leg channels only (each subdir's `repodata.json`, `--expect win-64,win-arm64`, m0 D36, D44); the comparison with the published universe channel comes before M5 (m0 M0-F22, D45).
+6. **alignment** (ubuntu-latest): `zig-toolchain check-alignment` over the built packages. As built in M0: the locally built default-leg channels only (each subdir's `repodata.json`, `--expect win-64,win-arm64`, m0 D36, D44); the comparison with the published universe channel comes before M5 (m0 M0-F22, D45); done in M5 (m5 D86-D88), the job passes `https://prefix.dev/universe`.
 
 The repo is public: free `windows-11-arm` runners need a public repo (D15, I).
 
@@ -493,9 +507,9 @@ All accepted 2026-11-20. "user" = accepted by the user's "Yes, continue with rec
 | D4 | Zig pin | Exactly `==0.17.1`; a bump rebuilds everything and bumps every build number | B `0.17.*`; C track 0.18-dev | matches r-zig; no silent zig change behind one build string [infra section 5] | user |
 | D5 | linux/macOS builds | Later; conda-forge covers them today | B now | smaller slice; layout already allows it | user |
 | D6 | GDAL deps in slice 1 | Minimal: external proj/geos/sqlite/expat/zlib, GDAL-internal tiff/geotiff/jpeg/png/gif/json-c/lerc/qhull/shapelib; iconv off (recorded; AYCB libiconv/win-iconv for later); OpenMP and armadillo not needed | B + zstd/libdeflate/libwebp/xz; C + curl, netCDF/HDF5 | covers every test driver except netCDF/Parquet; evidence in 6.3 [review M6] | user |
-| D7 | OpenSSL for s2 | Build our own static zig-openssl 3.6.0 | B conda-forge MSVC openssl; C s2's download | static, consistent closure; B breaks static-only and is MSVC | user |
+| D7 | OpenSSL for s2 | Build our own static zig-openssl 3.6.0 (3.6.5 from slice12 D363) | B conda-forge MSVC openssl; C s2's download | static, consistent closure; B breaks static-only and is MSVC | user |
 | D8 | Toolchain shims | One Zig multi-call program in zig-toolchain (triple-named), copying rzig's `binutils.zig`/`target.zig` translation with a source note | B bash wrappers; C depend on rzig | simplicity-first, prefer-Zig; one place for workarounds | user |
-| D9 | Versions | Rtools45 build 6768: zlib 1.3.1, sqlite 3.51.2, expat 2.7.3, geos 3.14.1, proj 9.7.1, gdal 3.12.1, abseil 20250127.0, onetbb 2022.2.0, openssl 3.6.0 | B latest upstream | CRAN parity, known patches | user |
+| D9 | Versions | Rtools45 build 6768: zlib 1.3.1, sqlite 3.51.2, expat 2.7.3, geos 3.14.1, proj 9.7.1, gdal 3.12.1, abseil 20250127.0, onetbb 2022.2.0, openssl 3.6.0 (superseded in part: gdal 3.12.4 by slice10 D291; security releases by slice12 D355-D424: zlib 1.4, sqlite 3.54.1, expat 2.11.0, geos 3.15.1, proj 9.9.1, gdal 3.13.4, abseil 20250127.2, openssl 3.6.5; onetbb kept) | B latest upstream | CRAN parity, known patches | user |
 | D10 | pkg-config search path | A line in `Rcmd_environ` now; an rzig `pkg-config` mode later | B the rzig mode now | least rzig work before M4 | user |
 | D11 | Zig for published packages | conda-forge zig 0.17.1 (as r-zig's packages); upstream ziglang 0.17.1 is the reference, in a gated CI leg that rebuilds the packages via `ZIG_BIN` (`build.script.env: ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}`, verify in M0) and checks R packages link | A upstream zig repackaged on universe for publishing (the review's *); C rebuild with one zig only, test both at the consumer link | consistent with r-zig's own packages; upstream failures fixed in the design, conda-forge quirks only as removable workarounds [review H1] | user (accepted the recommendation over the review's) |
 | D12 | Non-conda users (wheel, standalone R) | conda only for now, recorded | B also publish the sub-prefix as a zip (`R_TOOLS_SOFT`-like tree) | scope; the zip is a later option [review M5] | user |
@@ -530,9 +544,9 @@ All accepted 2026-11-20. "user" = accepted by the user's "Yes, continue with rec
 | R12 | `R_TOOLS_SOFT` unset -> `cp "/share/gdal"` fails | inferred | M4 plain `R CMD INSTALL` without stress.R's override |
 | R13 | netCDF/Parquet/network tests fail instead of skipping | assumption | M4 runs package tests once, non-gating; failures listed against 6.3's missing-features list; feed slice 2 |
 | R14 | Hosted-runner hazards (MSYS spawn hang, Defender, arm queue) | verified elsewhere [infra section 5] | timeouts, exclusions, re-runs; job times in PLAN.md |
-| R15 | `--skip-existing` keeps stale builds | verified pitfall | `check-alignment` (M0: local channels only; the comparison with universe comes before M5, m0/PLAN.md D45); every change bumps; publish logs (`-v`) checked for "skipped" |
+| R15 | `--skip-existing` keeps stale builds | verified pitfall | `check-alignment` (M0: local channels only; the comparison with universe comes before M5, m0/PLAN.md D45; added in M5, m5 D86-D88); every change bumps; publish logs (`-v`) checked for "skipped" |
 | R16 | `zig-*` name collisions on universe | unknown | query universe repodata for every name before M5 |
 | R17 | A library-specific cross blocker | inferred low | per recipe: native Windows build or a build.zig port, recorded |
 | R18 | Licence compliance of archives inside R package DLLs | inferred | `licenses/<pkg>/` present; M3 inventory (5.8); GEOS LGPL noted for Phase 3 binaries |
-| R19 | `env.get("ZIG_BIN")` does not reach the build script | assumption | M0 exit criterion; fallback recorded in m0 PLAN.md if it fails |
+| R19 | `env.get("ZIG_BIN")` does not reach the build script | assumption; ruled out in M0 (m0 M0-F4) | M0 exit criterion; fallback recorded in m0 PLAN.md if it fails |
 | R20 | Upstream ziglang has no conda package on universe | unresolved (repodata check not finished) | only matters for the review's alternative A (D11); not needed by the accepted mechanism |

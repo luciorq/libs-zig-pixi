@@ -2,8 +2,9 @@
 # static only, for Windows (win-64, win-arm64), linux (linux-64,
 # linux-aarch64) and macOS (osx-64, osx-arm64), cross-built on linux with
 # zig-toolchain through libxslt's own autotools configure (D1), run by
-# `zig-toolchain configure` (slice2 D104), on zig-libxml2 (slice4 D138),
-# Rtools45's version (D140). For CRAN's xslt. No xsltproc, no Python
+# `zig-toolchain configure` (slice2 D104), on zig-libxml2 (slice4 D138).
+# 1.1.45, not Rtools45's 1.1.43 (D140): security release (variants.yaml),
+# which needs libxml2 >= 2.15.1. For CRAN's xslt. No xsltproc, no Python
 # bindings, no EXSLT crypto, no plugins, no docs. Installed under the
 # private sub-prefix zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows,
 # slice7 D168): lib/libxslt.a, lib/libexslt.a, include/libxslt/,
@@ -29,14 +30,14 @@ package:
 source:
   # sha256 as in download.gnome.org's libxslt-<version>.sha256sum
   - url: https://download.gnome.org/sources/libxslt/${{ (version | split("."))[:2] | join(".") }}/libxslt-${{ version }}.tar.xz
-    sha256: 5a3d6b383ca5afc235b171118e90f5ff6aa27e9fea3303065231a6d403f0183a
+    sha256: 9acfe68419c4d06a45c550321b3212762d92f41465062ca4ea19e632ee5d216e
   # the package test (tests/pkgtest2.zig, tests/smoke/libxslt.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 3
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -64,7 +65,8 @@ requirements:
     - llvm-tools ==${{ llvm_tools }}
     - pkgconf ==${{ pkgconf }}
   host:
-    - zig-libxml2
+    # configure's LIBXML_REQUIRED_VERSION
+    - zig-libxml2 >=2.15.1
   run_exports:
     weak:
       # libxslt.so.1 / libexslt.so.0 within 1.1.x
@@ -101,7 +103,7 @@ tests:
           - ${{ sub }}/lib/cmake/**
   # tests/pkgtest2.zig (its header says what it checks): libexslt.pc (the
   # module xslt asks for) pulls libxslt.pc, libxml-2.0.pc and through it
-  # iconv.pc, zlib.pc and liblzma.pc (--require -l<n> for each), with the
+  # iconv.pc and zlib.pc (--require -l<n> for each), with the
   # three static defines on Windows; the relocated .pc files resolve to existing
   # paths, no absolute prefix in them, no build path in the archives, no
   # C symbol defined in two archives of the closure, no dllexport
@@ -113,7 +115,7 @@ tests:
   # (Windows).
   - script:
       content:
-        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lexslt --require -lxslt --require -lxml2 --require -liconv --require -lz --require -llzma ${{ winreq }}${{ winreqx }}${{ zt }} libexslt zig-libs-tests/smoke/libxslt.c
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lexslt --require -lxslt --require -lxml2 --require -liconv --require -lz ${{ winreq }}${{ winreqx }}${{ zt }} libexslt zig-libs-tests/smoke/libxslt.c
         - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lxslt --require -lxml2 ${{ winreq }}--forbid -lexslt ${{ zt }} libxslt
       # the zig that built the package, for the smoke links (slice8
       # D250): rattler-build test passes no other caller variable

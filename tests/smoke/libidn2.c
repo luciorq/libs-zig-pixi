@@ -1,5 +1,5 @@
 /* zig-libidn2 smoke test: IDNA2008 with UTS#46 mapping to ASCII and back
-   ("bücher.example" <-> "xn--bcher-kva.example"), upper case mapped by
+   ("b\u00fccher.example" <-> "xn--bcher-kva.example"), upper case mapped by
    TR46, a disallowed code point rejected; prints OK. Offline. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -10,7 +10,7 @@ int main(void) {
     int bad = 0;
     printf("libidn2 %s\n", idn2_check_version(NULL));
     char *out = NULL;
-    /* "bücher.example" in UTF-8 */
+    /* "b\u00fccher.example" in UTF-8 */
     int rc = idn2_to_ascii_8z("b\xc3\xbc" "cher.example", &out, IDN2_NONTRANSITIONAL);
     if (rc != IDN2_OK || strcmp(out, "xn--bcher-kva.example") != 0) {
         printf("FAIL: to_ascii: %s (%s)\n", out ? out : "(null)", idn2_strerror(rc));
@@ -26,7 +26,7 @@ int main(void) {
     } else printf("to_unicode: %lu bytes\n", (unsigned long)strlen(out));
     idn2_free(out);
 
-    /* TR46 maps "BÜCHER" (upper case) to the same label */
+    /* TR46 maps "B\u00dcCHER" (upper case) to the same label */
     out = NULL;
     rc = idn2_to_ascii_8z("B\xc3\x9c" "CHER.example", &out, IDN2_NONTRANSITIONAL);
     if (rc != IDN2_OK || strcmp(out, "xn--bcher-kva.example") != 0) {

@@ -15,6 +15,8 @@
 # zlib libssh2, and openssl on linux and macOS; the Windows libraries in
 # Libs on Windows), licenses/libgit2/.
 context:
+  # 1.9.8, the newest 1.9 release: a security update (slice12; the CVE
+  # and GHSA ids in variants.yaml; Rtools45 build 6768 has 1.9.2)
   version: ${{ libgit2_version }}
   # zig's -target (with the floor on linux and macOS, slice7 D171) and the
   # sub-prefix directory (without it)
@@ -32,7 +34,7 @@ package:
 source:
   # libgit2 publishes no release tarball of its own; GitHub's tag archive
   - url: https://github.com/libgit2/libgit2/archive/refs/tags/v${{ version }}.tar.gz
-    sha256: 6f097c82fc06ece4f40539fb17e9d41baf1a5a2fc26b1b8562d21b89bc355fe6
+    sha256: 392a850a06ae1810364c0bbdf0c7c25c969a0b9191455a44c256b8c65d4fa4ff
     patches:
       # static build: no git2.rc version resource (the patch says why)
       - patches/0001-no-version-resource-in-static-library.patch
@@ -42,7 +44,7 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 3
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

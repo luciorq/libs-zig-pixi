@@ -13,6 +13,19 @@
 # (closed, relocatable, -DPCRE2_STATIC in Cflags), lib/cmake/pcre2/,
 # licenses/pcre2/.
 context:
+  # 10.50, not Rtools45's 10.47 (D140): security release (slice12;
+  # upstream's SUPPORT-LIFECYCLE says of 10.47 "Do not use"). Fixed since
+  # 10.47: CVE-2026-103111 (JIT stack out-of-bounds write), CVE-2026-86145
+  # (DFA workspace out-of-bounds write), CVE-2026-89158 (compile integer
+  # overflows), CVE-2026-89156 (JIT out-of-bounds read), CVE-2026-89160
+  # (invalid-UTF backwards read), GHSA-q8g2-wprr-34m9, GHSA-q7rw-r7qq-2hx6
+  # (10.48, 10.49); GHSA-xp6h-2mfg-88g9, GHSA-vr8p-cpfq-gccg,
+  # GHSA-pf7j-2p4h-chjw, GHSA-9j6p-q2hq-x8g6, GHSA-mpcf-fc95-ww6h,
+  # GHSA-33wj-pvmj-x8j8, GHSA-q9x7-hgmq-fm6m, GHSA-v3wh-xwxv-7vgr,
+  # GHSA-q7wc-m69v-h7mm, GHSA-x6g7-56qr-5xwv, GHSA-46fg-xrp3-pq67,
+  # GHSA-x6q9-rrjj-fq64 (10.50). Since 10.50 the static archives give the
+  # public symbols hidden visibility (ChangeLog 10.50 item 18): a shared
+  # object that links them does not re-export pcre2_*.
   version: ${{ pcre2_version }}
   # zig's -target (with the floor on linux and macOS, slice7 D171) and the
   # sub-prefix directory (without it)
@@ -26,14 +39,14 @@ package:
 
 source:
   - url: https://github.com/PCRE2Project/pcre2/releases/download/pcre2-${{ version }}/pcre2-${{ version }}.tar.bz2
-    sha256: 47fe8c99461250d42f89e6e8fdaeba9da057855d06eb7fc08d9ca03fd08d7bc7
+    sha256: 7fab184d17d8f24f52deb4eb3782af7484541913cbc75295c5d292b1cf9e1a1d
   # the package test (tests/pkgtest2.zig, tests/smoke/pcre2-v2.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 4
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

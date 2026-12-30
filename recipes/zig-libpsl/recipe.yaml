@@ -4,8 +4,11 @@
 # meson build (D1) and zig-toolchain's meson cross file (slice2 D119), with
 # the release's built-in list (DAFSA) and run-time IDNA through
 # zig-libidn2, as Rtools45 (slice3 D130); for zig-libcurl's cookie and
-# HSTS domain checks. The library only: no psl tool, no psl-make-dafsa
-# script, no man pages. Installed under the private sub-prefix
+# HSTS domain checks. 0.23.3 (slice12), not Rtools45's 0.21.5: 0.23.0
+# handles a leading dot in a domain, the libpsl side of curl's
+# CVE-2026-8924 (a trailing-dot cookie domain past the PSL check). The
+# library only: no psl tool, no psl-make-dafsa script, no man pages.
+# Installed under the private sub-prefix
 # zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7 D168):
 # lib/libpsl.a,
 # include/libpsl.h, lib/pkgconfig/libpsl.pc (closed, relocatable,
@@ -27,17 +30,17 @@ package:
 
 source:
   # sha256 as computed on download; the release's GPG signature
-  # (libpsl-0.21.5.tar.gz.sig) verifies with Tim Rühsen's key
+  # (libpsl-0.23.3.tar.gz.sig) verifies with Tim Ruehsen's key
   # 1CB27DBC98614B2D5841646D08302DB6A2670428
   - url: https://github.com/rockdaboot/libpsl/releases/download/${{ version }}/libpsl-${{ version }}.tar.gz
-    sha256: 1dcc9ceae8b128f3c0b3f654decd0e1e891afc6ff81098f227ef260449dae208
+    sha256: 93941f85a1e7bd593fa94f299233cb5dfc91cd144fd9a78a6ceb75001c5b03be
   # the package test (tests/pkgtest2.zig, tests/smoke/libpsl.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 4
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -61,7 +64,8 @@ requirements:
     # src/psl-make-dafsa, which turns list/public_suffix_list.dat into the
     # built-in DAFSA (meson's python, as zig-harfbuzz's generator scripts).
     # pkgconf finds zig-libidn2 for meson (the cross file's pkg-config;
-    # PKG_CONFIG_LIBDIR is the host's zig-libs).
+    # PKG_CONFIG_LIBDIR is the host's zig-libs). meson's native compiler
+    # (build.sh's native file) is zig cc from the zig above.
     - meson ==${{ meson }}
     - ninja ==${{ ninja }}
     - python ==${{ python }}

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # gen-unix.sh: makes pregen/<dir>/H5Tinit.c for a linux or macOS target by
-# running HDF5 1.12.1's own H5detect, built with zig. Not part of the
+# running HDF5 1.12's own H5detect (1.12.1 and 1.12.3 write the same
+# file but for its header comment), built with zig. Not part of the
 # recipe build (build.sh only copies the result); run by hand on a
 # linux-64 machine, once per target, and the output committed.
 #
@@ -34,7 +35,7 @@
 # date only, as the Windows files).
 set -euo pipefail
 export LC_ALL=C
-[ $# -eq 5 ] || { sed -n '4,8p' "$0" >&2; exit 2; }
+[ $# -eq 5 ] || { sed -n '5,9p' "$0" >&2; exit 2; }
 src=$1 runconf=$2 tconf=$3 dir=$4 out=$5
 zig=${ZIG:-zig}
 case "$dir" in

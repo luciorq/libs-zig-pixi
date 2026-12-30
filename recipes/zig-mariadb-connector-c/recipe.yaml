@@ -2,17 +2,24 @@
 # library, libmariadbclient), static only, for Windows (win-64,
 # win-arm64), linux (linux-64, linux-aarch64) and macOS (osx-64,
 # osx-arm64), cross-built on linux with zig-toolchain through the
-# connector's own CMake build (slice5 D145, D146: Rtools45's 3.2.7), TLS
-# on zig-openssl (D147; Rtools45 uses schannel) and zlib from zig-zlib.
+# connector's own CMake build, TLS on zig-openssl (slice5 D147; Rtools45
+# uses schannel) and zlib from zig-zlib. 3.4.12 (slice12), not Rtools45's
+# 3.2.7 (slice5 D146): the 3.2 series has had no release since 2022, and
+# 3.4.11 and later fix CVE-2026-107819 (zero-config TLS auth-switch trust
+# check, 3.4.1-3.4.10). As upstream 3.4, a TLS connection verifies the
+# server certificate by default (DEFAULT_SSL_VERIFY_SERVER_CERT;
+# MARIADB_TLS_DISABLE_PEER_VERIFICATION in the environment turns it off).
 # Every client plugin is built into the library (STATIC): the
 # authentication plugins mysql_native_password, mysql_old_password,
-# caching_sha2_password, sha256_password, client_ed25519, dialog,
-# mysql_clear_password, and on Windows auth_gssapi_client (SSPI), and the
-# pvio plugins socket, and on Windows named pipe and shared memory; no
-# plugin DLL or shared object, no remote_io (curl). Linux and macOS have
-# no auth_gssapi_client (no krb5 in the zig-* set); a plugin that is not
-# built in is looked for in the neutral /zig-libs/<dir>/lib/mariadb/plugin
-# (MARIADB_PLUGIN_DIR or MYSQL_PLUGIN_DIR override it). Installed under
+# caching_sha2_password, sha256_password, client_ed25519, parsec, dialog,
+# mysql_clear_password, and on Windows auth_gssapi_client (SSPI), the
+# zlib compression plugin, and the pvio plugins socket, and on Windows
+# named pipe and shared memory; no plugin DLL or shared object, no
+# remote_io (curl), no zstd compression (no zig-zstd in host). Linux and
+# macOS have no auth_gssapi_client (no krb5 in the zig-* set); a plugin
+# that is not built in is looked for in the neutral
+# /zig-libs/<dir>/lib/mariadb/plugin (MARIADB_PLUGIN_DIR or
+# MYSQL_PLUGIN_DIR override it). Installed under
 # the private sub-prefix zig-libs/<dir>/ (D2; Library/zig-libs/ on
 # Windows, slice7 D168): lib/libmariadbclient.a, include/mariadb/*.h
 # (with mysql/ and mariadb/), lib/pkgconfig/libmariadbclient.pc (the name
@@ -40,7 +47,7 @@ source:
   # MariaDB's release archive (sha256 as archive.mariadb.org's
   # sha256sums.txt for the release)
   - url: https://archive.mariadb.org/connector-c-${{ version }}/mariadb-connector-c-${{ version }}-src.tar.gz
-    sha256: 9d7196248e6697c09c73e173fe9b282045f55ec9d7ae743c1ebad08b9ea56dda
+    sha256: 212f15c99175e4b167c765576bec69f893809099957f78fca29b4f1b921c09d7
     patches:
       # client_ed25519's ref10 code defines crypto_sign_keypair,
       # crypto_sign_open and crypto_verify_32 as global symbols, the names
@@ -48,19 +55,17 @@ source:
       # (STATIC) they would clash with zig-libsodium in one link (the
       # patch says why)
       - patches/0001-ed25519-ref10-prefix-libsodium-names.patch
-      # ed25519_common.h includes "crypto_sign.h", which only the DLL
-      # build's include path finds; built in, the include goes by its
-      # ref10/ path as upstream 3.4 has it (the patch says why)
-      - patches/0002-ed25519-common-include-ref10-path.patch
+      # the installed mysql/client_plugin.h includes ma_compress.h, a
+      # header of the source tree that is not installed: outside the tree
+      # the compression context is an opaque type (the patch says why)
+      - patches/0002-client-plugin-h-no-source-tree-header.patch
   # the package test (tests/pkgtest2.zig, tests/smoke/mariadb-v2.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  # 4 (slice10 D316): bin/mariadb_config, bin/mysql_config on linux and macOS
-  # 5 (slice11 S11-F6): pkgconf declared
-  number: 5
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

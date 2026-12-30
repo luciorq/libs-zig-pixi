@@ -79,13 +79,16 @@ case "${target_platform}" in
       osx-*) os_args+=(-DCURL_MACOS_COPYPROXIES=OFF -DHAVE_PIPE2=0) ;;
     esac ;;
 esac
-# if_nametoindex (slice2 D128, S2-F35): off, so curl loads it from
-# iphlpapi.dll at run time (Curl_if_nametoindex, its pre-Vista path) and
-# libcurl.a needs no -liphlpapi, as Rtools45's libcurl; R packages that
-# hard-code Rtools' link list (Rhtslib) link it. curl's Windows prefill
-# sets HAVE_IF_NAMETOINDEX=1 for MinGW over any -D, so _CURL_PREFILL is
-# off too and CMake runs the checks; curl_config.h differs from the
-# prefilled one in HAVE_IF_NAMETOINDEX only (checked on win-arm64).
+# if_nametoindex (slice2 D128, S2-F35): libcurl.a needs no -liphlpapi, as
+# Rtools45's libcurl; R packages that hard-code Rtools' link list
+# (Rhtslib) link it. curl 8.24.0's curl_setup.h defines
+# HAVE_IF_NAMETOINDEX for MinGW whatever CMake found, and patches/0002
+# makes lib/peer.c load the function from iphlpapi.dll at run time
+# (checked after the build). HAVE_IF_NAMETOINDEX stays off in CMake:
+# curl's Windows prefill sets HAVE_IF_NAMETOINDEX=1 for MinGW over any
+# -D, so _CURL_PREFILL is off too and CMake runs the checks; curl_config.h
+# differs from the prefilled one in HAVE_IF_NAMETOINDEX only (checked on
+# win-arm64).
 cmake -S . -B _build ${CMAKE_ARGS} \
   -DBUILD_STATIC_LIBS=ON \
   -DBUILD_CURL_EXE=OFF \
@@ -138,6 +141,14 @@ undef=$(llvm-nm -u _build/lib/libcurl.a)
 if grep -E '__imp_(nghttp2|psl|idn2|libssh2|inflate|deflate|ZSTD|Brotli)' <<< "$undef"; then
   echo "zig-libcurl: dllimport references to static libraries in libcurl.a" >&2; exit 1
 fi
+# Windows: no iphlpapi import (D128, patches/0002); linux and macOS take
+# if_nametoindex from libc
+case "${target_platform}" in
+  win-*)
+    if grep -E ' U (__imp_)?if_nametoindex$' <<< "$undef"; then
+      echo "zig-libcurl: libcurl.a imports if_nametoindex (D128)" >&2; exit 1
+    fi ;;
+esac
 cmake --install _build
 
 z="${ZIG_LIBS_PREFIX}"
@@ -179,12 +190,13 @@ sed -i -E '/^(Requires|Libs|Cflags)\.private:/d' "$pcf"
 sed -i -E '/^Libs:/s/ -liphlpapi( |$)/\1/' "$pcf"
 ! grep -q -- '-liphlpapi' "$pcf" \
   || { echo "zig-libcurl: -liphlpapi left in libcurl.pc:" >&2; cat "$pcf" >&2; exit 1; }
-# Windows: the Windows system libraries; linux and macOS: OpenSSL's
-# libssl and libcrypto (Libs) and zig-openssl's openssl.pc (Requires, as
-# curl's CMake writes it; it requires libssl and libcrypto)
+# Windows: the Windows system libraries (no advapi32 since 8.24.0:
+# Schannel no longer uses it, curl's RELEASE-NOTES); linux and macOS:
+# OpenSSL's libssl and libcrypto (Libs) and zig-openssl's openssl.pc
+# (Requires, as curl's CMake writes it; it requires libssl and libcrypto)
 case "${target_platform}" in
   win-*)
-    words="-lbcrypt -ladvapi32 -lcrypt32 -lsecur32 -lwldap32 -lws2_32"
+    words="-lbcrypt -lcrypt32 -lsecur32 -lwldap32 -lws2_32"
     want_req="libbrotlicommon libbrotlidec libidn2 libnghttp2 libpsl libssh2 libzstd zlib " ;;
   *)
     words="-lssl -lcrypto"

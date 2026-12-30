@@ -79,7 +79,7 @@ int main(void) {
     CHECK(strcmp(s, "glib-2-1.50") == 0, "g_strdup_printf");
     g_free(s);
 
-    const char *good = "Gr\xc3\xbc\xc3\x9f" "e \xe2\x82\xac";  /* "Grüße €" */
+    const char *good = "Gr\xc3\xbc\xc3\x9f" "e \xe2\x82\xac";  /* "Gr\u00fc\u00dfe \u20ac" */
     const char *bad = "abc\xc3\x28";
     CHECK(g_utf8_validate(good, -1, NULL), "valid UTF-8");
     CHECK(!g_utf8_validate(bad, -1, NULL), "invalid UTF-8");

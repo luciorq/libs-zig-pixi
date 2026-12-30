@@ -2,8 +2,12 @@
 # only, for Windows (win-64, win-arm64), linux (linux-64, linux-aarch64)
 # and macOS (osx-64, osx-arm64), cross-built on linux with zig-toolchain
 # through fontconfig's own meson build (D1), on zig-freetype and zig-expat
-# (slice5 D145, D146: Rtools45 build 6768's 2.17.1; D148: cairo's
-# FreeType + fontconfig backend). No tools, no NLS. At run time it needs
+# (slice5 D145; D148: cairo's FreeType + fontconfig backend). 2.18.4
+# (slice12), not Rtools45 build 6768's 2.17.1 (D146): the 2.18 hardening
+# fixes (cache validation: an arbitrary free and value types; an
+# out-of-bounds access in FcCharSetMerge; NULL dereferences; a FcConfig
+# init race; no CVE ids), with no 2.17.x patch release; cache format 12
+# (reads 9 and later). No tools, no NLS. At run time it needs
 # no fonts.conf: with FONTCONFIG_FILE unset and no fonts.conf in
 # FONTCONFIG_PATH it always takes its compiled-in fallback config (slice7
 # D185, never the system's /etc/fonts), with no build or install path:
@@ -37,11 +41,10 @@ source:
   # the release tarball (gitlab's generic package registry; the sha256 is
   # the release's own fontconfig-<v>.tar.xz.sha256sum)
   - url: https://gitlab.freedesktop.org/api/v4/projects/890/packages/generic/fontconfig/${{ version }}/fontconfig-${{ version }}.tar.xz
-    sha256: 9f5cae93f4fffc1fbc05ae99cdfc708cd60dfd6612ffc0512827025c026fa541
+    sha256: 95013637eff5f81d4871dd16cd098c273264c16d0f9f0b27cc43b81b2794bee3
     patches:
-      # the internal pattern library (fcpat.c) gets dllexport flags in a
-      # static build too (the patch says why)
-      - patches/0001-static-pattern-lib-no-dllexport.patch
+      # (0001, the internal pattern library's dllexport flags in a static
+      # build, is upstream since 2.18: no export flags for a static build)
       # meson's cc.preprocess passes -E and -c, and zig cc takes the last
       # one (compiles fcobjshash.gperf.h): the same -E step without -c
       - patches/0002-preprocess-without-c-for-zig-cc.patch
@@ -66,7 +69,7 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 3
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

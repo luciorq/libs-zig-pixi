@@ -20,14 +20,16 @@ source:
   - url:
       - https://zlib.net/fossils/zlib-${{ version }}.tar.gz
       - https://github.com/madler/zlib/releases/download/v${{ version }}/zlib-${{ version }}.tar.gz
-    sha256: 9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23
+    sha256: 02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584
   # the package test (tests/pkgtest2.zig, tests/smoke/zlib.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 4
+  # 0: zlib 1.4, a security release (variants.yaml, slice12); 1.4's
+  # rewritten CMake build (build.sh)
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -64,13 +66,17 @@ tests:
           - ${{ sub }}/lib/pkgconfig/zlib.pc
           - ${{ sub }}/licenses/zlib/LICENSE
         # static only (D3): no DLL, no import library, no MSVC-named
-        # library, no shared object or dylib
+        # library, no shared object or dylib; no CMake package config, no
+        # man page or docs (build.sh)
         not_exists:
           - "**/*.dll"
           - "**/*.dll.a"
           - "**/*.lib"
           - "**/*.so*"
           - "**/*.dylib"
+          - ${{ sub }}/lib/cmake/**
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
   # tests/pkgtest2.zig (its header says what it checks): the relocated .pc
   # resolves to existing paths, no absolute prefix in it, no build path in
   # libz.a, and tests/smoke/zlib.c links (and runs where the host has the

@@ -51,10 +51,10 @@ static int count_names(unsigned int namescount, const char *const *names, void *
 }
 
 int main(void) {
-    /* "café über" */
+    /* "caf\u00e9 \u00fcber" */
     static const char latin1[] = "caf\xe9 \xfc" "ber";
     static const char latin1_utf8[] = "caf\xc3\xa9 \xc3\xbc" "ber";
-    /* "日本語" (U+65E5 U+672C U+8A9E) */
+    /* Japanese "nihongo" (U+65E5 U+672C U+8A9E) */
     static const char sjis[] = "\x93\xfa\x96\x7b\x8c\xea";
     static const char eucjp[] = "\xc6\xfc\xcb\xdc\xb8\xec";
     static const char ja_utf8[] = "\xe6\x97\xa5\xe6\x9c\xac\xe8\xaa\x9e";

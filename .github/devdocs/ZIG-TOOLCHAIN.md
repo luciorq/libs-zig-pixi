@@ -6,12 +6,14 @@ merged register v3 in slice10 D302). It lives in libs-zig-pixi beside
 CONTRACT.md, changes only by pull request here, and is cited by commit
 and row id from r-zig-pixi and flang-pixi (`ZIG-TOOLCHAIN.md@<commit>
 ZT-<nnn>`, `M-<n>`). Code for the shared rules is zig-toolchain-core
-(https://github.com/luciorq/zig-toolchain-core). libs-zig-pixi and
-r-zig-pixi name a tagged release by url and zig package hash in their
-build.zig.zon files (libs slice11 P81, D333); a repository that checks in
+(https://github.com/luciorq/zig-toolchain-core). libs-zig-pixi names a
+tagged release by url and zig package hash in toolchain/build.zig.zon
+(libs slice11 P81, D333); r-zig-pixi still checks in a copy
+(zigbuild/vendor/zig-toolchain-core, v0.6.0) until its build 20 (open
+on 2026-12-24) takes the same url and hash. A repository that checks in
 a copy verifies its tree hash (S-2, slice8 D247, D248).
 A problem that traces to a shared rule is fixed in zig-toolchain-core
-(a release, then each repository checks it in), not in one repository's
+(a release, then each repository takes it), not in one repository's
 wrapper (the users' rule, 2026-12-19).
 
 Sources of v3 (merged 2026-12-11): r-zig-pixi's inventory (T1-T156),
@@ -21,7 +23,11 @@ inventory (FP-1..FP-84), and the settled contradictions C-1..C-7
 of "Contradictions" is v3 as merged (ASCII spelling: * for the
 recommended option), with the menu answers of all three users (section
 "Users' answers"). Later rows and findings are in "After v3"; a v3 row
-that later changes is noted there, not edited in place.
+that later changes is noted there, not edited in place. Exceptions:
+ZT-110's libs cell was edited in place (slice10 D313); ZT-173 and
+ZT-174 (section 5) were in r-zig-pixi's register when libs copied it
+(slice10 D308: 126 rows) but are not in "Counts (v3)" (124 rows,
+ZT-001..ZT-172), and their status "shared" is not in "Status legend".
 
 Marks: **corrected by libs 2026-12-11** (libs' review); **settled C-n** (row
 changed by a settled contradiction).
@@ -592,11 +598,56 @@ __C_specific_handler <zig lib>/libc/mingw/lib*/kernel32.def*` and the same for
 
 ## After v3
 
+### v3 items settled later
+
+- S-1 (the open repo name in "Users' answers"): luciorq/zig-toolchain-core,
+  created 2026-12-11 (libs slice8 D247). S-2 for libs: the checked-in copy
+  (slice8 D248) was replaced by the v0.6.1 tag tarball, named by url and zig
+  hash in toolchain/build.zig.zon; toolchain/vendor/ was removed (slice11
+  D333).
+- M-3, M-17: libs publishes with upstream zig, the ziglang.org 0.17.1
+  archive (slice8 D242, D250; .github/scripts/fetch-zig.sh); conda-forge
+  zig is the gated conda-forge-zig leg. "l = cf" in "Shorthand" and the
+  "libs keeps cf zig" options above are v3 state.
+- M-4's check (gamma 2026-12-24, files read, no link run): upstream zig
+  0.17.1 has no libc/mingw/libarm64/; lib-common/kernel32.def.in lists
+  `__C_specific_handler` only as `F_X64` and `F_ARM32`, which
+  def-include/func.def.in leaves empty for `__aarch64__`;
+  lib-common/ucrtbase-common.def.in has `F_LD64(wcstold)`, kept where long
+  double is double (aarch64-windows). conda-forge's zig 0.17.1 adds
+  libarm64/kernel32.def without `__C_specific_handler` and
+  libarm64/ucrtbase.def with `wcstold`. M-4 a holds: no workaround (as
+  FP-69, FP-70); ZT-039 is history.
+- C-8 stays open: no slice9-slice12 record runs its check.
+- `contradictions-settled.md` and `b17/sync/checks/` ("Contradictions")
+  are r-zig-pixi working notes, in no repository.
+
+### libs cells out of date
+
+The libs cells of these v3 rows describe libs on 2026-12-11. What libs
+does now (since zig-toolchain 0.3.0, slice8 D248-D250 and D256, unless
+a later build is named):
+
+| row | libs now |
+|---|---|
+| ZT-006 | every `-mtune=` dropped (M-19) |
+| ZT-015 | `-E` with `-c` preprocesses: core v0.3.1, zig-toolchain 0.3.0 _1 (slice8 D266, D-23) |
+| ZT-036 | libs ships linux shared libraries (zig-onetbb); core's dso_fini object first on every linux-gnu `-shared` link: core's v0.6.0 tree, zig-toolchain 0.4.0 _3 (slice10 D323) |
+| ZT-042 | core's lib_words: `-lsynchronization` as `-lapi-ms-win-core-synch-l1-2-0` on Windows links (M-5, slice8 D255) |
+| ZT-047 | core's link rules: `/OPT:NOICF` on Windows image links (M-6, D249) |
+| ZT-060 | zig runs without `ZIG_LIBCXX` from every wrapper (M-16) |
+| ZT-070 | core's setjmp shim on every x86_64-windows-gnu executable and DLL link, either zig (M-3, D248 b) |
+| ZT-071 | upstream zig is the release zig; the conda-forge-zig leg is gated and never published (M-17 a, D250) |
+| ZT-072 | ziglang.org archive, sha256 pinned in .github/scripts/fetch-zig.sh (D242) |
+| ZT-113 | `-Xclang -object-file-name=<object basename>` (M-7) |
+
 ### zig-toolchain-core releases
 
 What each release added (its commits; `git log <prev>..<tag>` in
-zig-toolchain-core). The release each repository uses is in its own
-records (libs: toolchain/build.zig.zon, url and hash).
+zig-toolchain-core). E-1, M-21 and M-22 are core rule groups named after
+v3 (core README); this file has no menu for them. The release each
+repository uses is in its own records (libs: toolchain/build.zig.zon,
+url and hash, slice11 D333).
 
 | release | added |
 |---|---|
@@ -620,7 +671,8 @@ ded01b15a334a167177a025f46a5968182f56915635dcc32cd23f753f8747fec
 9f02140d3600cd87618300f1d4803b4044d5def2c2890f8423cc8f982925f231. v0.6.0: tag object
 30ec9f4, commit 502383693c1e11bc6581a2304bd8d92a0a8b6570, tree hash
 4e8141e8964a548b4754d753fd2e9a8cb1fe2d4b64f9c64d1be8554d9bb493e3.
-v0.6.1: commit 9fa9c69705125c02ae9ef7ea01f2a8fa6e083a42, tag tarball
+v0.6.1: tag object 0b07b02, commit
+9fa9c69705125c02ae9ef7ea01f2a8fa6e083a42, tag tarball
 https://github.com/luciorq/zig-toolchain-core/archive/refs/tags/v0.6.1.tar.gz
 (sha256 c962cc7f08c01129f5d3e06dd52e43d6862aa029bbf749b3d05909f2631e3b1b),
 zig hash zig_toolchain_core-0.6.1-VtKvXSwcBwCczrLInEBDEvLP_n18f-zOej8zTRn5GFXN.
@@ -629,6 +681,6 @@ zig hash zig_toolchain_core-0.6.1-VtKvXSwcBwCczrLInEBDEvLP_n18f-zOej8zTRn5GFXN.
 
 | id | area | OSes | problem (best evidence) | r-zig | libs | flang | status |
 |---|---|---|---|---|---|---|---|
-| ZT-175 | compiler queries on a glibc floor (rule group M-21) | linux | A command with no input file that only asks the compiler (`-dumpversion`, `-dumpmachine`, `-v`, `-###`, `-print-*`) goes to clang's driver with the target as given; clang prints its answer, then rejects `.2.17` ("version '.2.17' in target triple ... is invalid") and exits 1. A configure step that tests the exit status takes the compiler as broken. Both zigs 0.17.1, x86_64 and aarch64, cc and c++ (r-zig W19-PROBE 2026-12-18; libs slice10 S10-F14, OpenBLAS's `$(CC) -dumpversion`). `--version` exits 0 with the floor. | core v0.5.0 `query_words.target` (build 19) | core v0.5.0 `query_words.target` (slice10 D306) | exposed (linux floor per package) | same (r, l) |
+| ZT-175 | compiler queries on a glibc floor (rule group M-21) | linux | A command with no input file that only asks the compiler (`-dumpversion`, `-dumpmachine`, `-v`, `-###`, `-print-*`) goes to clang's driver with the target as given; clang prints its answer, then rejects `.2.17` ("version '.2.17' in target triple ... is invalid") and exits 1. A configure step that tests the exit status takes the compiler as broken. Both zigs 0.17.1, x86_64 and aarch64, cc and c++ (r-zig W19-PROBE 2026-12-18; libs slice10 S10-F14, OpenBLAS's `$(CC) -dumpversion`). `--version` exits 0 with the floor. | core v0.5.0 `query_words.target` (build 19) | core v0.5.1 `query_words.target` (slice10 D306) | exposed (linux floor per package) | same (r, l) |
 | ZT-176 | queries and the strip rule (M-6) | linux, macOS | A wrapper that reads the input objects for debug info (core `debug_info.anyInput`) finds none in a query and gives `debug_inputs` false; the strip rule then adds `-Wl,--strip-debug`, which clang counts as an input: `cc -v` runs a link (crt1.o, "undefined reference to main", exit 1) and `-###` prints a link command instead of the query's; the other query words are not affected. Both zigs 0.17.1, x86_64-linux-gnu and aarch64-macos.13.0 (libs slice10 S10-F18, 2026-12-19). | core v0.5.1 | core v0.5.1 (slice10 D306) | core | same: core v0.5.1 (`link_rules.stripWanted` false for a query; table rows M6-044..M6-047) |
 | ZT-177 | Mach-O `.subsections_via_symbols` with `.L` labels | macOS x86_64 | Assembly that sets `.subsections_via_symbols` and names its labels `.L<n>` (assembler-local on ELF; on Mach-O only `L<n>` is) gets one block per label; zig's Mach-O linker removes the blocks no relocation reaches in every executable link, so code reached by fall-through is cut after the first `.L` label (int3 filler). OpenBLAS's x86_64 kernels on Darwin: the static smoke traps in dgemm_beta (libs slice10 S10-F17, run 50406393136). A `-r` merge before a dylib link keeps the code. | not met (R loads OpenBLAS's dylib) | zig-openblas patch 0004: no `.subsections_via_symbols` in common_x86_64.h's Darwin EPILOGUE (D305) | exposed (any x86_64 Mach-O assembly in this form) | one-only (l); a scan of every libs macOS archive found one other object in this form (zig-libgcrypt's rijndael-aesni.o), intact because its labels are jump targets (libs S10-F22) |

@@ -55,7 +55,7 @@ patch (the same code after preprocessing).
  	"</fontconfig>";
  
      config = FcConfigCreate();
-@@ -108,6 +128,28 @@
+@@ -112,6 +132,28 @@
  
      FcInitDebug();
  

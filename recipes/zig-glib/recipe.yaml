@@ -13,6 +13,13 @@
 # include/gio-win32-2.0/ (Windows), lib/glib-2.0/include/glibconfig.h,
 # lib/pkgconfig/*.pc (closed, relocatable), bin/glib-mkenums and
 # bin/glib-genmarshal (Python, for a consumer's build), licenses/glib/.
+# 2.90.3 (slice12): 2.88.4 is the last 2.88 release, and these fixes are
+# in 2.90 only: CVE-2026-102038 (argument injection in GWin32AppInfo,
+# Windows), GRegex stack buffer overflow #4071,
+# g_unix_socket_address_to_native buffer overflow #4110, GDBus client
+# auth memory exhaustion #4100 (2.90.2); CVE-2026-86469 (g_file_replace
+# TOCTOU, file overwrite) and CVE-2026-140063 (GDBusWorker allocation)
+# (2.90.3). GLib 2.90 keeps the 2.x ABI.
 context:
   version: ${{ glib_version }}
   # zig's -target (with the floor on linux and macOS, slice7 D171) and the
@@ -30,7 +37,7 @@ package:
 
 source:
   - url: https://download.gnome.org/sources/glib/${{ (version | split(".") | list)[:2] | join(".") }}/glib-${{ version }}.tar.xz
-    sha256: 25fd169f3b2f91fe2391ad297883ce0fcf30c69fc789ffd1c9672d1332b1c5a8
+    sha256: 03210c169b2e5f122fd7e12070c7423f4fbf9139cecdeb9c6a11ef4d46773574
     patches:
       # Windows: zig's MinGW headers have no WinRT headers; GIO's UWP
       # package enumeration becomes a NOT_SUPPORTED stub (the patch says
@@ -51,8 +58,7 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  # 1: no pipe2 on macOS (0002 patch; slice8 D240)
-  number: 3
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -135,8 +141,9 @@ tests:
           - ${{ sub }}/share/**
   # tests/pkgtest2.zig (its header says what it checks): the .pc closure
   # of glib-2.0, gobject-2.0, gmodule-2.0 and gio-2.0 names GLib's
-  # archives and its dependencies' (-lpcre2-8, -lffi, -lz; -lintl where
-  # proxy-libintl is used; -liconv on macOS only); the relocated .pc
+  # archives and its dependencies' (-lpcre2-8, -lffi, -lz; -lintl and
+  # -DG_INTL_STATIC_COMPILATION where proxy-libintl is used; -liconv on
+  # macOS only); the relocated .pc
   # resolves to existing paths, no absolute prefix in it, no build path in the archives, no C symbol
   # in two archives of the closure, no dllexport directive, and
   # tests/smoke/glib.c links (and runs where the host has the target's OS
@@ -146,7 +153,7 @@ tests:
   # for bash (linux) and cmd.exe (Windows).
   - script:
       content:
-        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lglib-2.0 --require -lgobject-2.0 --require -lgio-2.0 --require -lpcre2-8 --require -lffi --require -lz ${{ "--require -lintl " if intl else "--forbid -lintl " }}${{ "--require -liconv " if target_platform in ["osx-64", "osx-arm64"] else "--forbid -liconv " }}${{ zt }} glib-2.0,gobject-2.0,gmodule-2.0,gio-2.0 zig-libs-tests/smoke/glib.c
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lglib-2.0 --require -lgobject-2.0 --require -lgio-2.0 --require -lpcre2-8 --require -lffi --require -lz ${{ "--require -lintl --require -DG_INTL_STATIC_COMPILATION " if intl else "--forbid -lintl --forbid -DG_INTL_STATIC_COMPILATION " }}${{ "--require -liconv " if target_platform in ["osx-64", "osx-arm64"] else "--forbid -liconv " }}${{ zt }} glib-2.0,gobject-2.0,gmodule-2.0,gio-2.0 zig-libs-tests/smoke/glib.c
       # the zig that built the package, for the smoke links (slice8
       # D250): rattler-build test passes no other caller variable
       secrets:

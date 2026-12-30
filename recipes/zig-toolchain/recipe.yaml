@@ -80,7 +80,11 @@ build:
   # hash (toolchain/build.zig.zon), the url source above, no checked-in
   # copy; v0.6.1's code is v0.6.0's (build.zig.zon's version and README
   # only). Provenance records `zig-toolchain-core: <url> hash <hash>`.
-  number: 5
+  # 0.4.0 _6 (slice12): the nasm link passes --reproducible (no wall-clock
+  # TimeDateStamp in nasm's COFF objects: win-64 libaom.a and libx265.a
+  # differed per build, slice11 S11-F6). A build number: ELF and Mach-O
+  # objects are unchanged, and only zig-aom and zig-x265 run nasm.
+  number: 6
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -333,7 +337,8 @@ tests:
   # nasm (slice10 D286): through the link first on PATH, an absolute
   # source assembles in its own directory (no build path in the object),
   # the output and depfile land where the caller said, and a probe without
-  # a source (-v) is the build env's nasm
+  # a source (-v) is the build env's nasm; a win64 object has no time
+  # stamp (--reproducible, slice12: COFF TimeDateStamp 0)
   - script:
       interpreter: bash
       content: |
@@ -343,6 +348,8 @@ tests:
         (cd nt/build && PATH="$PREFIX/lib/zig-toolchain/nasm:$PATH" nasm -f elf64 -MD dep.d -o out/f.o "$PWD/../src/f.asm")
         test -s nt/build/out/f.o && test -s nt/build/dep.d
         if grep -q "$PWD" nt/build/out/f.o; then echo "a build path in f.o"; exit 1; fi
+        (cd nt/build && PATH="$PREFIX/lib/zig-toolchain/nasm:$PATH" nasm -f win64 -o out/f.obj "$PWD/../src/f.asm")
+        test "$(od -An -tx1 -j4 -N4 nt/build/out/f.obj | tr -d ' ')" = 00000000
         PATH="$PREFIX/lib/zig-toolchain/nasm:$PATH" nasm -v | grep -q 'NASM version'
     requirements:
       run:

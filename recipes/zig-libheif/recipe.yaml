@@ -31,7 +31,9 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  # 0 -> 1 (slice12): no build path in heif_version.h and
+  # libheif-config.cmake (S12-F6)
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh

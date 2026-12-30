@@ -26,6 +26,8 @@ case "${target_platform}" in
   win-*) ;;
   *) export ASMFLAGS="${CFLAGS}" ;;
 esac
+# ZSTD_LEGACY_SUPPORT stays at 1.6.0's default, off: no decoder for
+# pre-v0.8 frames (1.5.x built it by default); no dependent reads them.
 cmake -S build/cmake -B _build ${CMAKE_ARGS} \
   -DZSTD_BUILD_STATIC=ON \
   -DZSTD_BUILD_SHARED=OFF \

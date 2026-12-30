@@ -2,8 +2,9 @@
 # static only, for Windows (win-64, win-arm64), linux (linux-64,
 # linux-aarch64) and macOS (osx-64, osx-arm64), cross-built on linux with
 # zig-toolchain through libaec's own CMake build (D1); szip and HDF4 for
-# hdf5/netcdf, as Rtools45 (slice2 D127 C). 1.0.6 as Rtools45's MXE
-# (aec.mk). Installed under the private sub-prefix zig-libs/<dir>/ (D2;
+# hdf5/netcdf, as Rtools45 (slice2 D127 C). 1.1.8, not Rtools45's 1.0.6
+# (MXE aec.mk): the decoder's memory-safety fixes of 1.1.6-1.1.8 (no CVE
+# ids; szip-compressed HDF4/HDF5/netCDF input reaches them). Installed under the private sub-prefix zig-libs/<dir>/ (D2;
 # Library/zig-libs/ on Windows, slice7 D168): lib/libaec.a, lib/libsz.a (szip API, self-contained),
 # include/{libaec,szlib}.h, lib/pkgconfig/{libaec,szip}.pc (written by the
 # recipe, upstream ships none; closed, relocatable), licenses/libaec/.
@@ -20,19 +21,21 @@ package:
   version: ${{ version }}
 
 source:
-  - url: https://gitlab.dkrz.de/k202009/libaec/-/archive/v${{ version }}/libaec-v${{ version }}.tar.bz2
-    sha256: 31fb65b31e835e1a0f3b682d64920957b6e4407ee5bbf42ca49549438795a288
-    patches:
-      # Ninja on linux and macOS: the program's file src/aec clashes with
-      # the OBJECT library aec's phony target (the patch says why)
-      - 0001-unix-ninja-aec-client-name.patch
+  # GitHub's tag archive (the project moved from gitlab.dkrz.de): the
+  # release asset libaec-<version>.tar.gz has macOS AppleDouble files
+  # (._libaec-<version> beside libaec-<version>/), so its top directory is
+  # not stripped; the files the CMake build reads are the same in both
+  - url: https://github.com/Deutsches-Klimarechenzentrum/libaec/archive/refs/tags/v${{ version }}.tar.gz
+    sha256: 7f99d00fdc3217de5204f40a1eb35ba24b7efac4321df5ed1967f0c34f486c09
   # the package test (tests/pkgtest2.zig, tests/smoke/libaec.c), for
   # tests.files below; the build does not use it
   - path: ../../tests
     target_directory: zig-libs-tests
 
 build:
-  number: 3
+  # 0: 1.1.8 (decoder fixes); patch 0001 dropped (1.1.0 renamed the
+  # program graec, no clash with Ninja's phony target src/aec)
+  number: 0
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -112,8 +115,8 @@ tests:
         - llvm-tools
 
 about:
-  homepage: https://gitlab.dkrz.de/k202009/libaec
+  homepage: https://github.com/Deutsches-Klimarechenzentrum/libaec
   license: BSD-2-Clause
   license_file: LICENSE.txt
   summary: libaec (Adaptive Entropy Coding, szip-compatible), static library built with zig (private zig-libs sub-prefix)
-  repository: https://gitlab.dkrz.de/k202009/libaec
+  repository: https://github.com/Deutsches-Klimarechenzentrum/libaec
