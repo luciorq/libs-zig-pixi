@@ -46,12 +46,16 @@ static bool roundtrip(const CoinPackedMatrix &m, int compression, const char *wr
     in.messageHandler()->setLogLevel(0);
     int err = in.readMps(written, "");
     std::remove(written);
+    if (err != 0) {
+        std::printf("FAIL: readMps(%s) returned %d\n", written, err);
+        return false;
+    }
     const CoinPackedMatrix *r = in.getMatrixByCol();
-    bool ok = err == 0 && in.getNumRows() == 2 && in.getNumCols() == 3 && r->getNumElements() == 4 &&
+    bool ok = r != NULL && in.getNumRows() == 2 && in.getNumCols() == 3 && r->getNumElements() == 4 &&
               near(in.getObjCoefficients()[2], 3) && near(in.getRowUpper()[0], 4) &&
               near(in.getRowLower()[1], 1) && !in.isInteger(0) && in.isInteger(1);
-    std::printf("%s: read back err %d, %d x %d, %d elements\n", written, err, in.getNumRows(),
-                in.getNumCols(), r->getNumElements());
+    std::printf("%s: read back, %d x %d, %d elements\n", written, in.getNumRows(), in.getNumCols(),
+                r != NULL ? r->getNumElements() : -1);
     return ok;
 }
 

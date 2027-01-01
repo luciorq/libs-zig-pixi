@@ -32,6 +32,11 @@ source:
   # repository commits the generated configure scripts
   - url: https://github.com/coin-or/CoinUtils/archive/refs/tags/releases/${{ version }}.tar.gz
     sha256: 251daad730afaeadba20d6a4abca7cd162ae88b06f70d6b877ebb67a1bca95c6
+    patches:
+      # every subdir (COINOR-D16): the bzip2 FILE and the format sniff in
+      # binary mode; on Windows text mode corrupted .bz2 files (a no-op on
+      # linux and macOS)
+      - patches/0001-bzip2-binary-mode.patch
   # the package test (tests/pkgtest2.zig, tests/smoke/coinutils.cpp), for
   # tests.files below; the build does not use it
   - path: ../../tests
