@@ -17,9 +17,12 @@ file up on universe:
 A recipe's subdirs: all six (win-64, win-arm64, linux-64, linux-aarch64,
 osx-64, osx-arm64), except a recipe whose test still runs the frozen
 tests/pkgtest.zig (slice7 D177, D179), which is Windows only (today
-zig-libgnurx), and a recipe whose build.skip is `win` (slice12 D426),
-which is linux and macOS only (today zig-unixodbc; rattler-build renders
-it as no output for a Windows subdir). Until slice10 D304 a recipe
+zig-libgnurx), a recipe whose build.skip is `win` (slice12 D426),
+which is linux and macOS only (zig-unixodbc, zig-mpich; rattler-build
+renders it as no output for a Windows subdir), a recipe whose build.skip
+is `not win` and whose test runs pkgtest2.zig (slice13 MPI-D9), which is
+Windows only (zig-msmpi), and a recipe whose build.skip is `not linux`
+(slice13 SMALL-D8), which is linux only (zig-libapparmor). Until slice10 D304 a recipe
 counted as ported only when its tests ran pkgtest2.zig, which left
 zig-cmake (a program, no .pc, its own test) on Windows only. A recipe is
 built for all its subdirs when any needs it (one build number per
@@ -34,12 +37,18 @@ to $GITHUB_OUTPUT when set: `recipes=<space-separated, in build order>`
 `recipes_unix=` (the selected ones built for linux and macOS: those legs
 build them), `any=true|false` (any recipe selected), `win=true|false`
 (any in recipes), `unix=true|false` (any in recipes_unix), and
-`subdirs=<JSON list>` (the cross and test legs: the Windows pair when
-win, plus the four linux/macOS subdirs when unix). Also
-`recipes_a=`/`recipes_b=` and
-`recipes_unix_a=`/`recipes_unix_b=`: each list split in two by estimated
+`subdirs=<JSON list>` (the cross and test legs: every subdir some
+selected recipe is built for; the Windows pair when win, the four
+linux/macOS subdirs when unix, unless only linux-only recipes are
+selected, SMALL-D8). Also
+`legs_a=`/`legs_b=` (JSON objects, subdir -> space-separated recipes):
+the selected recipes built for that subdir, split in two by estimated
 build minutes (MINUTES; slice7 D217), for the cross-a job and the cross
-job after it, so a leg fits the job time limit. Exit 1 on a DIFFERS row, an unknown --force name,
+job after it, so a leg fits the job time limit. One list per subdir, so
+a leg never gets a recipe its subdir skips (a macOS leg and the linux-only
+zig-libapparmor: no build, no ZIG_BIN line, which-zig fails; slice13
+SMALL-D12), and a map lookup, so an empty part stays empty (an
+`a && x || y` expression falls through to y when x is empty). Exit 1 on a DIFFERS row, an unknown --force name,
 a universe error or a build.sh without the ZIG_BIN line. Run it from the repo root; it calls
 `pixi run --locked rattler-build`.
 """
@@ -62,17 +71,27 @@ WIN = ["win-64", "win-arm64"]
 # Minutes per recipe on a win-64 cross leg (build plus its tests on 4
 # cores; run 47698827527, slice7 S7-F48), for splitting a leg's recipes
 # into two jobs (D217). Unlisted recipes count DEFAULT_MINUTES; icu, glib,
-# libsodium and poppler are scaled from other runs or estimated.
+# libsodium and poppler are scaled from other runs or estimated. Slice 13
+# (omega builds plus tests): quantlib estimated from its 10 to 13 minute
+# builds on 5 cores (950 C++ objects; QUANTLIB-F9); opencv 10 to 14
+# minutes on 6 CPUs, about 21 on a 4-core leg (OPENCV-D19); ffmpeg and
+# lame from their win-64 builds on 5 cores (648 s, 258 s; FFMPEG-F17);
+# mpich (linux and macOS only) 514-572 s on 4 CPUs (MPI-F17); flint about
+# 10 minutes on 3 cores (FLINT-D8); suitesparse 340 s on 4 cores
+# (SUITESPARSE-D8).
 MINUTES = {
-    "zig-gdal": 21, "zig-libsodium": 19, "zig-arrow": 17, "zig-icu": 12,
-    "zig-protobuf": 10, "zig-poppler": 10, "zig-openssl": 8, "zig-geos": 8,
-    "zig-proj": 6, "zig-libwebp": 6, "zig-glib": 6, "zig-abseil": 5,
-    "zig-gmp": 5, "zig-libpq": 5, "zig-libtiff": 5, "zig-harfbuzz": 5,
-    "zig-hdf5": 5, "zig-libunistring": 5, "zig-thrift": 5, "zig-sqlite": 2,
-    "zig-bzip2": 1,
+    "zig-quantlib": 25,
+    "zig-gdal": 21, "zig-libsodium": 19, "zig-arrow": 17, "zig-opencv": 20,
+    "zig-ffmpeg": 14, "zig-icu": 12, "zig-protobuf": 10, "zig-poppler": 10,
+    "zig-mpich": 9, "zig-openssl": 8, "zig-geos": 8, "zig-flint": 8,
+    "zig-proj": 6, "zig-libwebp": 6, "zig-glib": 6, "zig-suitesparse": 6,
+    "zig-abseil": 5, "zig-gmp": 5, "zig-libpq": 5, "zig-libtiff": 5,
+    "zig-harfbuzz": 5, "zig-hdf5": 5, "zig-libunistring": 5,
+    "zig-thrift": 5, "zig-lame": 5, "zig-sqlite": 2, "zig-bzip2": 1,
 }
 DEFAULT_MINUTES = 4
 UNIX = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64"]
+LINUX = ["linux-64", "linux-aarch64"]
 # the files rattler-build writes into info/recipe/ itself (build paths,
 # timestamps, the runner's virtual packages; the variant is in the hash)
 GENERATED = {"rendered_recipe.yaml", "variant_config.yaml"}
@@ -82,20 +101,27 @@ GENERATED = {"rendered_recipe.yaml", "variant_config.yaml"}
 TEST_FILES = re.compile(r"etc/conda/test-files/(?P<name>[^/]+)/[0-9]+/zig-libs-tests/")
 
 
-# build.skip with the one condition `win` (slice12 D426)
+# build.skip with the one condition `win` (slice12 D426), `not win`
+# (slice13 MPI-D9) or `not linux` (slice13 SMALL-D8)
 SKIP_WIN = re.compile(r"^ *skip:\n *- win *$", re.M)
+SKIP_NOT_WIN = re.compile(r"^ *skip:\n *- not win *$", re.M)
+SKIP_NOT_LINUX = re.compile(r"^ *skip:\n *- not linux *$", re.M)
 
 
 def recipe_subdirs(recipe):
     """The subdirs a recipe is built for: Windows only when its test runs
-    the frozen pkgtest.zig (slice7 D177, D179; slice10 D304), linux and
-    macOS only when its build.skip is `win` (slice12 D426), else all six."""
+    the frozen pkgtest.zig (slice7 D177, D179; slice10 D304) or its
+    build.skip is `not win` (slice13 MPI-D9), linux and macOS only when its
+    build.skip is `win` (slice12 D426), linux only when it is `not linux`
+    (slice13 SMALL-D8), else all six."""
     with open(os.path.join("recipes", recipe, "recipe.yaml")) as f:
         text = f.read()
-    if "zig-libs-tests/pkgtest.zig" in text:
+    if "zig-libs-tests/pkgtest.zig" in text or SKIP_NOT_WIN.search(text):
         return WIN
     if SKIP_WIN.search(text):
         return UNIX
+    if SKIP_NOT_LINUX.search(text):
+        return LINUX
     return WIN + UNIX
 
 
@@ -216,6 +242,7 @@ def main():
         sys.exit("build.sh without the ZIG_BIN line (which-zig): " + " ".join(no_line))
 
     rows, selected, build, build_unix, bad = [], [], [], [], False
+    planned, leg = set(), {}
     for recipe in order:
         states = []
         sds = recipe_subdirs(recipe)
@@ -241,24 +268,29 @@ def main():
             rows.append((recipe, sd, fn, state))
         if a.full or recipe in force or any(s != "same recipe" for s in states):
             selected.append(recipe)
-            if sds != UNIX:
+            planned.update(sds)
+            for sd in sds:
+                leg.setdefault(sd, []).append(recipe)
+            if any(sd in WIN for sd in sds):
                 build.append(recipe)
-            if sds != WIN:
+            if any(sd in UNIX for sd in sds):
                 build_unix.append(recipe)
 
     lines = ["| recipe | subdir | file | universe |", "|---|---|---|---|"]
     lines += [f"| {r} | {sd} | `{fn}` | {s} |" for r, sd, fn, s in rows]
     why = "full" if a.full else ("forced: " + " ".join(sorted(force)) if force else "auto")
-    build_a, build_b = split(build)
-    unix_a, unix_b = split(build_unix)
+    # the subdirs some selected recipe is built for (SMALL-D8): a run that
+    # selects only linux-only recipes has no macOS legs
+    subdirs = [sd for sd in WIN + UNIX if sd in planned]
+    parts = {sd: split(leg[sd]) for sd in subdirs}
+    legs_a = {sd: " ".join(parts[sd][0]) for sd in subdirs}
+    legs_b = {sd: " ".join(parts[sd][1]) for sd in subdirs}
     lines += ["", f"build ({why}): {' '.join(selected) or 'nothing'}",
               f"Windows: {' '.join(build) or 'none'}",
-              f"linux and macOS: {' '.join(build_unix) or 'none'}",
-              f"cross-a (Windows): {' '.join(build_a) or 'none'}",
-              f"cross (Windows, after cross-a): {' '.join(build_b) or 'none'}",
-              f"cross-a (linux/macOS): {' '.join(unix_a) or 'none'}",
-              f"cross (linux/macOS, after cross-a): {' '.join(unix_b) or 'none'}"]
-    subdirs = (WIN if build else []) + (UNIX if build_unix else [])
+              f"linux and macOS: {' '.join(build_unix) or 'none'}"]
+    for sd in subdirs:
+        lines += [f"cross-a {sd}: {legs_a[sd] or 'none'}",
+                  f"cross {sd} (after cross-a): {legs_b[sd] or 'none'}"]
     print("\n".join(lines))
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
@@ -266,8 +298,7 @@ def main():
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:
             f.write(f"recipes={' '.join(build)}\nrecipes_unix={' '.join(build_unix)}\n"
-                    f"recipes_a={' '.join(build_a)}\nrecipes_b={' '.join(build_b)}\n"
-                    f"recipes_unix_a={' '.join(unix_a)}\nrecipes_unix_b={' '.join(unix_b)}\n"
+                    f"legs_a={json.dumps(legs_a)}\nlegs_b={json.dumps(legs_b)}\n"
                     f"any={'true' if selected else 'false'}\nwin={'true' if build else 'false'}\n"
                     f"unix={'true' if build_unix else 'false'}\n"
                     f"subdirs={json.dumps(subdirs)}\n")

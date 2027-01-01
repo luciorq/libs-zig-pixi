@@ -1,0 +1,165 @@
+# zig-msmpi: the Microsoft MPI SDK for MinGW as Rtools45 ships it (MXE's
+# msmpi.mk: MSYS2's mingw-w64-msmpi files at d7d54d1, MS-MPI 10.1.1),
+# for Windows (win-64, win-arm64); slice13 MPI-D7. mpi.h and an import
+# library for msmpi.dll, the MS-MPI runtime that Microsoft's installer
+# (msmpisetup.exe) puts in System32; the runtime is not shipped (MPI-D7).
+# For CRAN's Rmpi, pbdMPI, npRmpi and Rhpc: on CRAN they compile against
+# Rtools45's mpi.h (their -I to the SDK's directory names a directory
+# that is not there) and link an import library they make themselves
+# with $(DLLTOOL) from their own msmpi.def. linux and macOS take
+# zig-mpich. Installed under the private sub-prefix Library/zig-libs/<dir>/
+# (D2, slice7 D168): include/mpi.h (byte for byte Rtools45's),
+# lib/libmsmpi.a (an import library for msmpi.dll, Rtools45's name and
+# export list; the package's one exception to "no import library",
+# MPI-D8), lib/pkgconfig/msmpi.pc (written by the recipe), licenses/msmpi/.
+context:
+  version: ${{ msmpi_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it); the linux and macOS keys stay so
+  # the context renders before build.skip drops those subdirs
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # MSYS2 MINGW-packages commit of Rtools45's msmpi.mk ($(PKG)_VERSION
+  # d7d54d1, MSYS2 msmpi 10.1.1-13)
+  msys2: d7d54d116ef8137a0306ffc307b8579d550aa342
+
+package:
+  name: zig-msmpi
+  version: ${{ version }}
+
+source:
+  # MSYS2's mpi.h: Microsoft's SDK header (github.com/microsoft/
+  # Microsoft-MPI, tag v10.1.1, src/include/mpi.h) with the declarations
+  # of MPI_Aint_add and MPI_Aint_diff added, which msmpi.dll 10.1 exports
+  - url: https://raw.githubusercontent.com/msys2/MINGW-packages/${{ msys2 }}/mingw-w64-msmpi/mpi.h
+    sha256: baee3f18f38650e7182956baa0d3d8f8e5c26d8603ccee4871a4dbd160c13660
+    file_name: mpi.h
+  # gendef's export list of msmpi.dll 10.1 (3599 names: the C API, PMPI
+  # and the Fortran entry points)
+  - url: https://raw.githubusercontent.com/msys2/MINGW-packages/${{ msys2 }}/mingw-w64-msmpi/msmpi.def.x86_64
+    sha256: fd18184993872fc4eaea825e85f974dca4b020598d838c424c6c112c2328cf2a
+    file_name: msmpi.def.x86_64
+  # the licence texts mpi.h's header names (Microsoft's MIT licence and
+  # MPICH's notice), from Microsoft-MPI's v10.1.1 tag
+  - url: https://raw.githubusercontent.com/microsoft/Microsoft-MPI/v10.1.1/LICENSE.txt
+    sha256: 27ebda9d51f0a56b7e281ccd8230a27236dcb51c05f64b07869ecf6e965d68b0
+    file_name: LICENSE.txt
+  - url: https://raw.githubusercontent.com/microsoft/Microsoft-MPI/v10.1.1/COPYRIGHT-mpich.txt
+    sha256: 3b51d272fdbf8143f9065c0e6e85e751822d18ca18ff527cfc7fd855a2c6f056
+    file_name: COPYRIGHT-mpich.txt
+  # the package test (tests/pkgtest2.zig, tests/smoke/msmpi.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  # Windows only (MPI-D7): on linux and macOS rattler-build skips the
+  # recipe, so `pixi run build-libs <linux or macOS subdir>` passes over
+  # it (slice10 D309) and plan-recipes.py plans the two Windows subdirs
+  # only (its build.skip `not win`, MPI-D9)
+  skip:
+    - not win
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11, slice8 D250): the default leg sets ZIG_BIN to
+      # upstream zig (the ziglang.org archive, D242); empty (the
+      # conda-forge-zig leg) means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # llvm-nm and llvm-readobj check the import library (build.sh);
+    # exact: puts llvm_tools in the hash (variants.yaml)
+    - llvm-tools ==${{ llvm_tools }}
+  run_exports:
+    weak:
+      # msmpi.dll keeps its exports within MS-MPI 10 (the SDK's header
+      # and the DLL move together; 10.0 to 10.1 only added names)
+      - ${{ pin_subpackage("zig-msmpi", upper_bound="x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/include/mpi.h
+          - ${{ sub }}/lib/libmsmpi.a
+          - ${{ sub }}/lib/pkgconfig/msmpi.pc
+          - ${{ sub }}/licenses/msmpi/LICENSE.txt
+          - ${{ sub }}/licenses/msmpi/COPYRIGHT-mpich.txt
+        # no DLL (the runtime is the system's), no other import library
+        # name, no MSVC-named library, no programs, no Fortran files
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.la"
+          - "**/*.exe"
+          - "**/*.mod"
+          - ${{ sub }}/include/mpif.h
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+  # tests/pkgtest2.zig (its header says what it checks): msmpi.pc gives
+  # -lmsmpi; the relocated .pc resolves to existing paths, no absolute
+  # prefix in it, no build path in the archive, no dllexport directive,
+  # and tests/smoke/msmpi.c links (and runs on a Windows host of the same
+  # arch: mpi.h's handle values, and, where msmpi.dll is installed, a
+  # singleton MPI_Init, rank, size, MPI_Allreduce through the DLL). One
+  # plain command for bash (linux) and cmd.exe (Windows).
+  - script:
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lmsmpi ${{ zt }} msmpi zig-libs-tests/smoke/msmpi.c
+      # the zig that built the package, for the smoke links (slice8
+      # D250): rattler-build test passes no other caller variable
+      secrets:
+        - ZIG_BIN
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/msmpi.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+  # tests/msmpi-imports.zig (its header says what it checks): the
+  # installed libmsmpi.a, which the smoke above takes nothing from (it
+  # loads msmpi.dll at run time): tests/smoke/msmpi-dll.c linked as a DLL
+  # with -lmsmpi imports MPI_Init, MPI_Comm_rank, MPI_Comm_size,
+  # MPI_Allreduce and MPI_Finalize from msmpi.dll (MPI-D13). The DLL is
+  # linked, not loaded, so hosts without MS-MPI run it too.
+  - script:
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/msmpi-imports.zig -- ${{ zt }} zig-libs-tests/smoke/msmpi-dll.c
+      secrets:
+        - ZIG_BIN
+    files:
+      source:
+        - zig-libs-tests/msmpi-imports.zig
+        - zig-libs-tests/smoke/msmpi-dll.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - llvm-tools
+
+about:
+  homepage: https://learn.microsoft.com/en-us/message-passing-interface/microsoft-mpi
+  # mpi.h: "Licensed under the MIT License" (Microsoft) with MPICH's
+  # copyright notice (Argonne), whose code MS-MPI derives from
+  license: MIT AND mpich2
+  license_file:
+    - LICENSE.txt
+    - COPYRIGHT-mpich.txt
+  summary: Microsoft MPI SDK (mpi.h and the import library for the system's msmpi.dll), as Rtools45 ships it, for zig (private zig-libs sub-prefix)
+  repository: https://github.com/microsoft/Microsoft-MPI

@@ -36,7 +36,10 @@ source:
 build:
   # 0: 3.15.1, the 3.14.2 hardening without a vtable change inside the
   # 3.14.* range (slice12, variants.yaml)
-  number: 0
+  # 0 -> 1 (slice13 D437): licenses/geos/ adds nlohmann-json-LICENSE.MIT
+  # (the recipe's file), nlohmann-json-SPDX, ryu-LICENSE, ryu-LICENSE-Boost
+  # and ryu-LICENSE-Apache2 (build.sh)
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -74,6 +77,11 @@ tests:
           - ${{ sub }}/include/geos/geom/GeometryFactory.h
           - ${{ sub }}/lib/pkgconfig/geos.pc
           - ${{ sub }}/licenses/geos/COPYING
+          - ${{ sub }}/licenses/geos/nlohmann-json-LICENSE.MIT
+          - ${{ sub }}/licenses/geos/nlohmann-json-SPDX
+          - ${{ sub }}/licenses/geos/ryu-LICENSE
+          - ${{ sub }}/licenses/geos/ryu-LICENSE-Boost
+          - ${{ sub }}/licenses/geos/ryu-LICENSE-Apache2
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no shared object or dylib; no geos-config shell script
         not_exists:

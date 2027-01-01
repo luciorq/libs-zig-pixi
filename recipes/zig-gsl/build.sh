@@ -32,6 +32,19 @@ rm -rf "${ZIG_LIBS_PREFIX}/bin" "${ZIG_LIBS_PREFIX}/share"
 # on macOS libSystem). Closed and relocatable (DESIGN 5.5).
 zig-toolchain close-pc "${ZIG_LIBS_PREFIX}/lib/pkgconfig/gsl.pc"
 install -Dm644 COPYING "${ZIG_LIBS_PREFIX}/licenses/gsl/COPYING"
+# eigen/gen.c, genv.c, nonsymmv.c and schur.c (libgsl.a gen.o, genv.o,
+# nonsymmv.o, schur.o) contain "routines based on original code from LAPACK
+# which is distributed under the modified BSD license", whose binary clause
+# asks for LAPACK's notice (slice13 D437). The gsl tarball has no LAPACK
+# licence text: the recipe's lapack-LICENSE is the file
+# OpenBLAS-0.3.34/lapack-netlib/LICENSE (verbatim; sha256
+# 978539245c405775bf347b1256c36df4daf8b69a64b099e94b1d53742201621e) of
+# https://github.com/OpenMathLib/OpenBLAS/releases/download/v0.3.34/OpenBLAS-0.3.34.tar.gz
+# (sha256 cd7e129868320cc2d033afa920e31202dfe0b8066a5b66661900ccc0f197dfed,
+# zig-openblas's and zig-lapack's source).
+grep -q 'The University of Tennessee' "${RECIPE_DIR}/lapack-LICENSE" \
+  || { echo "zig-gsl: ${RECIPE_DIR}/lapack-LICENSE is not LAPACK's licence" >&2; exit 1; }
+install -Dm644 "${RECIPE_DIR}/lapack-LICENSE" "${ZIG_LIBS_PREFIX}/licenses/gsl/lapack-LICENSE"
 
 # bin/gsl-config (slice10 D285): CRAN's gsl configures only through it
 # (`--cflags`, `--libs`). Upstream's options, answered from the closed

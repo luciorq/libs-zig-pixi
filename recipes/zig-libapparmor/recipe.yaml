@@ -1,0 +1,161 @@
+# zig-libapparmor: libapparmor (the AppArmor LSM's userspace library:
+# change_profile, change_hat, getcon, the audit log parser) from the
+# AppArmor release, static only, for linux (linux-64, linux-aarch64)
+# alone (SMALL-D6: AppArmor is a Linux kernel interface), cross-built on
+# linux with zig-toolchain through libapparmor's own autotools build
+# (upstream's autogen.sh, then `zig-toolchain configure`, slice2 D104).
+# For CRAN's RAppArmor (and unix, which RAppArmor's configure requires
+# built with AppArmor): `pkg-config libapparmor`, <sys/apparmor.h>. No
+# dependencies. Installed under the private sub-prefix zig-libs/<dir>/
+# (D2, slice7 D168): lib/libapparmor.a, include/sys/apparmor.h,
+# include/sys/apparmor_private.h, include/aalogparse/aalogparse.h,
+# lib/pkgconfig/libapparmor.pc (closed: -lpthread, relocatable),
+# licenses/libapparmor/.
+context:
+  version: ${{ libapparmor_version }}
+  # zig's -target (with the floor, slice7 D171) and the sub-prefix
+  # directory (without it); the other keys stay so the context renders
+  # before build.skip drops the four other subdirs
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+
+package:
+  name: zig-libapparmor
+  version: ${{ version }}
+
+source:
+  # the release: GitLab's archive of tag v<version>, the file whose sha256
+  # the release notes list and sign (apparmor-v5.0.2.tar.gz); upstream
+  # publishes no tarball with a generated configure since 4.0
+  - url: https://gitlab.com/apparmor/apparmor/-/archive/v${{ version }}/apparmor-v${{ version }}.tar.gz
+    sha256: bef45f228c0bde2f80d9630084e56bd8020b3fc4dfa7ee48a6aca585bb5ea0ed
+    patches:
+      # kernel.c sizes a union member by a variable (char buff[total_size],
+      # a GCC extension clang never supports: "fields must have a constant
+      # size"); the patch writes the same size as a constant
+      # (sizeof(struct lsm_ctx) + 8, total_size's initial value; SMALL-F8)
+      - patches/0001-kernel-c-union-without-variable-length-array.patch
+      # kernel.c gives change_hat and aa_query_label their names only by
+      # .symver (change_hat@IMMUNIX_1.0, change_hat@@APPARMOR_1.0, ...),
+      # whose version nodes only the shared library's version script
+      # defines: a shared object (an R package) that links the archive
+      # fails with "symbol ... has undefined version" (SMALL-F10). Static
+      # objects (no -DPIC from libtool) get plain aliases instead; the
+      # shared library's objects are as upstream's
+      - patches/0002-kernel-c-static-objects-without-symbol-versions.patch
+  # the package test (tests/pkgtest2.zig, tests/smoke/libapparmor.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  # linux only (SMALL-D6): on the Windows and macOS subdirs rattler-build
+  # skips the recipe, so `pixi run build-libs <subdir>` passes over it
+  # (slice10 D309) and plan-recipes.py plans linux-64 and linux-aarch64
+  # only (SMALL-D8)
+  skip:
+    - not linux
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11, slice8 D250): the default leg sets ZIG_BIN to
+      # upstream zig (the ziglang.org archive, D242); empty (the
+      # conda-forge-zig leg) means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # configure and make; exact: puts make and llvm_tools in the hash
+    # (variants.yaml). llvm-nm is libtool's NM (zig-toolchain configure).
+    - make ==${{ make }}
+    - llvm-tools ==${{ llvm_tools }}
+    # autogen.sh (SMALL-D7): aclocal, autoconf, libtoolize, automake;
+    # configure.ac needs autoconf-archive's AX_CHECK_COMPILE_FLAG and
+    # pkg.m4 (pkgconf); exact: puts each in the hash (variants.yaml).
+    # Not the perl key: autoconf and automake bring the perl their builds
+    # pin (autoconf 2.72 pl5321: perl 5.32), which variants.yaml's 5.44
+    # would contradict.
+    - autoconf ==${{ autoconf }}
+    - automake ==${{ automake }}
+    - libtool ==${{ libtool }}
+    - autoconf-archive ==${{ autoconf_archive }}
+    - m4 ==${{ m4 }}
+    - pkgconf ==${{ pkgconf }}
+    # the audit log parser: grammar.y (bison -y) and scanner.l (flex)
+    - bison ==${{ bison }}
+    - flex ==${{ flex }}
+  run_exports:
+    weak:
+      # libapparmor.so.1 since AppArmor 2.x (src/Makefile.am:
+      # 1.30.7 in 5.0.2, interfaces only added)
+      - ${{ pin_subpackage("zig-libapparmor", upper_bound="x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libapparmor.a
+          - ${{ sub }}/include/sys/apparmor.h
+          - ${{ sub }}/include/sys/apparmor_private.h
+          - ${{ sub }}/include/aalogparse/aalogparse.h
+          - ${{ sub }}/lib/pkgconfig/libapparmor.pc
+          - ${{ sub }}/licenses/libapparmor/COPYING.LGPL
+          - ${{ sub }}/licenses/libapparmor/LICENSE
+          - ${{ sub }}/licenses/libapparmor/PMurHash-NOTICE
+        # static only (D3): no shared object, no libtool archive; no
+        # programs, bindings, man pages or docs
+        not_exists:
+          - "**/*.so*"
+          - "**/*.la"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+          - ${{ sub }}/lib/python*/**
+          - ${{ sub }}/lib/perl*/**
+  # tests/pkgtest2.zig (its header says what it checks): libapparmor.pc
+  # gives -lapparmor and -lpthread; the relocated .pc resolves to existing
+  # paths, no absolute prefix in it, no build path in the archive, no
+  # dllexport directive, and tests/smoke/libapparmor.c links (and runs
+  # where the host has the target's OS and arch: aa_is_enabled, aa_getcon
+  # and aa_find_mountpoint printed, aa_splitcon on fixed labels and the
+  # audit log parser on upstream's test record checked; it also links
+  # into a shared object).
+  - script:
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lapparmor --require -lpthread ${{ zt }} libapparmor zig-libs-tests/smoke/libapparmor.c
+      # the zig that built the package, for the smoke links (slice8
+      # D250): rattler-build test passes no other caller variable
+      secrets:
+        - ZIG_BIN
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/libapparmor.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://apparmor.net/
+  # libapparmor is LGPL-2.1 (libraries/libapparmor/COPYING.LGPL and the
+  # file headers: version 2.1 only); src/kernel_interface.c's header is
+  # GPL-2.0 only (the tree's LICENSE), features.c and policy_cache.c are
+  # dual LGPL-2.1 / GPL-2.0, PMurHash.c is public domain (SMALL-F7)
+  license: LGPL-2.1-only AND GPL-2.0-only
+  license_file:
+    - libraries/libapparmor/COPYING.LGPL
+    - LICENSE
+  summary: libapparmor (AppArmor userspace library), static library built with zig (private zig-libs sub-prefix)
+  repository: https://gitlab.com/apparmor/apparmor

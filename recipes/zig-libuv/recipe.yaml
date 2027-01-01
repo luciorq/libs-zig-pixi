@@ -36,7 +36,9 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 2
+  # 2 -> 3 (slice13 D437): licenses/libuv/ adds inet-NOTICE and
+  # heap-queue-NOTICE (build.sh)
+  number: 3
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -75,6 +77,8 @@ tests:
           - ${{ sub }}/lib/pkgconfig/libuv-static.pc
           - ${{ sub }}/licenses/libuv/LICENSE
           - ${{ sub }}/licenses/libuv/LICENSE-extra
+          - ${{ sub }}/licenses/libuv/inet-NOTICE
+          - ${{ sub }}/licenses/libuv/heap-queue-NOTICE
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no shared object or dylib, no programs, no docs
         not_exists:

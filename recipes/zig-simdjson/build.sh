@@ -47,6 +47,34 @@ grep -E '^Cflags: -I\$\{includedir\} -DSIMDJSON_THREADS_ENABLED=1 -DSIMDJSON_EXC
 zig-toolchain close-pc "$pcf"
 install -Dm644 LICENSE "$z/licenses/simdjson/LICENSE"
 install -Dm644 LICENSE-MIT "$z/licenses/simdjson/LICENSE-MIT"
+# The three parts README.md names under other licences (slice13 D437), whose
+# notices exist only in source header comments: src/internal/isadetection.h
+# (runtime CPU dispatch, from PyTorch, BSD-3-Clause; lines 1-44) and
+# src/to_chars.cpp (Florian Loitsch's Grisu2 as modified by JSON for Modern
+# C++, MIT; lines 13-28, with README.md's statement and the MIT terms from
+# LICENSE-MIT), both compiled into libsimdjson.a; and string-view-lite
+# (Martin Moene, BSL-1.0), copied into the installed include/simdjson.h,
+# whose licence text the tarball does not carry: the recipe's
+# LICENSE_1_0.txt, vendored from https://www.boost.org/LICENSE_1_0.txt
+# (the URL string_view.hpp names; the same file as boost-1.92.0/
+# LICENSE_1_0.txt in zig-arrow's Boost source), sha256
+# c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566
+[ "$(sed -n '2p' src/internal/isadetection.h)" = 'https://github.com/endorno/pytorch/blob/master/torch/lib/TH/generic/simd/simd.h' ] && [ "$(sed -n '44p' src/internal/isadetection.h)" = '*/' ] \
+  || { echo "zig-simdjson: src/internal/isadetection.h lines 1-44 are not the PyTorch notice" >&2; exit 1; }
+[ "$(sed -n '14p' src/to_chars.cpp)" = 'implements the Grisu2 algorithm for binary to decimal floating-point' ] && [ "$(sed -n '28p' src/to_chars.cpp)" = '*/' ] \
+  || { echo "zig-simdjson: src/to_chars.cpp lines 13-28 are not the Grisu2 notice" >&2; exit 1; }
+grep -q '^For efficient number serialization, we bundle Florian Loitsch' <(sed -n '276p' README.md) \
+  && grep -q '^Permission is hereby granted' <(sed -n '3p' LICENSE-MIT) \
+  || { echo "zig-simdjson: README.md line 276 or LICENSE-MIT line 3 moved" >&2; exit 1; }
+grep -q '^// string-view lite, a C++17-like string_view' <(sed -n '3p' include/simdjson/nonstd/string_view.hpp) \
+  && grep -q '^// Distributed under the Boost Software License, Version 1.0.' <(sed -n '6p' include/simdjson/nonstd/string_view.hpp) \
+  || { echo "zig-simdjson: include/simdjson/nonstd/string_view.hpp is not string-view-lite under BSL-1.0" >&2; exit 1; }
+mkdir -p _lic
+sed -n '1,44p' src/internal/isadetection.h > _lic/isadetection-NOTICE
+{ sed -n '13,28p' src/to_chars.cpp; echo; sed -n '276p' README.md; echo; sed -n '3,18p' LICENSE-MIT; } > _lic/to_chars-NOTICE
+install -Dm644 _lic/isadetection-NOTICE "$z/licenses/simdjson/isadetection-NOTICE"
+install -Dm644 _lic/to_chars-NOTICE "$z/licenses/simdjson/to_chars-NOTICE"
+install -Dm644 "${RECIPE_DIR}/LICENSE_1_0.txt" "$z/licenses/simdjson/string-view-lite-LICENSE_1_0.txt"
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

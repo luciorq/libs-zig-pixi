@@ -271,6 +271,42 @@ esac
 
 install -Dm644 COPYING "$z/licenses/poppler/COPYING"
 install -Dm644 COPYING3 "$z/licenses/poppler/COPYING3"
+# the notices of the code and data libpoppler.a carries under other terms
+# (slice13 D437): Bjoern Hoehrmann's UTF-8 DFA decoder in UTF.cc (MIT, its
+# header comment, lines 136-160) and, when poppler-data is compiled in
+# (ZIG_POPPLER_EMBED_DATA), poppler-data's licence map (COPYING: the
+# cidToUnicode, nameToUnicode and unicodeMap files are Glyph & Cog's under
+# GPL-2 or GPL-3, the cMap files under COPYING.adobe) and Adobe's
+# BSD-3-Clause for the CMaps (COPYING.adobe). A header notice is taken by
+# its line range, and the build fails when the range does not start with
+# the expected line.
+notice() { # <file> <first line number> <last line number> <expected first line>
+  [ "$(sed -n "${2}p" "$1")" = "$4" ] \
+    || { echo "zig-poppler: $1 line $2 is not '$4'" >&2; exit 1; }
+  sed -n "${2},${3}p" "$1"
+}
+mkdir -p _lic
+notice poppler/UTF.cc 136 160 '// decodeUtf8() and decodeUtf8Table are:' > _lic/UTF.cc-Hoehrmann-NOTICE
+install -Dm644 _lic/UTF.cc-Hoehrmann-NOTICE "$z/licenses/poppler/UTF.cc-Hoehrmann-NOTICE"
+if [ -n "${ZIG_POPPLER_EMBED_DATA:-}" ]; then
+  install -Dm644 poppler-data-src/COPYING "$z/licenses/poppler/poppler-data-COPYING"
+  install -Dm644 poppler-data-src/COPYING.adobe "$z/licenses/poppler/poppler-data-COPYING.adobe"
+fi
+# Unicode License V3 (slice13 D437, D441): libpoppler.a compiles
+# in poppler/UnicodeTypeTable.cc, which includes tables generated from
+# Unicode Character Database data: UnicodeCClassTables.h and
+# UnicodeCompTables.h (copied from GLib's gunidecomp.h, the output of
+# gen-unicode-tables.pl) and UnicodeDecompTables.h (gen-unicode-tables.py,
+# from Python's unicodedata). The tarball holds no Unicode licence text;
+# the recipe's unicode-LICENSE-v3.txt is the "UNICODE LICENSE V3" section
+# of ICU 78.3's LICENSE (lines 1-41, verbatim except the copyright sign, written (c) as the repo's
+# text is ASCII; ICU's sha256
+# 68af68845f9302fdc7f4d903cbdb6f1d376cd97e9c753bff087c35917e7d8831;
+# this file's sha256 044e163f533588434d9f9eb0500beff4718f284a86ece0b982e961990f33690f) from
+# https://github.com/unicode-org/icu/releases/download/release-78.3/icu4c-78.3-sources.tgz
+# (sha256 3a2e7a47604ba702f345878308e6fefeca612ee895cf4a5f222e7955fabfe0c0,
+# zig-icu's source)
+install -Dm644 "${RECIPE_DIR}/unicode-LICENSE-v3.txt" "$z/licenses/poppler/unicode-LICENSE"
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

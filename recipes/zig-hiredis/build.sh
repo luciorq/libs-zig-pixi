@@ -54,6 +54,35 @@ case "${target_platform}" in
   *) zig-toolchain close-pc "$z/lib/pkgconfig/hiredis.pc" "$pcf" ;;
 esac
 install -Dm644 COPYING "$z/licenses/hiredis/COPYING"
+# Copyright holders of code in libhiredis.a and libhiredis_ssl.a that
+# COPYING (Salvatore Sanfilippo, Pieter Noordhuis) does not name, whose
+# notices exist only in the source files' header comments, all
+# BSD-3-Clause (slice13 D437): alloc.c (Michael Grunder), sockcompat.c
+# (Marcus Geelnard), sds.c (Oran Agra, Redis Labs), hiredis.c and net.c
+# (Matt Stancliff, Jan-Erik Rediger), ssl.c (Redis Labs).
+# notice <file> <a> <b> <line a> <line b>: lines a-b of <file>, headed by
+# the file name, after checking lines a and b (a moved header stops the
+# build)
+notice() {
+  [ "$(sed -n "$2p" "$1")" = "$4" ] && [ "$(sed -n "$3p" "$1")" = "$5" ] \
+    || { echo "zig-hiredis: $1 lines $2-$3 are not the expected notice" >&2; exit 1; }
+  printf '%s, lines %s-%s:\n' "$1" "$2" "$3"
+  sed -n "$2,$3p" "$1"
+}
+end=' * POSSIBILITY OF SUCH DAMAGE.'
+mkdir -p _lic
+notice alloc.c 2 28 ' * Copyright (c) 2020, Michael Grunder <michael dot grunder at gmail dot com>' "$end" > _lic/alloc-NOTICE
+notice sockcompat.c 2 28 ' * Copyright (c) 2019, Marcus Geelnard <m at bitsnbites dot eu>' "$end" > _lic/sockcompat-NOTICE
+notice sds.c 1 30 '/* SDSLib 2.0 -- A C dynamic strings library' "$end" > _lic/sds-NOTICE
+{
+  notice hiredis.c 2 31 ' * Copyright (c) 2009-2011, Salvatore Sanfilippo <antirez at gmail dot com>' "$end"
+  echo
+  notice net.c 1 32 '/* Extracted from anet.c to work properly with Hiredis error reporting.' "$end"
+} > _lic/hiredis-net-NOTICE
+notice ssl.c 2 30 ' * Copyright (c) 2009-2011, Salvatore Sanfilippo <antirez at gmail dot com>' "$end" > _lic/ssl-NOTICE
+for n in alloc sockcompat sds hiredis-net ssl; do
+  install -Dm644 "_lic/${n}-NOTICE" "$z/licenses/hiredis/${n}-NOTICE"
+done
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

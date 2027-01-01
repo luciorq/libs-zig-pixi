@@ -13,18 +13,24 @@ echo "zig-mariadb-connector-c: ZIG_BIN='${zig_bin}' zig version: $v ($(command -
 [ "$v" = "${ZIG_VERSION}" ] || { echo "zig-mariadb-connector-c: zig is $v, variants.yaml says ${ZIG_VERSION}" >&2; exit 1; }
 
 z="${ZIG_LIBS_PREFIX}"
-# Plugins: every client plugin built into the library (STATIC), none as
-# a DLL (upstream's default builds dialog, client_ed25519, parsec,
-# caching_sha2_password, sha256_password, mysql_clear_password, and on
-# Windows auth_gssapi_client and pvio_shmem as DLLs, loaded at run time
-# from the plugin dir); mysql_native_password, mysql_old_password,
-# pvio_socket, pvio_npipe and the zlib compression plugin are STATIC
-# upstream. The crypto plugins (client_ed25519, parsec,
-# caching_sha2_password, sha256_password) use OpenSSL (openssl_crypt.c;
-# parsec needs its EVP_PKEY interface, HAVE_evp_pkey), auth_gssapi_client
-# SSPI on Windows. No zstd compression plugin (FindZStd searches only the
-# sub-prefix, no zig-zstd in host), no replication plugin (OFF upstream),
-# no remote_io (WITH_CURL off), no tools, no unit tests.
+# Plugins: every client plugin that is built goes into the library
+# (STATIC), none as a DLL (upstream's default builds dialog,
+# client_ed25519, caching_sha2_password, sha256_password,
+# mysql_clear_password, and on Windows auth_gssapi_client and pvio_shmem
+# as DLLs, loaded at run time from the plugin dir); mysql_native_password,
+# mysql_old_password, pvio_socket, pvio_npipe and the zlib compression
+# plugin are STATIC upstream. The crypto plugins (client_ed25519,
+# caching_sha2_password, sha256_password) use OpenSSL (openssl_crypt.c),
+# auth_gssapi_client SSPI on Windows. The PARSEC authentication plugin is
+# not built (OFF; slice13 D437, D439, reversing slice12 D420):
+# plugins/auth/parsec.c is GPL-2.0-only ("version 2 of the License",
+# Copyright 2024 MariaDB plc); built into libmariadbclient.a, which links
+# OpenSSL 3 (Apache-2.0), it would make a GPL-2.0-only + Apache-2.0
+# combination and change the library's licence from LGPL-2.1-or-later
+# for every consumer (RMariaDB, RMySQL). No zstd compression plugin
+# (FindZStd searches only the sub-prefix, no zig-zstd in host), no
+# replication plugin (OFF upstream), no remote_io (WITH_CURL off), no
+# tools, no unit tests.
 # DEFAULT_SSL_VERIFY_SERVER_CERT stays upstream's ON (3.4: a TLS
 # connection verifies the server certificate unless the application
 # turns MYSQL_OPT_SSL_VERIFY_SERVER_CERT off or
@@ -85,7 +91,7 @@ cmake -S . -B _build ${CMAKE_ARGS} \
   -DCLIENT_PLUGIN_CACHING_SHA2_PASSWORD=STATIC \
   -DCLIENT_PLUGIN_SHA256_PASSWORD=STATIC \
   -DCLIENT_PLUGIN_CLIENT_ED25519=STATIC \
-  -DCLIENT_PLUGIN_PARSEC=STATIC \
+  -DCLIENT_PLUGIN_PARSEC=OFF \
   -DCLIENT_PLUGIN_DIALOG=STATIC \
   -DCLIENT_PLUGIN_MYSQL_CLEAR_PASSWORD=STATIC \
   -DCLIENT_PLUGIN_PVIO_SOCKET=STATIC \
@@ -99,10 +105,16 @@ grep -q -- '-DHAVE_OPENSSL' _build/build.ninja \
 ! grep -q 'HAVE_OPENSSL_APPLINK_C 1' _build/include/ma_config.h \
   || { echo "zig-mariadb-connector-c: applink is on" >&2; exit 1; }
 pl=_build/libmariadb/ma_client_plugin.c
-for p in mysql_native_password mysql_old_password caching_sha2_password sha256_password client_ed25519 parsec dialog mysql_clear_password zlib pvio_socket ${plugins}; do
+for p in mysql_native_password mysql_old_password caching_sha2_password sha256_password client_ed25519 dialog mysql_clear_password zlib pvio_socket ${plugins}; do
   grep -q "&${p}_client_plugin" "$pl" \
     || { echo "zig-mariadb-connector-c: plugin $p not built in:" >&2; grep -n "_client_plugin" "$pl" >&2; exit 1; }
 done
+# no parsec (D439 above): not in the static plugin table, and
+# parsec.c compiled for no target
+! grep -q '&parsec_client_plugin' "$pl" \
+  || { echo "zig-mariadb-connector-c: parsec is built in" >&2; exit 1; }
+! grep -q 'plugins/auth/parsec\.c' _build/build.ninja \
+  || { echo "zig-mariadb-connector-c: parsec.c is compiled" >&2; exit 1; }
 # no plugin DLL (or .so, .dylib) target: the one left is libmariadb's
 # (libmariadb.3.dylib on macOS), not built
 ! grep -oE '^build [^ :]+\.(dll|so|dylib)' _build/build.ninja | grep -vE '[ /]libmariadb(\.[0-9]+)?\.(dll|so|dylib)$' \
@@ -200,6 +212,44 @@ else
   zig-toolchain close-pc "$z/lib/pkgconfig/libmariadbclient.pc" "$z/lib/pkgconfig/libmariadb.pc"
 fi
 install -Dm644 COPYING.LIB "$z/licenses/mariadb-connector-c/COPYING.LIB"
+# Notices of code in libmariadbclient.a that COPYING.LIB (LGPL-2.1) does
+# not cover, which exist only in the source files' header comments
+# (slice13 D437): libmariadb/ma_dtoa.c (Oracle and MariaDB Corporation
+# under the GNU Library General Public License version 2, text below,
+# with David M. Gay's dtoa notice, Lucent Technologies, which must be
+# included entire in all copies); libmariadb/mariadb_dyncol.c (Monty
+# Program Ab, Oleksandr Byelkin, MariaDB Corporation, BSD-2-Clause); on
+# Windows plugins/auth/auth_gssapi_client.c and sspi_client.c (Shuang
+# Qiu, Robbie Harwood, Vladislav Vaintroub, MariaDB Corporation,
+# BSD-2-Clause; sspi_errmsg.c has sspi_client.c's notice). Every notice
+# is installed on every subdir.
+# notice <file> <a> <b> <line a> <line b>: lines a-b of <file>, headed by
+# the file name, after checking lines a and b (a moved header stops the
+# build)
+notice() {
+  [ "$(sed -n "$2p" "$1")" = "$4" ] && [ "$(sed -n "$3p" "$1")" = "$5" ] \
+    || { echo "zig-mariadb-connector-c: $1 lines $2-$3 are not the expected notice" >&2; exit 1; }
+  printf '%s, lines %s-%s:\n' "$1" "$2" "$3"
+  sed -n "$2,$3p" "$1"
+}
+mkdir -p _lic
+notice libmariadb/ma_dtoa.c 1 36 '/* Copyright (c) 2007, 2012, Oracle and/or its affiliates. All rights reserved.' '  OF THIS SOFTWARE OR ITS FITNESS FOR ANY PARTICULAR PURPOSE.' > _lic/ma_dtoa-NOTICE
+notice libmariadb/mariadb_dyncol.c 1 27 '/* Copyright (c) 2011,2013  Monty Program Ab;' '   SUCH DAMAGE.' > _lic/mariadb_dyncol-NOTICE
+{
+  notice plugins/auth/auth_gssapi_client.c 1 26 '/* Copyright (c) 2015-2016, Shuang Qiu, Robbie Harwood,' 'POSSIBILITY OF SUCH DAMAGE.'
+  echo
+  notice plugins/auth/sspi_client.c 1 26 '/* Copyright (c) 2015, Shuang Qiu, Robbie Harwood,' 'POSSIBILITY OF SUCH DAMAGE.'
+} > _lic/auth_gssapi-NOTICE
+for n in ma_dtoa mariadb_dyncol auth_gssapi; do
+  install -Dm644 "_lic/${n}-NOTICE" "$z/licenses/mariadb-connector-c/${n}-NOTICE"
+done
+# LGPL-2.0 (slice13 D437, D439): libmariadb/ma_dtoa.c is under
+# the GNU Library General Public License version 2, with no "or later",
+# and the tarball has no LGPL-2.0 text (COPYING.LIB is the LGPL-2.1): the
+# recipe's LGPL-2.0, fetched from
+# https://www.gnu.org/licenses/old-licenses/lgpl-2.0.txt (sha256
+# cc535c21133c895b56b374c8a1dc1eb948d99003ed2b47372069456b62f42b24).
+install -Dm644 "${RECIPE_DIR}/LGPL-2.0" "$z/licenses/mariadb-connector-c/LGPL-2.0"
 
 # bin/mariadb_config and bin/mysql_config on linux and macOS (slice10
 # D316, as gsl-config, D285): CRAN's RMariaDB and RMySQL configure through

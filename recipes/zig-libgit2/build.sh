@@ -156,6 +156,48 @@ req=$(sed -n -E 's/^Requires: *//p' "$pcf" | tr ', ' '\n\n' | sed '/^$/d' | sort
 [ "$req" = "$wantreq" ] \
   || { echo "zig-libgit2: unexpected Requires in libgit2.pc ($req):" >&2; cat "$pcf" >&2; exit 1; }
 install -Dm644 COPYING "$z/licenses/libgit2/COPYING"
+# Notices of code in libgit2.a that COPYING does not name, which exist
+# only in the source files' header comments (slice13 D437): deps/xdiff
+# (LibXDiff, Davide Libenzi and Johannes E. Schindelin, LGPL-2.1-or-later;
+# the LGPL-2.1 text is the one in COPYING) from xdiffi.c, xmerge.c and
+# xpatience.c; xhistogram.c (JGit, Google Inc., Eclipse Distribution
+# License 1.0, BSD-3-Clause); git__bsearch in src/util/util.c (BSD libc,
+# The Regents of the University of California, BSD-3-Clause);
+# git_utf8_iterate in src/util/utf8.c (utf8proc, Public Software Group
+# e. V., MIT); src/util/tsort.c (timsort, Christopher Swenson and Vicent
+# Marti, "under the MIT license" only: the MIT permission text follows,
+# taken from src/util/hashmap.h); src/util/hashmap.h (khash, Attractive
+# Chaos, MIT; header-only, compiled into index_map, diff_driver, submodule
+# and others).
+# notice <file> <a> <b> <line a> <line b>: lines a-b of <file>, headed by
+# the file name, after checking lines a and b (a moved header stops the
+# build)
+notice() {
+  [ "$(sed -n "$2p" "$1")" = "$4" ] && [ "$(sed -n "$3p" "$1")" = "$5" ] \
+    || { echo "zig-libgit2: $1 lines $2-$3 are not the expected notice" >&2; exit 1; }
+  printf '%s, lines %s-%s:\n' "$1" "$2" "$3"
+  sed -n "$2,$3p" "$1"
+}
+mkdir -p _lic
+{
+  for f in xdiffi xmerge xpatience; do
+    notice "deps/xdiff/${f}.c" 2 19 ' *  LibXDiff by Davide Libenzi ( File Differential Library )' ' *  Davide Libenzi <davidel@xmailserver.org>'
+    echo
+  done
+} > _lic/xdiff-NOTICE
+notice deps/xdiff/xhistogram.c 2 41 ' * Copyright (C) 2010, Google Inc.' ' * ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.' > _lic/xdiff-xhistogram-NOTICE
+notice src/util/util.c 541 568 ' * A modified `bsearch` from the BSD glibc.' ' * SUCH DAMAGE.' > _lic/util-bsearch-NOTICE
+notice src/util/utf8.c 13 34 ' * git_utf8_iterate is taken from the utf8proc project,' ' * DEALINGS IN THE SOFTWARE.' > _lic/utf8proc-NOTICE
+{
+  notice src/util/tsort.c 11 15 " * An array-of-pointers implementation of Python's Timsort" ' * Copyright (c) 2011 Vicent Marti'
+  echo
+  echo 'The MIT License:'
+  notice src/util/hashmap.h 17 35 ' * Permission is hereby granted, free of charge, to any person obtaining' ' * SOFTWARE.'
+} > _lic/tsort-NOTICE
+notice src/util/hashmap.h 11 35 ' * This is a variation on khash.h from khlib 2013-05-02 (0.2.8)' ' * SOFTWARE.' > _lic/khash-NOTICE
+for n in xdiff xdiff-xhistogram util-bsearch utf8proc tsort khash; do
+  install -Dm644 "_lic/${n}-NOTICE" "$z/licenses/libgit2/${n}-NOTICE"
+done
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

@@ -31,6 +31,33 @@ echo "zig-geos: geos.pc as installed:"; cat "${ZIG_LIBS_PREFIX}/lib/pkgconfig/ge
 zig-toolchain close-pc "${ZIG_LIBS_PREFIX}/lib/pkgconfig/geos.pc"
 echo "zig-geos: geos.pc closed:"; cat "${ZIG_LIBS_PREFIX}/lib/pkgconfig/geos.pc"
 install -Dm644 COPYING "${ZIG_LIBS_PREFIX}/licenses/geos/COPYING"
+# The two vendored parts outside COPYING (slice13 D437): nlohmann/json
+# 3.11.3 (MIT; Niels Lohmann, with parts by The Abseil Authors, Bjoern
+# Hoehrmann and Florian Loitsch, and Hedley by Evan Nemerson, CC0),
+# compiled into the GeoJSON members of libgeos.a and installed as
+# include/geos/vend/json.hpp, whose header has only SPDX lines and whose
+# MIT text the tarball does not carry: the recipe's
+# nlohmann-json-LICENSE.MIT, vendored from
+# https://raw.githubusercontent.com/nlohmann/json/v3.11.3/LICENSE.MIT
+# (sha256
+# 86b998c792894ccb911a1cb7994f7a9652894e7a094c0b5e45be2f553f45cf14),
+# plus the header's SPDX-FileCopyrightText lines; and Ryu
+# (Ulf Adams, Apache-2.0 OR BSL-1.0), d2s.c.o in libgeos.a, with its
+# three licence files
+lic="${ZIG_LIBS_PREFIX}/licenses/geos"
+json=include/geos/vend/json.hpp
+grep -q 'version 3\.11\.3$' <(sed -n '3p' "$json") \
+  || { echo "zig-geos: $json is not nlohmann/json 3.11.3 (the recipe's LICENSE.MIT is)" >&2; exit 1; }
+mkdir -p _lic
+grep 'SPDX-FileCopyrightText:' "$json" | sed 's|^// *||' | LC_ALL=C sort -u > _lic/nlohmann-json-SPDX
+for k in 'Niels Lohmann' 'The Abseil Authors' 'Hoehrmann' 'Florian Loitsch'; do
+  grep -q "$k" _lic/nlohmann-json-SPDX || { echo "zig-geos: no '$k' in the SPDX lines of $json" >&2; exit 1; }
+done
+install -Dm644 "${RECIPE_DIR}/nlohmann-json-LICENSE.MIT" "${lic}/nlohmann-json-LICENSE.MIT"
+install -Dm644 _lic/nlohmann-json-SPDX "${lic}/nlohmann-json-SPDX"
+for f in LICENSE LICENSE-Boost LICENSE-Apache2; do
+  install -Dm644 "src/deps/ryu/${f}" "${lic}/ryu-${f}"
+done
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

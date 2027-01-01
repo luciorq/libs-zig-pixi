@@ -1,0 +1,26 @@
+zig-libs (slice13 FFMPEG-D5, Windows): vorbisenc.c only in libvorbisenc.
+libvorbis 1.3.7's lib/CMakeLists.txt adds vorbisenc.c to libvorbis on
+WIN32 (for the DLL's vorbis.def, which exports the vorbisenc functions)
+and the .def files to the three libraries. In a static build vorbisenc.o
+is then in both libvorbis.a and libvorbisenc.a: every vorbis_encode_*
+symbol is defined twice in vorbisenc.pc's closure (pkgtest2
+--unique-c-symbols). The condition becomes WIN32 AND BUILD_SHARED_LIBS,
+the one libogg 1.3.6 uses for ogg.def; a shared build is unchanged, and
+the linux and macOS builds do not change.
+
+--- a/lib/CMakeLists.txt
++++ b/lib/CMakeLists.txt
+@@ -57,11 +57,11 @@
+     vorbisenc.c
+ )
+ 
+-if(WIN32)
++if(WIN32 AND BUILD_SHARED_LIBS)
+     list(APPEND VORBIS_SOURCES vorbisenc.c)
+ endif()
+ 
+-if(WIN32)
++if(WIN32 AND BUILD_SHARED_LIBS)
+     list(APPEND VORBIS_SOURCES ../win32/vorbis.def)
+     list(APPEND VORBISENC_SOURCES ../win32/vorbisenc.def)
+     list(APPEND VORBISFILE_SOURCES ../win32/vorbisfile.def)

@@ -1,0 +1,51 @@
+Windows on ARM with clang (zig's aarch64-windows-gnu): clang defines
+_M_ARM64 there too, so these headers took the MSVC path and included
+<Intrin.h>, which MinGW-w64 spells intrin.h (not found on a
+case-sensitive file system) and whose ARM64 NEON types MSVC declares
+differently. Under clang the generic <arm_neon.h> path is taken. From
+Rtools45's MXE (opencv-2-llvm-fixes.patch, R-dev-web
+WindowsBuilds/winutf8/ucrt3/toolchain_libs/mxe/src, OpenCV 4.12.0),
+unchanged. cv_cpu_dispatch.h and flann/dist.h are installed headers, so
+consumers compiling for win-arm64 with clang need it too (OPENCV-D10).
+
+--- a/cmake/checks/cpu_neon.cpp
++++ b/cmake/checks/cpu_neon.cpp
+@@ -1,6 +1,6 @@
+ #include <stdio.h>
+ 
+-#if defined _WIN32 && (defined(_M_ARM) || defined(_M_ARM64) || defined(_M_ARM64EC))
++#if defined _WIN32 && !defined(__clang__) && (defined(_M_ARM) || defined(_M_ARM64) || defined(_M_ARM64EC))
+ # define _ARM64_DISTINCT_NEON_TYPES
+ # include <Intrin.h>
+ # include <arm_neon.h>
+--- a/modules/core/include/opencv2/core/cv_cpu_dispatch.h
++++ b/modules/core/include/opencv2/core/cv_cpu_dispatch.h
+@@ -137,7 +137,7 @@
+ #  define CV_FMA3 1
+ #endif
+ 
+-#if defined _WIN32 && (defined(_M_ARM) || defined(_M_ARM64) || defined(_M_ARM64EC)) && (defined(CV_CPU_COMPILE_NEON) || !defined(_MSC_VER))
++#if defined _WIN32 && !defined(__clang__) && (defined(_M_ARM) || defined(_M_ARM64) || defined(_M_ARM64EC)) && (defined(CV_CPU_COMPILE_NEON) || !defined(_MSC_VER))
+ # include <Intrin.h>
+ # include <arm_neon.h>
+ # define CV_NEON 1
+@@ -230,7 +230,7 @@
+ #  define CV_MMX 1
+ #  define CV_SSE 1
+ #  define CV_SSE2 1
+-#elif defined _WIN32 && (defined(_M_ARM) || defined(_M_ARM64) || defined(_M_ARM64EC)) && (defined(CV_CPU_COMPILE_NEON) || !defined(_MSC_VER))
++#elif defined _WIN32 && !defined(__clang__) && (defined(_M_ARM) || defined(_M_ARM64) || defined(_M_ARM64EC)) && (defined(CV_CPU_COMPILE_NEON) || !defined(_MSC_VER))
+ # include <Intrin.h>
+ # include <arm_neon.h>
+ # define CV_NEON 1
+--- a/modules/flann/include/opencv2/flann/dist.h
++++ b/modules/flann/include/opencv2/flann/dist.h
+@@ -45,7 +45,7 @@
+ 
+ #include "defines.h"
+ 
+-#if defined _WIN32 && (defined(_M_ARM) || defined(_M_ARM64) || defined(_M_ARM64EC))
++#if defined _WIN32 && !defined(__clang__) && (defined(_M_ARM) || defined(_M_ARM64) || defined(_M_ARM64EC))
+ # include <Intrin.h>
+ #endif
+ 

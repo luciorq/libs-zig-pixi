@@ -56,7 +56,10 @@ build:
   # 4 (slice10 D319): cairo-gobject (libcairo-gobject.a, cairo-gobject.pc)
   # 4 -> 5 (slice12): rebuilt against zig-zlib 1.4, zig-freetype 2.15
   # and zig-fontconfig 2.18 (published _4 pins the older series)
-  number: 5
+  # 5 -> 6 (slice13 D437): the MIT and HPND notices of the scan converters,
+  # cairo-spans, cairo-freelist, cairo-pattern and cairo-time under
+  # licenses/cairo/
+  number: 6
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -129,6 +132,12 @@ tests:
           - ${{ sub }}/licenses/cairo/COPYING
           - ${{ sub }}/licenses/cairo/COPYING-LGPL-2.1
           - ${{ sub }}/licenses/cairo/COPYING-MPL-1.1
+          - ${{ sub }}/licenses/cairo/cairo-tor-scan-converter.c-NOTICE
+          - ${{ sub }}/licenses/cairo/cairo-spans.c-NOTICE
+          - ${{ sub }}/licenses/cairo/cairo-mono-scan-converter.c-NOTICE
+          - ${{ sub }}/licenses/cairo/cairo-freelist.c-NOTICE
+          - ${{ sub }}/licenses/cairo/cairo-pattern.c-NOTICE
+          - ${{ sub }}/licenses/cairo/cairo-time.c-NOTICE
           # the Windows backends (Win32 surface and font, DirectWrite)
           - if: win
             then:

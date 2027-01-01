@@ -50,6 +50,16 @@ Cflags: -I\${includedir}
 PC
 zig-toolchain close-pc "$pc/snappy.pc"
 install -Dm644 COPYING "$z/licenses/snappy/COPYING"
+# snappy-c.cc in libsnappy.a and the installed snappy-c.h are Martin
+# Gieseking's C bindings (BSD-3-Clause under his own copyright), which
+# COPYING (Google Inc. only) does not name; the notice exists only in the
+# source file's header comment (lines 1-27) (slice13 D437)
+[ "$(sed -n '1p' snappy-c.cc)" = '// Copyright 2011 Martin Gieseking <martin.gieseking@uos.de>.' ] \
+  && [ "$(sed -n '27p' snappy-c.cc)" = '// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.' ] \
+  || { echo "zig-snappy: snappy-c.cc lines 1-27 are not Martin Gieseking's notice" >&2; exit 1; }
+mkdir -p _lic
+sed -n '1,27p' snappy-c.cc > _lic/snappy-c-NOTICE
+install -Dm644 _lic/snappy-c-NOTICE "$z/licenses/snappy/snappy-c-NOTICE"
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

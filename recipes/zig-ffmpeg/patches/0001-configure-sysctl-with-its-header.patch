@@ -1,0 +1,21 @@
+zig-libs (slice13 FFMPEG-F3, linux): configure checks sysctl with its
+header. FFmpeg 7.1's configure finds sysctl with check_func, a link test
+without a header: glibc 2.17 (zig's floor, slice7 D171) still exports
+sysctl, so HAVE_SYSCTL is 1, but sys/sysctl.h is gone from the glibc
+headers zig ships (glibc 2.32 removed it), and libavutil/cpu.c, which
+includes it under HAVE_SYSCTL, fails to compile. check_func_headers
+also compiles the header: HAVE_SYSCTL is 0 on linux (cpu.c uses sysctl
+only for the BSD and macOS CPU count, HW_NCPU), 1 on macOS as before,
+0 on Windows as before.
+
+--- a/configure
++++ b/configure
+@@ -6605,7 +6605,7 @@
+ check_struct "sys/stat.h" "struct stat" st_mtim.tv_nsec -D_BSD_SOURCE
+ check_func  strerror_r
+ check_func  sysconf
+-check_func  sysctl
++check_func_headers "sys/types.h sys/sysctl.h" sysctl
+ check_func  tempnam
+ check_func  usleep
+ 

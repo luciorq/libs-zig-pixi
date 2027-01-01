@@ -44,7 +44,10 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  # 0 -> 1 (slice13 D437): licenses/libgit2/ adds xdiff-NOTICE,
+  # xdiff-xhistogram-NOTICE, util-bsearch-NOTICE, utf8proc-NOTICE,
+  # tsort-NOTICE and khash-NOTICE (build.sh)
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -90,6 +93,12 @@ tests:
           - ${{ sub }}/include/git2/experimental.h
           - ${{ sub }}/lib/pkgconfig/libgit2.pc
           - ${{ sub }}/licenses/libgit2/COPYING
+          - ${{ sub }}/licenses/libgit2/xdiff-NOTICE
+          - ${{ sub }}/licenses/libgit2/xdiff-xhistogram-NOTICE
+          - ${{ sub }}/licenses/libgit2/util-bsearch-NOTICE
+          - ${{ sub }}/licenses/libgit2/utf8proc-NOTICE
+          - ${{ sub }}/licenses/libgit2/tsort-NOTICE
+          - ${{ sub }}/licenses/libgit2/khash-NOTICE
         # static only (D3): no DLL, no import library (libgit2's own
         # libwinhttp.a stays in the build tree), no MSVC-named library, no
         # shared object or dylib, no git2 CLI, no CMake config

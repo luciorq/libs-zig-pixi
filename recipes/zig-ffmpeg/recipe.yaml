@@ -1,0 +1,240 @@
+# zig-ffmpeg: FFmpeg's libraries (libavfilter, libavformat, libavcodec,
+# libswscale, libswresample, libavutil; C with x86_64 nasm and aarch64
+# assembly), static only, for Windows (win-64, win-arm64), linux (linux-64,
+# linux-aarch64) and macOS (osx-64, osx-arm64), cross-built on linux with
+# zig-toolchain through FFmpeg's own configure and make (D1), the LGPL
+# build (no GPL or nonfree library; FFMPEG-D2, FFMPEG-D6). For CRAN's av
+# (slice13 FFMPEG-D1: FFmpeg 7.1.6, the 7.1 branch Rtools45 ships (7.1.2),
+# at its latest point release for the 7.1.3-7.1.6 security fixes, no CVE
+# ids; variants.yaml names the Changelog entries, among them the MOV
+# parser integer overflow (7.1.4), the Ogg Vorbis header length overflow
+# (7.1.5, fforge PR 23242) and the Ogg buf_realloc overflow (7.1.6)).
+# External libraries, all zig-* packages: zlib,
+# bzip2, xz (liblzma), lame (libmp3lame), libvorbis (on libogg), aom
+# (AV1) and libwebp. No programs (ffmpeg, ffprobe), no libavdevice, no
+# libpostproc (GPL), no hardware acceleration, no TLS; nothing
+# auto-detected (--disable-autodetect). Installed under the private
+# sub-prefix zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7
+# D168): lib/lib{avfilter,avformat,avcodec,swscale,swresample,avutil}.a,
+# include/lib{avfilter,avformat,avcodec,swscale,swresample,avutil}/*.h,
+# lib/pkgconfig/lib{avfilter,avformat,avcodec,swscale,swresample,avutil}.pc
+# (closed, relocatable: each Requires the FFmpeg modules below it and
+# lists the external and system libraries in Libs), licenses/ffmpeg/.
+context:
+  version: ${{ ffmpeg_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # Windows: the system libraries FFmpeg's code calls (the network code's
+  # Winsock, av_random_bytes' BCryptGenRandom) are in the closed .pc
+  winreq: ${{ "--require -lws2_32 --require -lbcrypt " if target_platform in ["win-64", "win-arm64"] else "" }}
+
+package:
+  name: zig-ffmpeg
+  version: ${{ version }}
+
+source:
+  # ffmpeg.org's release tarball (signed, ffmpeg-<v>.tar.xz.asc); the
+  # VERSION file names the release, no git needed
+  - url: https://ffmpeg.org/releases/ffmpeg-${{ version }}.tar.xz
+    sha256: d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f
+    patches:
+      # linux (FFMPEG-F3): configure looks for sysctl with its header;
+      # the link-only check found glibc 2.17's sysctl, whose header zig's
+      # glibc headers no longer have; macOS and Windows unchanged
+      - patches/0001-configure-sysctl-with-its-header.patch
+      # every subdir (FFMPEG-D11): libswscale's copy of
+      # ff_init_half2float_tables (libavutil/half2float.c, also compiled
+      # into libavcodec) under its own name, so no symbol is defined in
+      # two archives
+      - patches/0002-swscale-half2float-own-name.patch
+      # win-64 (FFMPEG-F4): no -Wl,--pic-executable on x86_64 MinGW
+      # links (a GNU ld workaround zig's driver rejects, which failed
+      # every configure link test); other subdirs unchanged
+      - patches/0003-configure-mingw-no-pic-executable.patch
+      # macOS (FFMPEG-F6): no -Wl,-dynamic (ld64's default, which zig's
+      # driver rejects; every configure link test failed); other subdirs
+      # unchanged
+      - patches/0004-configure-darwin-no-dynamic.patch
+      # aarch64 (FFMPEG-D14): the GPL aarch64 AC-3 DSP code (its headers)
+      # built and called only under CONFIG_GPL, so the LGPL build has
+      # none; other subdirs unchanged
+      - patches/0005-ac3dsp-aarch64-gpl-only.patch
+  # the package test (tests/pkgtest2.zig, tests/smoke/ffmpeg.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11, slice8 D250): the default leg sets ZIG_BIN to
+      # upstream zig (the ziglang.org archive, D242); empty (the
+      # conda-forge-zig leg) means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # exact: puts make, nasm, llvm_tools and pkgconf in the hash
+    # (variants.yaml): make runs FFmpeg's Makefile, nasm assembles the
+    # x86_64 assembly (through zig-toolchain's nasm link), llvm-nm is
+    # configure's nm (the C symbol prefix check: `_` on macOS), pkgconf
+    # answers configure's pkg-config checks (aom, vorbis, libwebp, zlib)
+    - make ==${{ make }}
+    - nasm ==${{ nasm }}
+    - llvm-tools ==${{ llvm_tools }}
+    - pkgconf ==${{ pkgconf }}
+  host:
+    - zig-zlib
+    - zig-bzip2
+    - zig-xz
+    - zig-lame
+    - zig-libogg
+    - zig-libvorbis
+    - zig-aom
+    - zig-libwebp
+  run_exports:
+    weak:
+      # FFmpeg keeps each library's ABI within a major release (7.0 and
+      # 7.1 are libavcodec 61, libavformat 61, libavutil 59, ...; 8.0
+      # bumped every library's major)
+      - ${{ pin_subpackage("zig-ffmpeg", upper_bound="x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libavfilter.a
+          - ${{ sub }}/lib/libavformat.a
+          - ${{ sub }}/lib/libavcodec.a
+          - ${{ sub }}/lib/libswscale.a
+          - ${{ sub }}/lib/libswresample.a
+          - ${{ sub }}/lib/libavutil.a
+          - ${{ sub }}/include/libavfilter/avfilter.h
+          - ${{ sub }}/include/libavfilter/version.h
+          - ${{ sub }}/include/libavformat/avformat.h
+          - ${{ sub }}/include/libavcodec/avcodec.h
+          - ${{ sub }}/include/libswscale/swscale.h
+          - ${{ sub }}/include/libswresample/swresample.h
+          - ${{ sub }}/include/libavutil/avutil.h
+          - ${{ sub }}/include/libavutil/avconfig.h
+          - ${{ sub }}/lib/pkgconfig/libavfilter.pc
+          - ${{ sub }}/lib/pkgconfig/libavformat.pc
+          - ${{ sub }}/lib/pkgconfig/libavcodec.pc
+          - ${{ sub }}/lib/pkgconfig/libswscale.pc
+          - ${{ sub }}/lib/pkgconfig/libswresample.pc
+          - ${{ sub }}/lib/pkgconfig/libavutil.pc
+          - ${{ sub }}/licenses/ffmpeg/LICENSE.md
+          - ${{ sub }}/licenses/ffmpeg/COPYING.LGPLv2.1
+          - ${{ sub }}/licenses/ffmpeg/x86inc-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/fdctdsp_neon-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/ijg-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/adler32-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/avsscanf-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/mips-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/uuid-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/boost-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/j2kenc-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/jpeg2000htdec-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/aom_film_grain-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/vvc-itx_1d-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/ilbc-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/speex-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/cinepakenc-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/faandct-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/interplayacm-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/zerocodec-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/nellymoser-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/texturedsp-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/vc1dsp_x86-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/oggdec-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/aadec-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/arnndn-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/deesser-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/hdcd-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/ebur128-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/gblur-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/avgblur-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/bilateral-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/bm3d-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/deband-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/morpho-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/hqx-LICENSE
+          - ${{ sub }}/licenses/ffmpeg/sox-NOTICE
+        # static only (D3): no DLL, shared object or dylib, no import
+        # library, no MSVC-named library, no programs (ffmpeg, ffprobe),
+        # no libavdevice or libpostproc, no docs, examples or presets
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+          - ${{ sub }}/lib/libavdevice.a
+          - ${{ sub }}/lib/libpostproc.a
+  # tests/pkgtest2.zig (its header says what it checks): the six modules
+  # give the six libraries and the external ones (-lmp3lame, -lvorbisenc,
+  # -laom, -lwebp, -lz) and, on Windows, ws2_32 and bcrypt; the relocated
+  # .pc files resolve to existing paths, no absolute prefix in them, no
+  # build path in the archives, no C symbol defined twice (the external
+  # libraries' archives included), no dllexport directive, and
+  # tests/smoke/ffmpeg.c links (and runs where the host has the target's
+  # OS and arch: the LGPL licence, the encoders, decoders, muxers,
+  # demuxers and filters av uses, an mpeg4 MP4 written through swscale and
+  # a filter graph and read back, MP3 (libmp3lame) encoded and decoded,
+  # Vorbis encoded, one frame each through libaom-av1 and libwebp; on linux
+  # it also links into a shared object). One plain command for bash
+  # (linux) and cmd.exe (Windows).
+  - script:
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lavfilter --require -lavformat --require -lavcodec --require -lswscale --require -lswresample --require -lavutil --require -lmp3lame --require -lvorbisenc --require -laom --require -lwebp --require -lz ${{ winreq }}--forbid -lpostproc ${{ zt }} libavfilter,libavformat,libavcodec,libswscale,libswresample,libavutil zig-libs-tests/smoke/ffmpeg.c
+      # the zig that built the package, for the smoke links (slice8
+      # D250): rattler-build test passes no other caller variable
+      secrets:
+        - ZIG_BIN
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/ffmpeg.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://ffmpeg.org/
+  # the LGPL build: no --enable-gpl, --enable-version3 or --enable-nonfree
+  # (LICENSE.md); the external libraries' licences are in their own
+  # zig-* packages. The permissive licences of third-party code compiled
+  # in (slice13 D437; their notices, from the file headers, are in
+  # licenses/ffmpeg/, build.sh): BSD-1-Clause (aadec), BSD-2-Clause
+  # (j2kenc, aom_film_grain, arnndn, gblur), BSD-3-Clause (MIPS
+  # fixed-point, uuid, jpeg2000htdec, VVC itx_1d, iLBC, Speex, HDCD), MIT
+  # (avsscanf, cinepakenc, nellymoser, texturedsp, x86 vc1dsp, Ogg
+  # demuxer, deesser, ebur128, avgblur, bilateral, bm3d, deband, morpho),
+  # ISC (x86inc, faandct, interplayacm, zerocodec, hqx), Zlib (adler32,
+  # aarch64 fdctdsp_neon), IJG (jfdctfst, jfdctint, jrevdct), BSL-1.0
+  # (av_bessel_i0, erf); SoX's chorus/earwax notice has no SPDX id
+  license: LGPL-2.1-or-later AND BSD-1-Clause AND BSD-2-Clause AND BSD-3-Clause AND MIT AND ISC AND Zlib AND IJG AND BSL-1.0
+  license_file:
+    - LICENSE.md
+    - COPYING.LGPLv2.1
+  summary: FFmpeg libraries (libavcodec, libavformat, libavfilter, libswscale, libswresample, libavutil; LGPL build), static library built with zig (private zig-libs sub-prefix)
+  repository: https://git.ffmpeg.org/ffmpeg.git

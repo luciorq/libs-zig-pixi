@@ -48,6 +48,31 @@ done
 for f in LICENSE LICENSE-extra; do
   install -Dm644 "$f" "$p/licenses/libuv/$f"
 done
+# Notices of code in libuv.a whose text LICENSE and LICENSE-extra do not
+# carry, which exist only in the source files' header comments (slice13
+# D437): src/inet.c (inet_pton/inet_ntop, Internet Systems Consortium and
+# Internet Software Consortium, ISC; LICENSE-extra names it without the
+# text) and src/heap-inl.h and src/queue.h (Ben Noordhuis, ISC; compiled
+# into timer, loop, core and, through uv-common.h, almost every member).
+# notice <file> <a> <b> <line a> <line b>: lines a-b of <file>, headed by
+# the file name, after checking lines a and b (a moved header stops the
+# build)
+notice() {
+  [ "$(sed -n "$2p" "$1")" = "$4" ] && [ "$(sed -n "$3p" "$1")" = "$5" ] \
+    || { echo "zig-libuv: $1 lines $2-$3 are not the expected notice" >&2; exit 1; }
+  printf '%s, lines %s-%s:\n' "$1" "$2" "$3"
+  sed -n "$2,$3p" "$1"
+}
+mkdir -p _lic
+notice src/inet.c 2 15 ' * Copyright (c) 2004 by Internet Systems Consortium, Inc. ("ISC")' ' * OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.' > _lic/inet-NOTICE
+{
+  notice src/heap-inl.h 1 13 '/* Copyright (c) 2013, Ben Noordhuis <info@bnoordhuis.nl>' ' * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.'
+  echo
+  notice src/queue.h 1 13 '/* Copyright (c) 2013, Ben Noordhuis <info@bnoordhuis.nl>' ' * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.'
+} > _lic/heap-queue-NOTICE
+for n in inet heap-queue; do
+  install -Dm644 "_lic/${n}-NOTICE" "$p/licenses/libuv/${n}-NOTICE"
+done
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

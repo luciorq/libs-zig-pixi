@@ -123,6 +123,14 @@ case "${target_platform}" in
   *) zig-toolchain close-pc "$pcf" ;;
 esac
 install -Dm644 LICENSE "$z/licenses/libzmq/LICENSE"
+# Notice of code in libzmq.a that LICENSE (MPL-2.0) does not cover, which
+# exists only in the source file's header comment (slice13 D437):
+# external/sha1/sha1.c (KAME, WIDE Project, BSD-3-Clause; lines 2-27)
+[ "$(sed -n '2p' external/sha1/sha1.c)" = ' * Copyright (C) 1995, 1996, 1997, and 1998 WIDE Project.' ] && [ "$(sed -n '27p' external/sha1/sha1.c)" = ' * SUCH DAMAGE.' ] \
+  || { echo "zig-libzmq: external/sha1/sha1.c lines 2-27 are not the WIDE Project notice" >&2; exit 1; }
+mkdir -p _lic
+sed -n '2,27p' external/sha1/sha1.c > _lic/sha1-NOTICE
+install -Dm644 _lic/sha1-NOTICE "$z/licenses/libzmq/sha1-NOTICE"
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

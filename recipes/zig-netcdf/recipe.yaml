@@ -52,7 +52,11 @@ build:
   # 0: 4.10.1 (CVE-2025-14932..14936) with patch 0001 (CVE-2026-86095);
   # 4.10's NETCDF_* option names, HDF5 through FindHDF5, patch 0002;
   # smoke netcdf-v3.c
-  number: 0
+  # 0 -> 1 (slice13 D437): the notices of the bundled PnetCDF ncx, utf8proc,
+  # Sun XDR, strlcat, crc32/crc64 and HDF Group code and, under D441,
+  # unicode-LICENSE (the recipe's unicode-LICENSE-v3.txt) under
+  # licenses/netcdf/
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -111,6 +115,14 @@ tests:
           - ${{ sub }}/include/netcdf_dispatch.h
           - ${{ sub }}/lib/pkgconfig/netcdf.pc
           - ${{ sub }}/licenses/netcdf/COPYRIGHT
+          - ${{ sub }}/licenses/netcdf/ncx-PnetCDF-NOTICE
+          - ${{ sub }}/licenses/netcdf/utf8proc-LICENSE
+          - ${{ sub }}/licenses/netcdf/xxdr-LICENSE
+          - ${{ sub }}/licenses/netcdf/strlcat-LICENSE
+          - ${{ sub }}/licenses/netcdf/crc32-LICENSE
+          - ${{ sub }}/licenses/netcdf/crc64-LICENSE
+          - ${{ sub }}/licenses/netcdf/hdf5-COPYING
+          - ${{ sub }}/licenses/netcdf/unicode-LICENSE
           - if: not win
             then:
               - ${{ sub }}/bin/nc-config

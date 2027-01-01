@@ -1,0 +1,33 @@
+--- a/libraries/libapparmor/src/kernel.c
++++ b/libraries/libapparmor/src/kernel.c
+@@ -1108,8 +1108,16 @@
+ 
+ /* create an alias for the old change_hat@IMMUNIX_1.0 symbol */
+ DLLEXPORT extern typeof((__change_hat)) __old_change_hat __attribute__((alias ("__change_hat")));
++#ifdef PIC
+ symbol_version(__old_change_hat, change_hat, IMMUNIX_1.0);
+ default_symbol_version(__change_hat, change_hat, APPARMOR_1.0);
++#else
++/* static objects (libtool defines PIC for the shared library's only):
++ * without the shared library's version script the version nodes do not
++ * exist, and a shared object that links the archive fails on them; the
++ * default version as a plain alias */
++DLLEXPORT extern int (change_hat)(const char *subprofile, unsigned int magic_token) __attribute__((alias ("__change_hat")));
++#endif
+ 
+ 
+ int aa_change_hatv(const char *subprofiles[], unsigned long token)
+@@ -1506,8 +1514,13 @@
+ /* export multiple aa_query_label symbols to compensate for downstream
+  * releases with differing symbol versions. */
+ DLLEXPORT extern typeof((query_label)) __aa_query_label __attribute__((alias ("query_label")));
++#ifdef PIC
+ symbol_version(__aa_query_label, aa_query_label, APPARMOR_1.1);
+ default_symbol_version(query_label, aa_query_label, APPARMOR_2.9);
++#else
++/* static objects: the default version as a plain alias (as above) */
++DLLEXPORT extern typeof((query_label)) aa_query_label __attribute__((alias ("query_label")));
++#endif
+ 
+ 
+ /**

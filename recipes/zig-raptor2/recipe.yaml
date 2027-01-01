@@ -1,0 +1,190 @@
+# zig-raptor2: Raptor, the Redland RDF syntax library (parsers and
+# serializers for RDF/XML, N-Triples, N-Quads, Turtle, TriG, RDFa, RSS/Atom
+# tag soup and GRDDL; serializers for RDF/XML, Turtle, N-Triples, N-Quads,
+# JSON, DOT, HTML, Atom, RSS 1.0), static only, for Windows (win-64,
+# win-arm64), linux (linux-64, linux-aarch64) and macOS (osx-64,
+# osx-arm64), cross-built on linux with zig-toolchain through raptor's own
+# autotools configure (D1), run by `zig-toolchain configure` (slice2 D104),
+# on zig-libxml2 (XML parsing), zig-libxslt (the GRDDL parser) and
+# zig-libcurl (the WWW layer), as Rtools45 builds it (REDLAND-D1). For
+# CRAN's redland, through zig-rasqal and zig-redland. 2.0.16, Rtools45's
+# version and the latest release (REDLAND-D2), with nine patches: two
+# upstream fixes for libxml2 2.11 and 2.12 (zig-libxml2 is 2.15), the
+# upstream fixes for CVE-2024-57822 and CVE-2024-57823 (no release has
+# them yet), the upstream fix of configure's libcurl check through
+# pkg-config, Rtools45's sort_r fix for MinGW (qsort_s), long values for
+# curl_easy_setopt (as upstream passes them after 2.0.16), the reset of
+# the Turtle parser's state, @prefix declarations included, for a second
+# document (fixed upstream after 2.0.16 in a rewritten parser;
+# REDLAND-D11) and no dllexport in the bundled librdfa's
+# objects in the static Windows build. No ICU (the
+# RDF/XML parser's optional Unicode NFC check, REDLAND-D3), no JSON parser
+# (it needs YAJL, which Rtools45 does not have either), no rapper, no docs.
+# Installed under the private sub-prefix zig-libs/<dir>/ (D2;
+# Library/zig-libs/ on Windows, slice7 D168): lib/libraptor2.a,
+# include/raptor2/{raptor2,raptor}.h, lib/pkgconfig/raptor2.pc (written
+# by the recipe: closed, relocatable, Requires libxml-2.0 libxslt libcurl;
+# on Windows -DRAPTOR_STATIC in Cflags), licenses/raptor2/ (with the
+# bundled librdfa's notice).
+context:
+  version: ${{ raptor2_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # raptor2.h dllimports every function on Windows unless RAPTOR_STATIC is
+  # defined (RAPTOR_API); libxml-2.0.pc, libxslt.pc and libcurl.pc carry
+  # their own static defines there
+  winreq: ${{ "--require -DRAPTOR_STATIC --require -DLIBXML_STATIC --require -DLIBXSLT_STATIC --require -DCURL_STATICLIB " if target_platform in ["win-64", "win-arm64"] else "" }}
+
+package:
+  name: zig-raptor2
+  version: ${{ version }}
+
+source:
+  # sha256 as computed on download (librdf.org publishes no checksum
+  # file); the same tarball Rtools45's raptor2.mk pins (089db78d...)
+  - url: https://download.librdf.org/source/raptor2-${{ version }}.tar.gz
+    sha256: 089db78d7ac982354bdbf39d973baf09581e6904ac4c92a98c5caadb3de44680
+    patches:
+      # libxml2 >= 2.11 has no xmlEntity `checked` (the patch says why)
+      - patches/0001-libxml2-2.11-no-entity-checked.patch
+      # libxml2 >= 2.12's const xmlError callback (the patch says why)
+      - patches/0002-libxml2-2.12-const-error-callback.patch
+      # CVE-2024-57823, CVE-2024-57822 (REDLAND-D2; the patches say why)
+      - patches/0003-CVE-2024-57823-uri-normalize-path.patch
+      - patches/0004-CVE-2024-57822-ntriples-bnode.patch
+      # libcurl found through pkg-config is used (the patch says why)
+      - patches/0005-configure-libcurl-through-pkg-config.patch
+      # MinGW sorts with qsort_s, not the missing qsort_r (the patch says why)
+      - patches/0006-sort-r-mingw-qsort-s.patch
+      # curl_easy_setopt's long values passed as long (REDLAND-F4; the
+      # patch says why)
+      - patches/0007-www-curl-long-setopt-values.patch
+      # a Turtle parser parses a second document, without the first one's
+      # prefixes (REDLAND-F5, REDLAND-D11; the patch says why)
+      - patches/0008-turtle-parser-reuse.patch
+      # no dllexport in librdfa's objects in the static Windows build (the
+      # patch says why)
+      - patches/0009-librdfa-no-dllexport-in-static-build.patch
+  # the package test (tests/pkgtest2.zig, tests/smoke/raptor2.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11, slice8 D250): the default leg sets ZIG_BIN to
+      # upstream zig (the ziglang.org archive, D242); empty (the
+      # conda-forge-zig leg) means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # configure and make; exact: puts make and llvm_tools in the hash
+    # (variants.yaml). llvm-nm is libtool's NM (zig-toolchain configure).
+    # pkgconf finds zig-libxml2, zig-libxslt and zig-libcurl for configure
+    # (zig-toolchain configure's PKG_CONFIG; PKG_CONFIG_LIBDIR is the
+    # host's zig-libs) and checks raptor2.pc's closure in build.sh
+    - make ==${{ make }}
+    - llvm-tools ==${{ llvm_tools }}
+    - pkgconf ==${{ pkgconf }}
+  host:
+    # the XML parser (RDF/XML, RSS tag soup, RDFa, GRDDL)
+    - zig-libxml2
+    # the GRDDL parser's XSLT
+    - zig-libxslt
+    # the WWW layer (raptor_www, the parsers' URI retrieval)
+    - zig-libcurl
+  run_exports:
+    weak:
+      # libraptor2.so.0 since Raptor 2.0.0
+      - ${{ pin_subpackage("zig-raptor2", upper_bound="x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libraptor2.a
+          - ${{ sub }}/include/raptor2/raptor2.h
+          - ${{ sub }}/include/raptor2/raptor.h
+          - ${{ sub }}/lib/pkgconfig/raptor2.pc
+          - ${{ sub }}/licenses/raptor2/LICENSE.txt
+          - ${{ sub }}/licenses/raptor2/COPYING.LIB
+          - ${{ sub }}/licenses/raptor2/COPYING
+          - ${{ sub }}/licenses/raptor2/LICENSE-2.0.txt
+          - ${{ sub }}/licenses/raptor2/NOTICE
+          - ${{ sub }}/licenses/raptor2/librdfa-LICENSE
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library; no libtool archive, no rapper, no docs or man pages
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
+          - "**/*.la"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+          - ${{ sub }}/lib/cmake/**
+  # tests/pkgtest2.zig (its header says what it checks): raptor2.pc gives
+  # -lraptor2 and, through Requires, libxml-2.0, libxslt and libcurl
+  # (--require for each, with the static defines on Windows); the relocated
+  # .pc files resolve to existing paths, no absolute prefix in them, no
+  # build path in the archives, no C symbol defined in two archives of the
+  # closure, no dllexport directive, and tests/smoke/raptor2.c links (and
+  # runs where the host has the target's OS and arch: Turtle and RDF/XML
+  # parsed from memory, the Turtle triples serialized as N-Triples, a
+  # second document parsed by the same Turtle parser and a third one
+  # that uses the second one's prefix undeclared rejected, a relative URI
+  # resolved, the promised parsers and serializers, libcurl
+  # as the WWW layer; on linux it also links into a shared object). One
+  # plain command for bash (linux) and cmd.exe (Windows).
+  - script:
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lraptor2 --require -lxml2 --require -lxslt --require -lcurl ${{ winreq }}${{ zt }} raptor2 zig-libs-tests/smoke/raptor2.c
+      # the zig that built the package, for the smoke links (slice8
+      # D250): rattler-build test passes no other caller variable
+      secrets:
+        - ZIG_BIN
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/raptor2.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://librdf.org/raptor/
+  # Raptor and its bundled librdfa are free software under any one of
+  # LGPL-2.1-or-later, GPL-2.0-or-later or Apache-2.0 (LICENSE.txt,
+  # librdfa's file headers; build.sh writes librdfa/context.c's notice,
+  # Digital Bazaar, Inc.'s copyright, to librdfa-LICENSE for info/licenses
+  # and licenses/raptor2/)
+  license: LGPL-2.1-or-later OR GPL-2.0-or-later OR Apache-2.0
+  license_file:
+    - LICENSE.txt
+    - COPYING.LIB
+    - COPYING
+    - LICENSE-2.0.txt
+    - NOTICE
+    - librdfa-LICENSE
+  summary: Raptor (the Redland RDF syntax library), static library built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/dajobe/raptor

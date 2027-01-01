@@ -217,6 +217,57 @@ Cflags: -I\${includedir}
 PC
 zig-toolchain close-pc "${pc}/netcdf.pc"
 install -Dm644 COPYRIGHT "$z/licenses/netcdf/COPYRIGHT"
+# the notices of the third-party code compiled into libnetcdf.a (slice13
+# D437), each from the header comment of its source: PnetCDF's ncx
+# (libsrc/ncx.c, generated from ncx.m4; Northwestern University and
+# Argonne National Laboratory: the header's two lines only, the PnetCDF
+# COPYRIGHT file they point to is not in the netcdf tarball); utf8proc in
+# libdispatch (MIT, and its note on the Unicode data); Sun's XDR in the
+# OPeNDAP client, oc2/xxdr.c (BSD-3-Clause, 2009); Todd C. Miller's
+# strlcat in libdispatch/dmissing.c (ISC; compiled on unix without a
+# system strlcat, glibc 2.17); zlib's crc32 and Mark Adler's crc64
+# (libdispatch/dcrc32.c, dcrc64.c; Zlib). doffsets.c, daux.c, nc4mem.c,
+# nc4memcb.c and the installed netcdf_filter_build.h are HDF Group code
+# whose headers point to HDF5's COPYING, not in the netcdf tarball:
+# zig-hdf5's copy (host env, the same sub-prefix) goes as hdf5-COPYING.
+# notice <file> <a> <b> <line a> <line b>: lines a-b of <file>, headed by
+# the file name, after checking lines a and b (a moved header stops the
+# build)
+notice() {
+  [ "$(sed -n "$2p" "$1")" = "$4" ] && [ "$(sed -n "$3p" "$1")" = "$5" ] \
+    || { echo "zig-netcdf: $1 lines $2-$3 are not the expected notice" >&2; exit 1; }
+  printf '%s, lines %s-%s:\n' "$1" "$2" "$3"
+  sed -n "$2,$3p" "$1"
+}
+mkdir -p _lic
+notice libsrc/ncx.m4 9 10 ' *  Copyright (C) 2014, Northwestern University and Argonne National Laboratory' ' *  See COPYRIGHT notice in top-level directory.' > _lic/ncx-PnetCDF-NOTICE
+notice libdispatch/utf8proc.c 3 32 ' *  Copyright (c) 2014-2021 Steven G. Johnson, Jiahao Chen, Peter Colberg, Tony Kelman, Scott P. Jones, and other contributors.' ' *  Please notice the copyright statement in the file "utf8proc_data.c".' > _lic/utf8proc-LICENSE
+notice oc2/xxdr.c 5 29 ' * Copyright (c) 2009, Sun Microsystems, Inc.' ' * POSSIBILITY OF SUCH DAMAGE.' > _lic/xxdr-LICENSE
+notice libdispatch/dmissing.c 65 77 ' * Copyright (c) 1998, 2015 Todd C. Miller <Todd.Miller@courtesan.com>' ' * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.' > _lic/strlcat-LICENSE
+notice libdispatch/dcrc32.c 1 23 "/* zlib.h -- interface of the 'zlib' general purpose compression library" '  jloup@gzip.org          madler@alumni.caltech.edu' > _lic/crc32-LICENSE
+notice libdispatch/dcrc64.c 1 24 '/* crc64.c -- compute CRC-64' '  madler@alumni.caltech.edu' > _lic/crc64-LICENSE
+for n in ncx-PnetCDF-NOTICE utf8proc-LICENSE xxdr-LICENSE strlcat-LICENSE crc32-LICENSE crc64-LICENSE; do
+  install -Dm644 "_lic/${n}" "$z/licenses/netcdf/${n}"
+done
+case "$(sed -n 1p "$z/licenses/hdf5/COPYING" 2>/dev/null)" in
+  "Copyright Notice and License Terms for"*) ;;
+  *) echo "zig-netcdf: no HDF5 COPYING from zig-hdf5 at $z/licenses/hdf5/COPYING" >&2; exit 1 ;;
+esac
+install -Dm644 "$z/licenses/hdf5/COPYING" "$z/licenses/netcdf/hdf5-COPYING"
+# Unicode License V3 (slice13 D437, D441): libdispatch/utf8proc.c
+# includes utf8proc_data.c (utf8proc.c.o in libnetcdf.a), the tables
+# utf8proc generates from Unicode Character Database files; netcdf's copy
+# lacks the copyright statement utf8proc.c points to, and the tarball
+# holds no Unicode licence text. The recipe's unicode-LICENSE-v3.txt is
+# the "UNICODE LICENSE V3" section of ICU 78.3's LICENSE (lines 1-41,
+# verbatim except the copyright sign, written (c) as the repo's text is
+# ASCII; ICU's sha256
+# 68af68845f9302fdc7f4d903cbdb6f1d376cd97e9c753bff087c35917e7d8831;
+# this file's sha256 044e163f533588434d9f9eb0500beff4718f284a86ece0b982e961990f33690f) from
+# https://github.com/unicode-org/icu/releases/download/release-78.3/icu4c-78.3-sources.tgz
+# (sha256 3a2e7a47604ba702f345878308e6fefeca612ee895cf4a5f222e7955fabfe0c0,
+# zig-icu's source)
+install -Dm644 "${RECIPE_DIR}/unicode-LICENSE-v3.txt" "$z/licenses/netcdf/unicode-LICENSE"
 
 # bin/nc-config on linux and macOS (slice10 D285): CRAN's ncdf4
 # configures only through it (`--all`, `--cc`, `--cflags`, `--libs`,

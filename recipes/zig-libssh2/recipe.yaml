@@ -34,7 +34,10 @@ source:
 build:
   # 3 -> 4 (slice12): rebuilt against zig-zlib 1.4 (published _3 pins
   # zlib <1.4)
-  number: 4
+  # 4 -> 5 (slice13 D437): licenses/libssh2/ adds blowfish-NOTICE,
+  # bcrypt_pbkdf-NOTICE, cipher-chachapoly-NOTICE, agent-NOTICE,
+  # global-NOTICE, userauth_kbd_packet-NOTICE and crypto-NOTICE (build.sh)
+  number: 5
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -75,6 +78,13 @@ tests:
           - ${{ sub }}/include/libssh2_sftp.h
           - ${{ sub }}/lib/pkgconfig/libssh2.pc
           - ${{ sub }}/licenses/libssh2/COPYING
+          - ${{ sub }}/licenses/libssh2/blowfish-NOTICE
+          - ${{ sub }}/licenses/libssh2/bcrypt_pbkdf-NOTICE
+          - ${{ sub }}/licenses/libssh2/cipher-chachapoly-NOTICE
+          - ${{ sub }}/licenses/libssh2/agent-NOTICE
+          - ${{ sub }}/licenses/libssh2/global-NOTICE
+          - ${{ sub }}/licenses/libssh2/userauth_kbd_packet-NOTICE
+          - ${{ sub }}/licenses/libssh2/crypto-NOTICE
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no shared object or dylib; no examples, no docs or man
         # pages, no CMake config

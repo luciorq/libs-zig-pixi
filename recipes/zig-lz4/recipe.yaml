@@ -28,7 +28,8 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 3
+  # 3 -> 4 (slice13 D437): licenses/lz4/lz4file-NOTICE (build.sh)
+  number: 4
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -68,6 +69,7 @@ tests:
           - ${{ sub }}/lib/cmake/lz4/lz4Config.cmake
           - ${{ sub }}/lib/cmake/lz4/lz4Targets.cmake
           - ${{ sub }}/licenses/lz4/LICENSE
+          - ${{ sub }}/licenses/lz4/lz4file-NOTICE
         # static only (D3): no DLL, shared object or dylib, no import
         # library, no MSVC-named library, no programs (lz4.exe), no man pages
         not_exists:

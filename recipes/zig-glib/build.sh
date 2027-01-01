@@ -143,6 +143,41 @@ case "${target_platform}" in
   osx-*|win-*)
     install -Dm644 subprojects/proxy-libintl-0.5/COPYING "$z/licenses/glib/proxy-libintl/COPYING" ;;
 esac
+# (slice13 D437) .reuse/dep5: the only record of the copyright and licence
+# of the files that carry no header, the CMPH copylib in
+# libgirepository-2.0.a ("CMPH contributors", LGPL-2.1-only or MPL-1.1)
+# and the gnulib and libcharset attributions in libglib-2.0.a (the texts
+# are in LICENSES/); on linux and macOS, the xdg-user-dir-lookup code
+# (Red Hat 2007, MIT) that gutils.c includes from gutilsprivate.c in its
+# non-Windows branch, its header comment (lines 1-24; LICENSES/MIT.txt
+# has only the placeholder holder line). The build fails when that range
+# does not start with the expected line, end with ' */' or name Red Hat.
+install -Dm644 .reuse/dep5 "$z/licenses/glib/reuse-dep5"
+case "${target_platform}" in
+  win-*) ;;
+  *)
+    [ "$(sed -n '1p' glib/gutilsprivate.c)" = '/* adapted from xdg-user-dir-lookup.c' ] \
+      && [ "$(sed -n '24p' glib/gutilsprivate.c)" = ' */' ] \
+      && sed -n '1,24p' glib/gutilsprivate.c | grep -F 'Copyright (C) 2007 Red Hat Inc.' >/dev/null \
+      || { echo "zig-glib: glib/gutilsprivate.c lines 1-24 are not the expected notice" >&2; exit 1; }
+    mkdir -p _lic
+    sed -n '1,24p' glib/gutilsprivate.c > _lic/gutilsprivate.c-NOTICE
+    install -Dm644 _lic/gutilsprivate.c-NOTICE "$z/licenses/glib/gutilsprivate.c-NOTICE" ;;
+esac
+# Unicode License V3 (slice13 D437, D441): libglib-2.0.a compiles
+# in the tables gen-unicode-tables.pl generates from Unicode Character
+# Database files (Unicode 17.0.0): glib/gunichartables.h and
+# gscripttable.h in guniprop.c, gunidecomp.h and gunicomp.h in
+# gunidecomp.c. Neither the tarball nor LICENSES/ holds a Unicode licence
+# text; the recipe's unicode-LICENSE-v3.txt is the "UNICODE LICENSE V3"
+# section of ICU 78.3's LICENSE (lines 1-41, verbatim except the copyright sign, written (c) as the repo's
+# text is ASCII; ICU's sha256
+# 68af68845f9302fdc7f4d903cbdb6f1d376cd97e9c753bff087c35917e7d8831;
+# this file's sha256 044e163f533588434d9f9eb0500beff4718f284a86ece0b982e961990f33690f) from
+# https://github.com/unicode-org/icu/releases/download/release-78.3/icu4c-78.3-sources.tgz
+# (sha256 3a2e7a47604ba702f345878308e6fefeca612ee895cf4a5f222e7955fabfe0c0,
+# zig-icu's source)
+install -Dm644 "${RECIPE_DIR}/unicode-LICENSE-v3.txt" "$z/licenses/glib/unicode-LICENSE"
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

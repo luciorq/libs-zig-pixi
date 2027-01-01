@@ -1,0 +1,337 @@
+JAGS without a Fortran compiler (zig-jags, JAGS-D3). JAGS 5 reaches BLAS and
+LAPACK through src/lib/matrix/blas.f90 and lapack.f90, BIND(C) wrappers
+(jags_dgemm, jags_dpotrf, ...) around the Fortran routines. This patch
+replaces them with blas.cc and lapack.cc, the same 23 wrappers in C++
+calling the Fortran-interface routines of zig-lapack (OpenBLAS with
+reference LAPACK in its C translation) with gfortran's convention (hidden
+string lengths passed, ignored by a library written in C). jags_dsymv takes
+its scalars by value as lapack.h declares it and DMT.cc calls it (JAGS-F3).
+On Windows both objects carry a -defaultlib:liblapack.a linker directive
+(JAGS-D5). Only Makefile.in changes (Makefile.am is left as shipped, older
+than Makefile.in, so automake does not run); the .cc objects use the
+directory's existing .cc.lo suffix rule.
+
+--- a/src/lib/matrix/Makefile.in
++++ b/src/lib/matrix/Makefile.in
+@@ -129,7 +129,8 @@
+ DEFAULT_INCLUDES = -I.@am__isrc@ -I$(top_builddir)
+ depcomp = $(SHELL) $(top_srcdir)/depcomp
+ am__maybe_remake_depfiles = depfiles
+-am__depfiles_remade = ./$(DEPDIR)/libmatrix_la-matrix.Plo
++am__depfiles_remade = ./$(DEPDIR)/blas.Plo ./$(DEPDIR)/lapack.Plo \
++	./$(DEPDIR)/libmatrix_la-matrix.Plo
+ am__mv = mv -f
+ CXXCOMPILE = $(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) \
+ 	$(AM_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS)
+@@ -381,12 +382,12 @@
+ top_srcdir = @top_srcdir@
+ noinst_LTLIBRARIES = libmatrix.la
+ libmatrix_la_CPPFLAGS = -I$(top_srcdir)/src/include
+-libmatrix_la_SOURCES = matrix.cc blas.f90 lapack.f90
++libmatrix_la_SOURCES = matrix.cc blas.cc lapack.cc
+ MOSTLYCLEANFILES = jags_lapack.mod jags_blas.mod
+ all: all-am
+ 
+ .SUFFIXES:
+-.SUFFIXES: .cc .f90 .lo .o .obj
++.SUFFIXES: .cc .lo .o .obj
+ $(srcdir)/Makefile.in:  $(srcdir)/Makefile.am  $(am__configure_deps)
+ 	@for dep in $?; do \
+ 	  case '$(am__configure_deps)' in \
+@@ -435,6 +436,8 @@
+ distclean-compile:
+ 	-rm -f *.tab.c
+ 
++@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/blas.Plo@am__quote@ # am--include-marker
++@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/lapack.Plo@am__quote@ # am--include-marker
+ @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libmatrix_la-matrix.Plo@am__quote@ # am--include-marker
+ 
+ $(am__depfiles_remade):
+@@ -474,15 +477,6 @@
+ @AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+ @am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CXX $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libmatrix_la_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -c -o libmatrix_la-matrix.lo `test -f 'matrix.cc' || echo '$(srcdir)/'`matrix.cc
+ 
+-.f90.o:
+-	$(AM_V_FC)$(FCCOMPILE) -c -o $@ $<
+-
+-.f90.obj:
+-	$(AM_V_FC)$(FCCOMPILE) -c -o $@ `$(CYGPATH_W) '$<'`
+-
+-.f90.lo:
+-	$(AM_V_FC)$(LTFCCOMPILE) -c -o $@ $<
+-
+ mostlyclean-libtool:
+ 	-rm -f *.lo
+ 
+--- /dev/null
++++ b/src/lib/matrix/blas.cc
+@@ -0,0 +1,145 @@
++/* zig-jags (JAGS-D3): blas.f90 in C++, so JAGS builds without a Fortran
++   compiler. Each jags_* function keeps the C interface of
++   src/include/matrix/blas.h and calls the Fortran-interface BLAS (zig-lapack:
++   OpenBLAS) with gfortran's calling convention: every argument by
++   reference, one trailing length (1) per character argument, which a BLAS
++   written in C ignores. */
++
++#include <cstddef>
++#include "../../include/matrix/blas.h"
++
++#ifdef _WIN32
++/* zig-jags (JAGS-D5): rjags' Makevars.win links -ljags-5 alone, so this
++   object asks lld-link for liblapack.a from the library path */
++__asm__(".section .drectve,\"yn\"\n\t.ascii \" -defaultlib:liblapack.a\"\n\t.text");
++#endif
++
++extern "C" {
++    void daxpy_(const int *n, const double *da, const double *dx,
++                const int *incx, double *dy, const int *incy);
++    double ddot_(const int *n, const double *dx, const int *incx,
++                 const double *dy, const int *incy);
++    void dgemm_(const char *transa, const char *transb, const int *m,
++                const int *n, const int *k, const double *alpha,
++                const double *a, const int *lda, const double *b,
++                const int *ldb, const double *beta, double *c,
++                const int *ldc, std::size_t, std::size_t);
++    void dgemv_(const char *trans, const int *m, const int *n,
++                const double *alpha, const double *a, const int *lda,
++                const double *x, const int *incx, const double *beta,
++                double *y, const int *incy, std::size_t);
++    void dscal_(const int *n, const double *da, double *dx, const int *incx);
++    void dsymm_(const char *side, const char *uplo, const int *m,
++                const int *n, const double *alpha, const double *a,
++                const int *lda, const double *b, const int *ldb,
++                const double *beta, double *c, const int *ldc,
++                std::size_t, std::size_t);
++    void dsyr_(const char *uplo, const int *n, const double *alpha,
++               const double *x, const int *incx, double *a, const int *lda,
++               std::size_t);
++    void dsyrk_(const char *uplo, const char *trans, const int *n,
++                const int *k, const double *alpha, const double *a,
++                const int *lda, const double *beta, double *c,
++                const int *ldc, std::size_t, std::size_t);
++    void dtrmm_(const char *side, const char *uplo, const char *transa,
++                const char *diag, const int *m, const int *n,
++                const double *alpha, const double *a, const int *lda,
++                double *b, const int *ldb, std::size_t, std::size_t,
++                std::size_t, std::size_t);
++    void dtrsv_(const char *uplo, const char *trans, const char *diag,
++                const int *n, const double *a, const int *lda, double *x,
++                const int *incx, std::size_t, std::size_t, std::size_t);
++    void dtrmv_(const char *uplo, const char *trans, const char *diag,
++                const int *n, const double *a, const int *lda, double *x,
++                const int *incx, std::size_t, std::size_t, std::size_t);
++    void dcopy_(const int *n, const double *x, const int *incx, double *y,
++                const int *incy);
++
++    void jags_daxpy(const int *n, const double *da, const double *dx,
++                    const int *incx, double *dy, const int *incy)
++    {
++        daxpy_(n, da, dx, incx, dy, incy);
++    }
++
++    double jags_ddot(const int *n, const double *dx, const int *incx,
++                     const double *dy, const int *incy)
++    {
++        return ddot_(n, dx, incx, dy, incy);
++    }
++
++    void jags_dgemm(const char *transa, const char *transb, const int *m,
++                    const int *n, const int *k, const double *alpha,
++                    const double *a, const int *lda, const double *b,
++                    const int *ldb, const double *beta, double *c,
++                    const int *ldc)
++    {
++        dgemm_(transa, transb, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc,
++               1, 1);
++    }
++
++    void jags_dgemv(const char *trans, const int *m, const int *n,
++                    const double *alpha, const double *a, const int *lda,
++                    const double *x, const int *incx, const double *beta,
++                    double *y, const int *incy)
++    {
++        dgemv_(trans, m, n, alpha, a, lda, x, incx, beta, y, incy, 1);
++    }
++
++    void jags_dscal(const int *n, const double *da, double *dx,
++                    const int *incx)
++    {
++        dscal_(n, da, dx, incx);
++    }
++
++    void jags_dsymm(const char *side, const char *uplo, const int *m,
++                    const int *n, const double *alpha, const double *a,
++                    const int *lda, const double *b, const int *ldb,
++                    const double *beta, double *c, const int *ldc)
++    {
++        dsymm_(side, uplo, m, n, alpha, a, lda, b, ldb, beta, c, ldc, 1, 1);
++    }
++
++    void jags_dsyr(const char *uplo, const int *n, const double *alpha,
++                   const double *x, const int *incx, double *a,
++                   const int *lda)
++    {
++        dsyr_(uplo, n, alpha, x, incx, a, lda, 1);
++    }
++
++    void jags_dsyrk(const char *uplo, const char *trans, const int *n,
++                    const int *k, const double *alpha, const double *a,
++                    const int *lda, const double *beta, double *c,
++                    const int *ldc)
++    {
++        dsyrk_(uplo, trans, n, k, alpha, a, lda, beta, c, ldc, 1, 1);
++    }
++
++    void jags_dtrmm(const char *side, const char *uplo, const char *transa,
++                    const char *diag, const int *m, const int *n,
++                    const double *alpha, const double *a, const int *lda,
++                    double *b, const int *ldb)
++    {
++        dtrmm_(side, uplo, transa, diag, m, n, alpha, a, lda, b, ldb,
++               1, 1, 1, 1);
++    }
++
++    void jags_dtrsv(const char *uplo, const char *trans, const char *diag,
++                    const int *n, const double *a, const int *lda, double *x,
++                    const int *incx)
++    {
++        dtrsv_(uplo, trans, diag, n, a, lda, x, incx, 1, 1, 1);
++    }
++
++    void jags_dtrmv(const char *uplo, const char *trans, const char *diag,
++                    const int *n, const double *a, const int *lda, double *x,
++                    const int *incx)
++    {
++        dtrmv_(uplo, trans, diag, n, a, lda, x, incx, 1, 1, 1);
++    }
++
++    void jags_dcopy(const int *n, double const *x, const int *incx,
++                    double *y, const int *incy)
++    {
++        dcopy_(n, x, incx, y, incy);
++    }
++}
+--- /dev/null
++++ b/src/lib/matrix/lapack.cc
+@@ -0,0 +1,121 @@
++/* zig-jags (JAGS-D3): lapack.f90 in C++, so JAGS builds without a Fortran
++   compiler. Each jags_* function keeps the C interface of
++   src/include/matrix/lapack.h and calls the Fortran-interface LAPACK
++   (zig-lapack: reference LAPACK in its C translation) with gfortran's
++   calling convention: every argument by reference, one trailing length (1)
++   per character argument. jags_dsymv takes its scalars by value, as
++   lapack.h declares it and DMT.cc calls it (lapack.f90 took them by
++   reference; JAGS-F3). */
++
++#include <cstddef>
++#include "../../include/matrix/lapack.h"
++
++#ifdef _WIN32
++/* zig-jags (JAGS-D5): rjags' Makevars.win links -ljags-5 alone, so this
++   object asks lld-link for liblapack.a from the library path */
++__asm__(".section .drectve,\"yn\"\n\t.ascii \" -defaultlib:liblapack.a\"\n\t.text");
++#endif
++
++extern "C" {
++    void dgesv_(const int *n, const int *nrhs, double *a, const int *lda,
++                int *ipiv, double *b, const int *ldb, int *info);
++    double dlange_(const char *norm, const int *m, const int *n,
++                   const double *a, const int *lda, double *work,
++                   std::size_t);
++    void dposv_(const char *uplo, const int *n, const int *nrhs, double *a,
++                const int *lda, double *b, const int *ldb, int *info,
++                std::size_t);
++    void dpotrf_(const char *uplo, const int *n, double *a, const int *lda,
++                 int *info, std::size_t);
++    void dpotri_(const char *uplo, const int *n, double *a, const int *lda,
++                 int *info, std::size_t);
++    void dpotrs_(const char *uplo, const int *n, const int *nrhs,
++                 const double *a, const int *lda, double *b, const int *ldb,
++                 int *info, std::size_t);
++    void dsyev_(const char *jobz, const char *uplo, const int *n, double *a,
++                const int *lda, double *w, double *work, const int *lwork,
++                int *info, std::size_t, std::size_t);
++    void dsymv_(const char *uplo, const int *n, const double *alpha,
++                const double *a, const int *lda, const double *x,
++                const int *incx, const double *beta, double *y,
++                const int *incy, std::size_t);
++    void dsysv_(const char *uplo, const int *n, const int *nrhs, double *a,
++                const int *lda, int *ipiv, double *b, const int *ldb,
++                double *work, const int *lwork, int *info, std::size_t);
++    void dtrtri_(const char *uplo, const char *diag, const int *n, double *a,
++                 const int *lda, int *info, std::size_t, std::size_t);
++    void dgeqrf_(const int *m, const int *n, double *a, const int *lda,
++                 double *tau, double *work, const int *lwork, int *info);
++
++    void jags_dgesv(const int *n, const int *nrhs, double *a, const int *lda,
++                    int *ipiv, double *b, const int *ldb, int *info)
++    {
++        dgesv_(n, nrhs, a, lda, ipiv, b, ldb, info);
++    }
++
++    double jags_dlange(const char *norm, const int *m, const int *n,
++                       const double *a, const int *lda, double *work)
++    {
++        return dlange_(norm, m, n, a, lda, work, 1);
++    }
++
++    void jags_dposv(const char *uplo, const int *n, const int *nrhs,
++                    double *a, const int *lda, double *b, const int *ldb,
++                    int *info)
++    {
++        dposv_(uplo, n, nrhs, a, lda, b, ldb, info, 1);
++    }
++
++    void jags_dpotrf(const char *uplo, const int *n, double *a,
++                     const int *lda, int *info)
++    {
++        dpotrf_(uplo, n, a, lda, info, 1);
++    }
++
++    void jags_dpotri(const char *uplo, const int *n, double *a,
++                     const int *lda, int *info)
++    {
++        dpotri_(uplo, n, a, lda, info, 1);
++    }
++
++    void jags_dpotrs(const char *uplo, const int *n, const int *nrhs,
++                     const double *a, const int *lda, double *b,
++                     const int *ldb, int *info)
++    {
++        dpotrs_(uplo, n, nrhs, a, lda, b, ldb, info, 1);
++    }
++
++    void jags_dsyev(const char *jobz, const char *uplo, const int *n,
++                    double *a, const int *lda, double *w, double *work,
++                    const int *lwork, int *info)
++    {
++        dsyev_(jobz, uplo, n, a, lda, w, work, lwork, info, 1, 1);
++    }
++
++    void jags_dsymv(const char *uplo, int n, double alpha, const double *a,
++                    int lda, const double *x, int incx, double beta,
++                    double *y, int incy)
++    {
++        dsymv_(uplo, &n, &alpha, a, &lda, x, &incx, &beta, y, &incy, 1);
++    }
++
++    void jags_dsysv(const char *uplo, const int *n, const int *nrhs,
++                    double *a, const int *lda, int *ipiv, double *b,
++                    const int *ldb, double *work, const int *lwork,
++                    int *info)
++    {
++        dsysv_(uplo, n, nrhs, a, lda, ipiv, b, ldb, work, lwork, info, 1);
++    }
++
++    void jags_dtrtri(const char *uplo, const char *diag, const int *n,
++                     double *a, const int *lda, int *info)
++    {
++        dtrtri_(uplo, diag, n, a, lda, info, 1, 1);
++    }
++
++    void jags_dgeqrf(const int *m, const int *n, double *a, const int *lda,
++                     double *tau, double *work, const int *lwork, int *info)
++    {
++        dgeqrf_(m, n, a, lda, tau, work, lwork, info);
++    }
++}

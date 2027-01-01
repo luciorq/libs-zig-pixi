@@ -82,6 +82,54 @@ case "${target_platform}" in
 esac
 echo "zig-proj: proj.pc closed:"; cat "$pc"
 install -Dm644 COPYING "${ZIG_LIBS_PREFIX}/licenses/proj/COPYING"
+# Notices of the parts under other terms than COPYING's MIT text (slice13
+# D437), which exist only in source header comments: A5 (A5 contributors,
+# Apache-2.0) in polyhedral.cpp.o through polyhedral.cpp, sphere.h and
+# polyhedral/snyder.h; DGGAL (Ecere Corporation, BSD-3-Clause) in
+# snyder.h; gl-matrix (Brandon Jones, Colin MacKenzie IV, MIT) in vec3.h,
+# included into polyhedral.cpp.o; nn.hpp (Dropbox, Apache-2.0), the
+# installed include/proj/nn.hpp used by every iso19111 member; Patterson
+# (Bojan Savric, Apache-2.0) in patterson.cpp.o; S2 (Marcus Elia, MIT,
+# functions adapted from Google s2geometry, Apache-2.0) in s2.cpp.o;
+# nlohmann/json 3.9.1 (Niels Lohmann, with Florian Loitsch's Grisu2 and
+# Bjoern Hoehrmann's UTF-8 decoder, MIT), vendored and compiled into
+# io.cpp.o, deformation.cpp.o, tinshift*.cpp.o and
+# networkfilemanager.cpp.o; LRUCache11 (Saurav Mohapatra, ISC-style),
+# internal/lru_cache.hpp in networkfilemanager.cpp.o, grids.cpp.o and
+# factory.cpp.o. The Apache-2.0 text, which the tarball does not carry,
+# is the recipe's LICENSE-2.0.txt, vendored from
+# https://www.apache.org/licenses/LICENSE-2.0.txt (sha256
+# cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30).
+lic="${ZIG_LIBS_PREFIX}/licenses/proj"
+# nt <file> <first> <last> <text in first> <text in last>: lines
+# first-last of a source file after a "==> file (lines a-b) <==" line;
+# fails unless the two boundary lines hold the given texts
+nt() {
+  case "$(sed -n "${2}p" "$1")" in *"$4"*) ;; *) echo "zig-proj: $1:$2 does not hold '$4'" >&2; exit 1 ;; esac
+  case "$(sed -n "${3}p" "$1")" in *"$5"*) ;; *) echo "zig-proj: $1:$3 does not hold '$5'" >&2; exit 1 ;; esac
+  printf '==> %s (lines %s-%s) <==\n' "$1" "$2" "$3"; sed -n "${2},${3}p" "$1"; echo
+}
+end_apache=' * limitations under the License.'
+sny=src/projections/polyhedral/snyder.h
+json=include/proj/internal/vendor/nlohmann/json.hpp
+mkdir -p _lic
+{ nt src/projections/polyhedral.cpp 7 22 ' * Derived from A5 (Apache-2.0).' "$end_apache"
+  nt src/sphere.h 10 27 ' * Derived from A5 (Apache-2.0).' "$end_apache"
+  nt "$sny" 8 24 ' * Derived from A5 (Apache-2.0).' "$end_apache"; } > _lic/a5-NOTICE
+nt "$sny" 26 55 ' * Derived from DGGAL (BSD 3-Clause License)' ' * POSSIBILITY OF SUCH DAMAGE.' > _lic/dggal-NOTICE
+nt src/vec3.h 8 29 ' * Derived from gl-matrix (MIT License).' ' * DEALINGS IN THE SOFTWARE.' > _lic/gl-matrix-NOTICE
+nt include/proj/nn.hpp 4 16 ' * Copyright (c) 2015 Dropbox, Inc.' "$end_apache" > _lic/nn-NOTICE
+nt src/projections/patterson.cpp 2 14 ' * Copyright (c) 2014 Bojan Savric' "$end_apache" > _lic/patterson-NOTICE
+{ nt src/projections/s2.cpp 7 25 ' * Copyright (c) 2021, Marcus Elia' ' * DEALINGS IN THE SOFTWARE.'
+  nt src/projections/s2.cpp 42 47 ' * You must also choose which conversion' 'google/s2geometry/blob/'; } > _lic/s2-NOTICE
+{ nt "$json" 4 27 'version 3.9.1' 'SOFTWARE.'
+  nt "$json" 14365 14365 'Copyright (c) 2009 Florian Loitsch.' 'Florian Loitsch'
+  nt "$json" 16295 16295 'Copyright (c) 2008-2009 Bjoern Hoehrmann' 'Hoehrmann'; } > _lic/nlohmann-json-LICENSE.MIT
+nt include/proj/internal/lru_cache.hpp 2 29 ' * LRUCache11 - a templated C++11' 'USE OR PERFORMANCE OF THIS SOFTWARE.' > _lic/lrucache11-NOTICE
+for f in a5-NOTICE dggal-NOTICE gl-matrix-NOTICE nn-NOTICE patterson-NOTICE s2-NOTICE nlohmann-json-LICENSE.MIT lrucache11-NOTICE; do
+  install -Dm644 "_lic/${f}" "${lic}/${f}"
+done
+install -Dm644 "${RECIPE_DIR}/LICENSE-2.0.txt" "${lic}/Apache-2.0"
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

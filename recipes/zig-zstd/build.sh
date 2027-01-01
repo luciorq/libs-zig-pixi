@@ -49,6 +49,18 @@ zig-toolchain close-pc "${ZIG_LIBS_PREFIX}/lib/pkgconfig/libzstd.pc"
 # dual licence: BSD-3-Clause (LICENSE) or GPL-2.0-only (COPYING)
 install -Dm644 LICENSE "${ZIG_LIBS_PREFIX}/licenses/zstd/LICENSE"
 install -Dm644 COPYING "${ZIG_LIBS_PREFIX}/licenses/zstd/COPYING"
+# libdivsufsort-lite (MIT, Yuta Mori; slice13 D437), divsufsort.c of the
+# dictionary builder (cover.c, fastcover.c, zdict.c), is compiled into
+# libzstd.a. Its notice exists only in the file's header: lines 2-24, the
+# copyright and the MIT permission notice; the build fails if the lines
+# are not those.
+f=lib/dictBuilder/divsufsort.c
+sed -n 2p "$f" | grep -qF 'divsufsort.c for libdivsufsort-lite' \
+  && sed -n 3p "$f" | grep -qF 'Yuta Mori' \
+  && sed -n 24p "$f" | grep -qF 'OTHER DEALINGS IN THE SOFTWARE.' \
+  || { echo "zig-zstd: $f lines 2-24 are not the expected MIT notice" >&2; exit 1; }
+sed -n '2,24p' "$f" > divsufsort-LICENSE
+install -Dm644 divsufsort-LICENSE "${ZIG_LIBS_PREFIX}/licenses/zstd/divsufsort-LICENSE"
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

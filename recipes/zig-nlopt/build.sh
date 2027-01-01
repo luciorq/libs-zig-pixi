@@ -46,6 +46,36 @@ rm -rf "${ZIG_LIBS_PREFIX}/share/man"
 rmdir "${ZIG_LIBS_PREFIX}/share" 2>/dev/null || true
 install -Dm644 COPYING "${ZIG_LIBS_PREFIX}/licenses/nlopt/COPYING"
 install -Dm644 COPYRIGHT "${ZIG_LIBS_PREFIX}/licenses/nlopt/COPYRIGHT"
+# the notices of the algorithms NLopt bundles (slice13 D437), each in its
+# src/algs/<dir>: the Luksan subroutines PLIS, PLIP, PNET (LGPL-2.1-or-later;
+# their terms ask to keep the Copyright, License and Availability note:
+# luksan-COPYRIGHT; its PBUN, PNEW, PVAR and PSEN, "Not for
+# redistribution", are not compiled), SLSQP (BSD-3-Clause), DIRECT, BOBYQA,
+# COBYLA, NEWUOA, StoGO, ESCH and AGS (MIT); and the Mersenne Twister in
+# src/util/mt19937ar.c (BSD-3-Clause, its header comment only). The
+# LGPL-2.1 text is not in the nlopt tarball: the recipe's COPYING.LGPL-2.1
+# goes with it, the file glpk-5.0/src/amd/COPYING (verbatim; sha256
+# 9397d01be0ec93d29384447ba18e532ab7b01af8c8b582ece9f10ad45b9568db) of
+# https://ftp.gnu.org/gnu/glpk/glpk-5.0.tar.gz (sha256
+# 4a1013eebb50f728fc601bdd833b0b2870333c3b3e5a816eeba921d95bec6f15,
+# zig-glpk's source).
+lic="${ZIG_LIBS_PREFIX}/licenses/nlopt"
+for f in luksan/COPYRIGHT slsqp/COPYRIGHT direct/COPYING bobyqa/COPYRIGHT \
+  cobyla/COPYRIGHT newuoa/COPYRIGHT stogo/COPYRIGHT esch/COPYRIGHT ags/COPYRIGHT; do
+  install -Dm644 "src/algs/${f}" "${lic}/${f%%/*}-${f#*/}"
+done
+# lines 8-42 of src/util/mt19937ar.c, after checking lines 8 and 42 (a
+# moved header stops the build)
+mt=src/util/mt19937ar.c
+[ "$(sed -n 8p "$mt")" = '   Copyright (C) 1997 - 2002, Makoto Matsumoto and Takuji Nishimura,' ] \
+  && [ "$(sed -n 42p "$mt")" = '   OF THE POSSIBILITY OF SUCH DAMAGE.' ] \
+  || { echo "zig-nlopt: $mt lines 8-42 are not the Mersenne Twister notice" >&2; exit 1; }
+mkdir -p _lic
+{ printf '%s, lines 8-42:\n' "$mt"; sed -n '8,42p' "$mt"; } > _lic/mt19937ar-LICENSE
+install -Dm644 _lic/mt19937ar-LICENSE "${lic}/mt19937ar-LICENSE"
+[ "$(sed -n 1p "${RECIPE_DIR}/COPYING.LGPL-2.1")" = '                  GNU LESSER GENERAL PUBLIC LICENSE' ] \
+  || { echo "zig-nlopt: ${RECIPE_DIR}/COPYING.LGPL-2.1 is not the LGPL text" >&2; exit 1; }
+install -Dm644 "${RECIPE_DIR}/COPYING.LGPL-2.1" "${lic}/COPYING.LGPL-2.1"
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

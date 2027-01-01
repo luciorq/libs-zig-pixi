@@ -4,7 +4,8 @@
 # cargo and zig-toolchain as cargo's linker (slice10 D314). Installed under
 # the private sub-prefix zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows,
 # slice7 D168): lib/libgifski.a, include/gifski.h, lib/pkgconfig/gifski.pc
-# (closed, relocatable), licenses/gifski/. gifski 1.32.0 is the version
+# (closed, relocatable), licenses/gifski/ (with the compiled crates' and
+# Rust std's licences, slice13 D437). gifski 1.32.0 is the version
 # CRAN's gifski R package wraps (its Windows build links libgifski.a with
 # FORCE_STATIC_GIFSKI).
 context:
@@ -428,7 +429,11 @@ source:
 
 build:
   # 1 (slice10 D322): the png feature (gifski_add_frame_png_file)
-  number: 1
+  # 1 -> 2 (slice13 D437): licenses/gifski/ adds crates/<crate>-<version>/
+  # (the licence files of every crate compiled in, zerocopy's
+  # src/third_party/rust/ ones too), crates.txt and Rust's standard
+  # library texts rust-std-* (build.sh)
+  number: 2
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -464,6 +469,17 @@ tests:
           - ${{ sub }}/include/gifski.h
           - ${{ sub }}/lib/pkgconfig/gifski.pc
           - ${{ sub }}/licenses/gifski/LICENSE
+          - ${{ sub }}/licenses/gifski/crates.txt
+          - ${{ sub }}/licenses/gifski/crates/imagequant-4.3.0/COPYRIGHT
+          - ${{ sub }}/licenses/gifski/crates/lodepng-3.10.1/COPYRIGHT
+          - ${{ sub }}/licenses/gifski/crates/crossbeam-channel-0.5.12/LICENSE-THIRD-PARTY
+          - ${{ sub }}/licenses/gifski/crates/imgref-1.10.1/LICENSE
+          - ${{ sub }}/licenses/gifski/crates/gif-dispose-5.0.0/LICENSE
+          - ${{ sub }}/licenses/gifski/crates/zerocopy-0.7.32/LICENSE-BSD
+          - ${{ sub }}/licenses/gifski/crates/zerocopy-0.7.32/src-third_party-rust-LICENSE-MIT
+          - ${{ sub }}/licenses/gifski/rust-std-COPYRIGHT-library.html
+          - ${{ sub }}/licenses/gifski/rust-std-licenses/Apache-2.0.txt
+          - ${{ sub }}/licenses/gifski/rust-std-licenses/MIT.txt
         not_exists:
           - "**/*.dll"
           - "**/*.dll.a"

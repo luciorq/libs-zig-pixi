@@ -50,7 +50,12 @@ build:
   # 0 -> 1 (slice12): rebuilt against zig-abseil 20250127.2 and zig-zlib
   # 1.4 (published _0 pins abseil 20250127.0, zlib <1.4);
   # grpc_cpp_plugin carries the fixes
-  number: 1
+  # 1 -> 2 (slice13 D437): licenses/grpc/ adds address_sorting-LICENSE,
+  # utf8_range-LICENSE, xxhash-LICENSE, protobuf-LICENSE, zig-LICENSE
+  # (zig's compiler_rt in grpc_cpp_plugin, D442) and, on Windows,
+  # mingw-w64-COPYING (the mingw-w64 runtime linked into
+  # grpc_cpp_plugin.exe, D442) (build.sh)
+  number: 2
   string: zig_${{ hash }}_${{ build_number }}
   # grpc_cpp_plugin needs no relinking: it loads only the C library (no run
   # path, build.sh), and rattler-build's Mach-O relinking needs
@@ -111,6 +116,16 @@ tests:
           - ${{ sub }}/share/grpc/roots.pem
           - ${{ sub }}/licenses/grpc/LICENSE
           - ${{ sub }}/licenses/grpc/NOTICE.txt
+          - ${{ sub }}/licenses/grpc/address_sorting-LICENSE
+          - ${{ sub }}/licenses/grpc/utf8_range-LICENSE
+          - ${{ sub }}/licenses/grpc/xxhash-LICENSE
+          - ${{ sub }}/licenses/grpc/protobuf-LICENSE
+          # zig's runtime notices (slice13 D442, build.sh): zig's LICENSE
+          # everywhere, the mingw-w64 runtime's on Windows
+          - ${{ sub }}/licenses/grpc/zig-LICENSE
+          - if: win
+            then:
+              - ${{ sub }}/licenses/grpc/mingw-w64-COPYING
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no shared object or dylib
         not_exists:

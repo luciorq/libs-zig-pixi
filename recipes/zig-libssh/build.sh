@@ -86,6 +86,20 @@ case "${target_platform}" in
 esac
 install -Dm644 COPYING "$z/licenses/libssh/COPYING"
 install -Dm644 BSD "$z/licenses/libssh/BSD"
+# The two OpenBSD files in libssh.a under their own licences (slice13
+# D437), whose notices exist only in the source files' header comments:
+# src/external/blowfish.c (Niels Provos 1997, BSD-3-Clause; lines 1-30)
+# and src/external/bcrypt_pbkdf.c (Ted Unangst 2013, ISC; lines 1-16)
+mkdir -p _lic
+for e in 'blowfish:30:4: * Copyright 1997 Niels Provos <provos@physnet.uni-hamburg.de>' \
+         'bcrypt_pbkdf:16:3: * Copyright (c) 2013 Ted Unangst <tedu@openbsd.org>'; do
+  n=${e%%:*} r=${e#*:}; last=${r%%:*} r=${r#*:}; at=${r%%:*} want=${r#*:}
+  f="src/external/${n}.c"
+  [ "$(sed -n "${at}p" "$f")" = "$want" ] && [ "$(sed -n "${last}p" "$f")" = ' */' ] \
+    || { echo "zig-libssh: $f lines 1-${last} are not the expected notice" >&2; exit 1; }
+  sed -n "1,${last}p" "$f" > "_lic/${n}-NOTICE"
+  install -Dm644 "_lic/${n}-NOTICE" "$z/licenses/libssh/${n}-NOTICE"
+done
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

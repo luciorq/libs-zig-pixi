@@ -35,7 +35,9 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 3
+  # 3 -> 4 (slice13 D437): the LGPL-2.1 text of AMD and COLAMD under
+  # licenses/glpk/
+  number: 4
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -75,6 +77,8 @@ tests:
           - ${{ sub }}/licenses/glpk/COPYING
           - ${{ sub }}/licenses/glpk/amd-README
           - ${{ sub }}/licenses/glpk/colamd-README
+          - ${{ sub }}/licenses/glpk/amd-COPYING
+          - ${{ sub }}/licenses/glpk/colamd-COPYING
           - ${{ sub }}/licenses/glpk/minisat-LICENSE
           - ${{ sub }}/licenses/glpk/zlib-README
         # static only (D3): no DLL, no import library, no MSVC-named

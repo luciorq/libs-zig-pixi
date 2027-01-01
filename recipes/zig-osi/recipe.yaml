@@ -1,0 +1,136 @@
+# zig-osi: COIN-OR Osi (Open Solver Interface: the abstract solver API,
+# cuts, branching objects, and its common unit-test library), static only,
+# for Windows (win-64, win-arm64), linux (linux-64, linux-aarch64) and
+# macOS (osx-64, osx-arm64), cross-built on linux with zig-toolchain
+# through Osi's own autotools configure (D1), run by `zig-toolchain
+# configure` (slice2 D104), on zig-coinutils (found through its
+# coinutils.pc). 0.108.13, not Rtools45's 0.108.2 (COINOR-D1): the last
+# release of the 0.108 series (2027-01-01; copyParameters reaches the
+# solver, MPS objective offset with a reversed sense). No solver
+# interface of its own (Clp's is in zig-clp, SYMPHONY's in zig-symphony);
+# the commercial ones (CPLEX, Gurobi, Mosek, Xpress) and GLPK's and
+# SoPlex's are not built (COINOR-D3). libc++ as zig links it (slice7 D170
+# on linux). Installed under the private sub-prefix zig-libs/<dir>/ (D2;
+# Library/zig-libs/ on Windows, slice7 D168): lib/libOsi.a, lib/libOsiCommonTests.a (COINOR-D6),
+# include/coin/Osi*.hpp and include/coin/OsiConfig.h,
+# lib/pkgconfig/osi.pc and osi-unittests.pc (closed, relocatable:
+# Requires coinutils, -lc++; Cflags -I include/coin and -I include,
+# COINOR-D5), licenses/osi/.
+context:
+  version: ${{ osi_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+
+package:
+  name: zig-osi
+  version: ${{ version }}
+
+source:
+  # GitHub's tag archive (the release assets are binaries only); the
+  # repository commits the generated configure scripts
+  - url: https://github.com/coin-or/Osi/archive/refs/tags/releases/${{ version }}.tar.gz
+    sha256: 1c50b4693ca1eeb0f377770f81ea30d587a909f5a295da6782b60f5ecaee5b8d
+  # the package test (tests/pkgtest2.zig, tests/smoke/osi.cpp), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11, slice8 D250): the default leg sets ZIG_BIN to
+      # upstream zig (the ziglang.org archive, D242); empty (the
+      # conda-forge-zig leg) means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # configure and make; exact: puts make, llvm_tools and pkgconf in the
+    # hash (variants.yaml). llvm-nm is libtool's NM (zig-toolchain
+    # configure); pkgconf is configure's PKG_CONFIG (COIN-OR's package
+    # checks find zig-coinutils through coinutils.pc)
+    - make ==${{ make }}
+    - llvm-tools ==${{ llvm_tools }}
+    - pkgconf ==${{ pkgconf }}
+  host:
+    - zig-coinutils
+  run_exports:
+    weak:
+      # COIN-OR keeps the ABI within a release series (libtool
+      # -version-info 14:13:13, soname libOsi.so.1 across 0.108.x)
+      - ${{ pin_subpackage("zig-osi", upper_bound="x.x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libOsi.a
+          - ${{ sub }}/lib/libOsiCommonTests.a
+          - ${{ sub }}/include/coin/OsiConfig.h
+          - ${{ sub }}/include/coin/OsiSolverInterface.hpp
+          - ${{ sub }}/include/coin/OsiCuts.hpp
+          - ${{ sub }}/include/coin/OsiUnitTests.hpp
+          - ${{ sub }}/lib/pkgconfig/osi.pc
+          - ${{ sub }}/lib/pkgconfig/osi-unittests.pc
+          - ${{ sub }}/licenses/osi/LICENSE
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library, no shared object or dylib; no libtool archive, no
+        # programs, no docs; no zig-coinutils file
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
+          - "**/*.la"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+          - ${{ sub }}/lib/libCoinUtils.a
+          - ${{ sub }}/lib/pkgconfig/coinutils.pc
+  # tests/pkgtest2.zig (its header says what it checks): osi.pc names
+  # -lOsi and -lc++ and, through Requires, zig-coinutils' -lCoinUtils; the
+  # relocated .pc files resolve to existing paths, no absolute prefix in
+  # them, no build path in the archives, libc++ only, no C symbol defined
+  # in two archives, no dllexport directive, and tests/smoke/osi.cpp links
+  # (and runs where the host has the target's OS and arch: row and column
+  # cuts in an OsiCuts collection, a violation check; on linux it also
+  # links into a shared object). One plain command for bash (linux) and
+  # cmd.exe (Windows).
+  - script:
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -lOsi --require -lOsiCommonTests --require -lCoinUtils --require -lc++ --forbid -lstdc++ ${{ zt }} osi,osi-unittests zig-libs-tests/smoke/osi.cpp
+      # the zig that built the package, for the smoke links (slice8
+      # D250): rattler-build test passes no other caller variable
+      secrets:
+        - ZIG_BIN
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/osi.cpp
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://github.com/coin-or/Osi
+  license: EPL-2.0
+  license_file: LICENSE
+  summary: COIN-OR Osi (Open Solver Interface), static library built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/coin-or/Osi

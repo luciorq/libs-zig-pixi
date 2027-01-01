@@ -46,7 +46,10 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  # 0 -> 1 (slice13 D437): the libpgport.a notices (port-*-NOTICE,
+  # sort_template-NOTICE) and, under D441, unicode-LICENSE (the recipe's
+  # unicode-LICENSE-v3.txt) under licenses/libpq/ (build.sh)
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -96,6 +99,16 @@ tests:
           - ${{ sub }}/include/libpq/libpq-fs.h
           - ${{ sub }}/lib/pkgconfig/libpq.pc
           - ${{ sub }}/licenses/libpq/COPYRIGHT
+          - ${{ sub }}/licenses/libpq/port-snprintf-NOTICE
+          - ${{ sub }}/licenses/libpq/port-bsearch_arg-NOTICE
+          - ${{ sub }}/licenses/libpq/sort_template-NOTICE
+          - ${{ sub }}/licenses/libpq/port-pgmkdirp-NOTICE
+          - ${{ sub }}/licenses/libpq/port-inet_net_ntop-NOTICE
+          - ${{ sub }}/licenses/libpq/port-strlcpy-NOTICE
+          - ${{ sub }}/licenses/libpq/port-timingsafe_bcmp-NOTICE
+          - ${{ sub }}/licenses/libpq/port-getopt-NOTICE
+          - ${{ sub }}/licenses/libpq/port-inet_aton-NOTICE
+          - ${{ sub }}/licenses/libpq/unicode-LICENSE
           - if: not win
             then:
               - ${{ sub }}/bin/pg_config

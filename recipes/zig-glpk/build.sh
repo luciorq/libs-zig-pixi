@@ -79,6 +79,12 @@ for d in amd colamd minisat zlib; do
   install -Dm644 "src/${d}/README" "${lic}/${d}-README"
 done
 install -Dm644 src/minisat/LICENSE "${lic}/minisat-LICENSE"
+# AMD and COLAMD (libglpk_la-amd_*.o, libglpk_la-colamd.o): their READMEs
+# state LGPL-2.1-or-later without the licence text; src/<part>/COPYING is
+# that text (slice13 D437)
+for d in amd colamd; do
+  install -Dm644 "src/${d}/COPYING" "${lic}/${d}-COPYING"
+done
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

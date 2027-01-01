@@ -16,9 +16,11 @@ differ from this summary.
   no login for downloads (m5/PLAN.md M5-F25). universe has no base
   relation, so a consumer lists it before conda-forge (DESIGN.md 2).
 - Names: `zig-<upstream name>` (CONVENTIONS.md). Every library is built
-  for all six subdirs except zig-libgnurx (win-64 and win-arm64 only;
-  slice10 D304) and zig-unixodbc (linux-64, linux-aarch64, osx-64 and
-  osx-arm64 only; slice12 D426). By slice: first slice zig-zlib, zig-sqlite,
+  for all six subdirs except zig-libgnurx and zig-msmpi (win-64 and
+  win-arm64 only; slice10 D304, slice13 MPI-D7, MPI-D9), zig-unixodbc and
+  zig-mpich (linux-64, linux-aarch64, osx-64 and osx-arm64 only; slice12
+  D426, slice13 MPI-D1) and zig-libapparmor (linux-64 and linux-aarch64
+  only; slice13 SMALL-D6, SMALL-D8). By slice: first slice zig-zlib, zig-sqlite,
   zig-expat, zig-openssl, zig-abseil, zig-onetbb, zig-geos, zig-proj, zig-gdal; from slice 2
   batch 1 (slice2/PLAN.md) also zig-gmp (with gmpxx), zig-mpfr,
   zig-glpk; from batch 2 zig-nlopt, zig-udunits2; from batch 3 zig-gsl
@@ -104,14 +106,66 @@ differ from this summary.
   "zig-lapack" below; D328), all six subdirs. From slice 12
   (slice12/PLAN.md) zig-unixodbc 2.3.14 (unixODBC's driver manager,
   odbc.pc, bin/odbc_config; section "zig-unixodbc" below; D425-D432),
-  linux and macOS only.
+  linux and macOS only. From slice 13 (slice13/PLAN.md) the COIN-OR
+  stack zig-coinutils 2.11.14, zig-osi 0.108.13, zig-clp 1.17.12,
+  zig-cgl 0.60.11 and zig-symphony 5.6.19 (coinutils.pc, osi.pc,
+  osi-unittests.pc, clp.pc, osi-clp.pc, cgl.pc, symphony.pc, osi-sym.pc;
+  section "zig-coinutils, zig-osi, zig-clp, zig-cgl, zig-symphony" below;
+  COINOR-D1..D15), all six subdirs; zig-jags 5.0.3 (JAGS with its eight
+  modules and libjrmath in one static libjags.a, jags.pc, the jags
+  program and stub shared objects for rjags; on Windows the JAGS
+  installer's layout under JAGS/; section "zig-jags" below;
+  JAGS-D1..D14), all six subdirs; zig-msmpi 10.1.1 (the MS-MPI SDK as
+  Rtools45 ships it: mpi.h and lib/libmsmpi.a, an import library for the
+  system's msmpi.dll, msmpi.pc; section "zig-msmpi and zig-mpich" below;
+  MPI-D7, MPI-D8), win-64 and win-arm64 only, and zig-mpich 5.0.3 (MPICH
+  ch3:nemesis: static libmpi.a with libmpich.a, libmpl.a and libopa.a
+  links, mpich.pc, Hydra's mpiexec and a recipe-written mpicc; MPI-D1..D6,
+  D10, D15), linux and macOS only; zig-flint 3.3.1 (FLINT with Arb,
+  flint.pc; section "zig-flint" below; FLINT-D1..D11), all six subdirs;
+  zig-suitesparse 7.14.1 (SuiteSparse_config, AMD, CAMD, COLAMD, CCOLAMD,
+  CHOLMOD and UMFPACK; SuiteSparse_config.pc, AMD.pc, CAMD.pc, COLAMD.pc,
+  CCOLAMD.pc, CHOLMOD.pc, UMFPACK.pc; on zig-lapack; section
+  "zig-suitesparse" below; SUITESPARSE-D1..D10), all six subdirs; the
+  Redland RDF libraries zig-raptor2 2.0.16, zig-rasqal 0.9.33 and
+  zig-redland 1.0.17 (raptor2.pc, rasqal.pc, redland.pc; section
+  "zig-raptor2, zig-rasqal, zig-redland" below; REDLAND-D1..D11), all six
+  subdirs; zig-boost 1.88.0 (Boost's headers only, boost.pc) and
+  zig-quantlib 1.41 (libQuantLib.a, quantlib.pc, bin/quantlib-config on
+  linux and macOS; section "zig-boost and zig-quantlib" below;
+  QUANTLIB-D1..D22), all six subdirs; zig-opencl-icd-loader 2026.12.21
+  (the Khronos OpenCL ICD loader with the Khronos OpenCL headers;
+  OpenCL.pc, OpenCL-Headers.pc; section "zig-opencl-icd-loader" below;
+  SMALL-D1), all six subdirs, and zig-libapparmor 5.0.2 (libapparmor.pc;
+  section "zig-libapparmor" below; SMALL-D6), linux-64 and linux-aarch64
+  only; zig-ffmpeg 7.1.6 (FFmpeg's libraries, the LGPL build:
+  libavfilter.pc, libavformat.pc, libavcodec.pc, libswscale.pc,
+  libswresample.pc, libavutil.pc; section "zig-ffmpeg, zig-lame,
+  zig-libogg, zig-libvorbis" below; FFMPEG-D1..D17) with zig-lame 3.101
+  (lame.pc), zig-libogg 1.3.6 (ogg.pc, lib/cmake/Ogg) and zig-libvorbis
+  1.3.7 (vorbis.pc, vorbisenc.pc, vorbisfile.pc, lib/cmake/Vorbis), all
+  six subdirs; zig-opencv 4.12.0, Rtools45's version (OpenCV with
+  opencv_contrib's xfeatures2d and wechat_qrcode; opencv4.pc,
+  share/opencv4; section "zig-opencv" below; OPENCV-D1..D21), all six
+  subdirs.
   `zig-toolchain`
   (linux-64) is the build tool, not for consumers. The versions above
   are the current ones (a version with a build number, such as
   zig-libtiff 4.7.1 build 1, names the build a feature came with):
   slice 12 (slice12/PLAN.md D355-D424) moved about
   40 libraries off Rtools45 build 6768's versions to security releases,
-  each from build 0 (section "Slice 12 version changes" below).
+  each from build 0 (section "Slice 12 version changes" below); slice
+  13's COIN-OR stack takes the last bugfix release of each series
+  Rtools45 ships (COINOR-D1); zig-suitesparse takes SuiteSparse 7.14.1
+  instead of Rtools45's 5.10.1, for its pkg-config files and
+  include/suitesparse/ layout, not for a security fix (SUITESPARSE-D1);
+  FFmpeg takes the latest point release of the 7.1 branch Rtools45 ships
+  (7.1.6 for Rtools45's 7.1.2; FFMPEG-D1) and LAME 3.101 replaces
+  Rtools45's 3.100 (FFMPEG-D3); libogg, libvorbis, FLINT, the Redland
+  libraries, Boost, QuantLib, OpenCV and MS-MPI are Rtools45's versions;
+  zig-jags, zig-mpich, zig-opencl-icd-loader and zig-libapparmor, whose
+  libraries Rtools45 does not ship, take the newest stable release
+  (JAGS-D7, MPI-D12, SMALL-D3, SMALL-D6).
 - Only published builds are part of the contract. A consumer never
   depends on a libs-zig-pixi CI artifact (r-zig-pixi PR #52 removed
   `--libs-channel`).
@@ -163,28 +217,41 @@ differ from this summary.
   `.dll.a` or `.lib` (on linux and macOS also no `.so*` or `.dylib`),
   except zig-openblas's one shared library and its import library
   (section "zig-openblas") and, from zig-onetbb build 5, oneTBB's shared
-  tbb and tbbmalloc under `lib/shared/` (section "zig-onetbb"); build
+  tbb and tbbmalloc under `lib/shared/` (section "zig-onetbb");
+  zig-jags's stub shared objects with no code
+  (lib/JAGS/modules-5/<module>.so; on Windows
+  JAGS/<r_arch>/bin/libjags-5.dll and JAGS/<r_arch>/modules/<module>.dll;
+  section "zig-jags", slice13 JAGS-D2); on Windows zig-jags keeps its
+  archives in the JAGS installer layout, JAGS/<r_arch>/bin/libjags-5.a
+  and libjrmath-0.a, not in lib/ (JAGS-D6); zig-msmpi's lib/libmsmpi.a,
+  an import library for the system's msmpi.dll, with no DLL (section
+  "zig-msmpi and zig-mpich", slice13 MPI-D8); build
   scripts remove `.exe`, `bin/` and GDAL's plugin directory, except
   zig-protobuf's protoc and its plugins, zig-xz's xz (section "Run-time
   behaviour on linux and macOS"), zig-cmake's cmake and the config
-  scripts (below), zig-grpc's grpc_cpp_plugin (section "zig-grpc") and
-  zig-glib's glib-mkenums and glib-genmarshal (Python scripts); most
+  scripts (below), zig-grpc's grpc_cpp_plugin (section "zig-grpc"),
+  zig-glib's glib-mkenums and glib-genmarshal (Python scripts),
+  zig-jags's jags program (bin/jags; JAGS/<r_arch>/bin/jags-terminal.exe
+  and jags.bat on Windows; section "zig-jags", JAGS-D4) and zig-mpich's
+  mpiexec.hydra, its mpiexec and mpirun links and hydra_pmi_proxy
+  (section "zig-msmpi and zig-mpich", MPI-D5); most
   recipe tests assert it (`**/*.exe`, `bin/**`); `lib/pkgconfig/*.pc`;
   `lib/cmake/` where upstream's config is relocatable and links with zig
   (DESIGN.md 5.4): abseil, aom, arrow, c-ares, expat, GEOS, grpc,
-  libde265, libdeflate, libheif, libpng, libuv, lz4, nlopt, oneTBB,
-  OpenBLAS, pcre2, protobuf, re2, simdjson, snappy, thrift, uriparser,
-  xz, zstd (libwebp's is `share/WebP/cmake/`; zstd's export is split
+  libde265, libdeflate, libheif, libogg, libpng, libuv, libvorbis, lz4,
+  nlopt, oneTBB, OpenBLAS, pcre2, protobuf, re2, simdjson, snappy,
+  thrift, uriparser, xz, zstd (libwebp's is `share/WebP/cmake/`; zstd's export is split
   from 1.6.0, expat's directory is `lib/cmake/expat-<version>/`, section
   "Slice 12 version changes"); the other recipes install
   none or remove upstream's, and then the build script says why (OpenSSL,
   PROJ, GDAL, libcurl, libssh, libgit2, zlib from 1.4, every slice-5
-  library, ...);
+  library, SuiteSparse, QuantLib, OpenCV, the OpenCL loader, ...);
   `share/proj` (`proj.db`, `proj.ini` and
   PROJ's other resource files), `share/gdal`, `share/poppler`
   (zig-poppler-data's encoding files, which pdftools copies into itself
   at install time), `share/udunits` (below), `share/grpc/roots.pem`
-  (section "zig-grpc") and zig-cmake's `share/cmake-<maj>.<min>`
+  (section "zig-grpc"), `share/opencv4` (zig-opencv's haarcascades/ and
+  lbpcascades/, section "zig-opencv") and zig-cmake's `share/cmake-<maj>.<min>`
   (below); `licenses/<pkg>/`; `provenance/zig-<pkg>.txt`: the zig that
   built the package (version, the zig binary's sha256, the ziglang.org
   archive and its sha256), the zig-toolchain version and the
@@ -277,7 +344,19 @@ differ from this summary.
   `--bin-prefix`, `--odbcversion` (3), `--longodbcversion` (3.52),
   `--odbcini` and `--odbcinstini` (the compiled-in neutral paths,
   section "zig-unixodbc"), `--ulen` (-DSIZEOF_SQLULEN=8), `--header`; no
-  `--libtool-libs`.
+  `--libtool-libs`. zig-mpich from build 0 `bin/mpicc` (CRAN's Rhpc;
+  slice13 MPI-D15): a POSIX sh script, not upstream's wrapper; `-show`
+  and `-link_info` print `$cc` with the closed mpich.pc's flags (-I
+  include, -L lib -lmpi -lpthread), `-compile_info` the compile flags
+  only; a plain call runs `$MPICH_CC`, else `$CC`, else `cc` with them
+  (no libraries with -c, -E, -S, -M, -MM); no mpicxx or Fortran wrapper.
+  zig-quantlib from build 0 `bin/quantlib-config` (CRAN's RQuantLib;
+  slice13 QUANTLIB-D11): `--prefix` and `--exec-prefix` (the sub-prefix,
+  from the script's own location), `--version` (1.41), `--cflags` (-I
+  include), `--libs` (-L lib -lQuantLib -lc++), `--help`; any other
+  option prints the usage and exits 1; upstream's `--prefix=DIR` and
+  `--exec-prefix=DIR` overrides are not offered. No Windows script
+  (RQuantLib's Makevars.win asks pkg-config).
 - zig-cmake ships the cmake program (slice10 D287): `bin/cmake`
   (`.exe` on Windows) and `share/cmake-<maj>.<min>/{Modules,Templates}`
   (CMake finds them as its CMAKE_ROOT next to bin/), licenses/cmake/
@@ -549,8 +628,9 @@ slice 7's.
 
 ### zig-openblas: the shared library R's BLAS dispatcher loads (slice8 D241, D275; slice10 D297-D301)
 
-zig-openblas is one of the two exceptions to "`lib/lib<n>.a` only" above
-(the other: zig-onetbb's `lib/shared/`, below): shared by
+zig-openblas is one of the exceptions to "`lib/lib<n>.a` only" above
+(the others: zig-onetbb's `lib/shared/`, below, zig-jags's module stubs
+and zig-msmpi's import library, slice13): shared by
 design (next to a static archive), because R's BLAS dispatcher (r-zig-pixi's libRblas,
 `R_ZIG_BLAS`) loads a BLAS when R runs. Everything else in this section
 holds for it (zig-libs layout, provenance, no prefix compiled in, no
@@ -812,6 +892,511 @@ not link zig-lapack's archives and zig-openblas's libopenblas.a
 together (the same OpenBLAS objects twice). zig-openblas stays BLAS
 only (D297).
 
+### zig-coinutils, zig-osi, zig-clp, zig-cgl, zig-symphony: the COIN-OR stack (slice13 COINOR-D1..D15)
+
+zig-coinutils 2.11.14, zig-osi 0.108.13, zig-clp 1.17.12, zig-cgl
+0.60.11 and zig-symphony 5.6.19, all six subdirs, are the last releases
+of the series Rtools45 ships (CoinUtils 2.11.0, Osi 0.108.2, Clp 1.17.0,
+Cgl 0.60.0, SYMPHONY 5.6.17; COINOR-D1), for CRAN's Rsymphony (SYMPHONY),
+pcaL1 (Clp's C interface) and coinclp (installed and loaded with r-zig 21
+on osx-arm64, COINOR-F12). Each builds on the ones before it;
+zig-coinutils builds on zig-zlib and zig-bzip2 (compressed MPS and LP
+files, as Rtools45's). Headers are in include/coin/ (COIN-OR's layout);
+every .pc has Cflags -I${prefix}/include/coin -I${prefix}/include, so
+`#include <symphony.h>` and Rsymphony's `#include <coin/symphony.h>` both
+resolve (COINOR-D5). Archives and modules keep upstream's names:
+libCoinUtils.a (coinutils.pc, Requires zlib bzip2); libOsi.a and
+libOsiCommonTests.a (osi.pc, osi-unittests.pc); libClp.a,
+libClpSolver.a and libOsiClp.a (clp.pc with -lClpSolver -lClp,
+osi-clp.pc); libCgl.a (cgl.pc); libSym.a and libOsiSym.a (symphony.pc,
+osi-sym.pc). The .pc files are closed: `pkg-config --libs symphony`
+gives -lSym -lCgl -lOsiClp -lClpSolver -lClp -lOsi -lCoinUtils -lm
+-lc++ -lz -lbz2. Rtools45-style fixed lists link too: Rsymphony's
+Makevars.ucrt (-lSym -lCgl -lOsiClp -lClp -lOsi -lCoinUtils -lz -lbz2)
+and pcaL1's (-lClp -lCoinUtils -lz -lbz2), each with the C++ runtime;
+no Windows system library is needed. Rsymphony's Makevars.ucrt also
+passes -fopenmp $(BLAS_LIBS) $(LAPACK_LIBS), and pcaL1's
+-I${R_TOOLS_SOFT}/include/coin and $(LAPACK_LIBS) $(BLAS_LIBS) $(FLIBS);
+these come from r-zig, not from these packages (COINOR-F15, not run on
+Windows). On linux and macOS pcaL1's configure takes, in order,
+PKG_CPPFLAGS/PKG_LIBS from the environment, pkg-config clp,
+--with-clp-include/--with-clp-lib, then the clp program (configure.ac
+lines 38-41, 71-93, 104-127, 130-213), so with zig-clp installed and
+pkg-config on PATH clp.pc wins; Rsymphony's asks pkg-config for
+SYMPHONY, then symphony, else uses its fixed list. No BLAS, LAPACK, GLPK, AMD/CHOLMOD,
+MUMPS, ASL, readline, OpenMP or PVM (COINOR-D3, D9). SYMPHONY is
+sequential and, as upstream builds it, compiled as C++ (C++14,
+COINOR-D10): symphony.h declares its API without extern "C", so a
+consumer includes it from C++ (Rsymphony's R_symphony.cc is C++). Clp's
+C interface (Clp_C_Interface.h, used from C by pcaL1) has C linkage. No
+programs (clp, symphony; COINOR-D7) and no symphony-app.pc (its
+libSymAppl is not built; COINOR-D11). run_exports x.x (COINOR-D14).
+Licence EPL-2.0: each tarball's top-level LICENSE as
+licenses/<name>/LICENSE; the slice13 D437 audit found no other notice to
+ship (COINOR-F19). SYMPHONY's sym_version() still prints 'Distributed
+under the Eclipse Public License 1.0' (master.c line 72); 5.6.19 is
+EPL-2.0 (CHANGELOG.md, README.md, top-level LICENSE).
+
+### zig-jags (slice13 JAGS-D1..D14)
+
+zig-jags 5.0.3, all six subdirs, ships JAGS for CRAN's rjags 5-6 and the
+packages built on it (JAGS-D7). It is built without a Fortran compiler
+(its BLAS and LAPACK wrappers are C++, JAGS-D3), on zig-lapack, without
+OpenMP (JAGS-D10).
+- One static archive holds libjags, the eight modules (basemod, bugs,
+  diag, dic, glm, lecuyer, mix, msm) and libjrmath (JAGS-D1, D8). A
+  program that uses jags::Console links every module; the modules
+  register at start-up and Console::loadModule() finds them without a
+  shared object. rjags links it into rjags.so: one JAGS and one libc++
+  per process.
+- linux and macOS: include/JAGS/, lib/libjags.a, lib/libjrmath.a,
+  lib/pkgconfig/jags.pc (`Libs: -L${libdir} -ljags -lc++`,
+  `Requires: lapack`, Cflags `-I${jagsincludedir}`, moduledir
+  `${libdir}/JAGS/modules-5`; JAGS-D11), lib/JAGS/modules-5/<module>.so
+  (stubs), bin/jags.
+- Windows (JAGS-D6): JAGS/include/ (flat), JAGS/<r_arch>/bin/{libjags-5.a,
+  libjrmath-0.a, libjags-5.dll (stub), jags-terminal.exe, jags.bat} and
+  JAGS/<r_arch>/modules/<module>.dll (stubs); <r_arch> is x64 on win-64
+  and empty on win-arm64; no include/ and no archive in lib/ at the
+  sub-prefix root; lib/pkgconfig/jags.pc names those files (`-ljags-5
+  -lc++`, Requires lapack). The objects that call LAPACK carry a
+  `-defaultlib:liblapack.a` linker directive, because rjags'
+  Makevars.win links `-ljags-5` alone (JAGS-D5). A consumer sets
+  JAGS_ROOT (R CMD INSTALL) and JAGS_HOME (R sessions) to
+  `<envdir>/zig-libs/<triple>/JAGS`; r-zig build 22 sets both
+  (JAGS-F18).
+- The stubs hold no code (JAGS-D2). They exist because rjags dyn.loads
+  `<moddir>/<module>` before it asks the Console, and on Windows checks
+  for `<r_arch>/bin/libjags-5.dll`. No run path, no soname; macOS
+  install name `@rpath/<file>`.
+- bin/jags (jags-terminal.exe, run through jags.bat, on Windows) is for
+  runjags, whose run.jags() needs a jags program (JAGS-D4, JAGS-F6). It
+  links the modules (registered, no dlopen), zig-lapack and JAGS's
+  bundled libltdl (for any other module; on linux its compiled-in system
+  path is libtool's generic "/lib /usr/lib"), stripped, system libraries
+  only (glibc 2.17, macOS 13.0). runjags finds `<JAGS_ROOT>/bin/jags` or
+  jags on PATH; on linux a consumer keeps `<envdir>/zig-libs/<triple>/bin`
+  on the R session's PATH, not only on R CMD's. tests/jags-program.zig
+  runs the program (jags.bat on Windows) on each subdir's test runner
+  (JAGS-D13).
+- run_exports x (JAGS-D9). Licence GPL-2.0-only AND GPL-2.0-or-later AND
+  LGPL-2.1-or-later; licenses/jags/ holds the notices of the compiled-in
+  parts, zig-lapack's and libltdl's included (JAGS-D12, D437, D442).
+- Not supported: JAGS modules built by other R packages (runjags' own
+  module, RoBMA, neojags, BayesTools: each links its own libjags,
+  JAGS-F5). On linux rjags' pkg.compile.flags() rewrites `linux` in the
+  path to 1, which stops module packages (runjags) from compiling
+  (JAGS-F7; an rjags defect, a per-package workaround in r-zig,
+  section 6).
+
+### zig-msmpi and zig-mpich: MPI (slice13 MPI-D1..D16)
+
+MPI for CRAN's Rmpi, pbdMPI, npRmpi and Rhpc (doMPI on Rmpi): the MS-MPI
+SDK on Windows, MPICH on linux and macOS (MPI-D1). No zig-* dependency.
+- zig-msmpi 10.1.1, win-64 and win-arm64 only (build.skip `not win`,
+  MPI-D7, D9), Rtools45's files (MPI-D8): include/mpi.h, byte for byte
+  Rtools45's (MSYS2 d7d54d1: Microsoft's v10.1.1 header plus the
+  MPI_Aint_add and MPI_Aint_diff declarations); lib/libmsmpi.a, an import
+  library for msmpi.dll (zig dlltool from Rtools45's gendef list; every
+  function mpi.h declares); lib/pkgconfig/msmpi.pc (`-lmsmpi`, written by
+  the recipe); licenses/msmpi/ (Microsoft's MIT licence and MPICH's
+  notice). No DLL: the runtime is the system's MS-MPI, whose
+  msmpisetup.exe puts msmpi.dll in System32 and also installs mpiexec and
+  smpd. No Fortran files, no mpicc.exe. MS-MPI has no ARM64 runtime
+  (MPI-F5), so on win-arm64 packages compile and link but cannot load.
+  The R packages compile against mpi.h, which rzig's `-idirafter
+  <zig-libs>/include` serves with no variable set (Rhpc's MSMPI_INC may
+  stay unset), and link an import library they make themselves with
+  $(DLLTOOL) from their own .def (MPI-F1, F7); other consumers link
+  -lmsmpi. Rmpi calls MPI_Init in .onLoad, so R CMD INSTALL's load test
+  needs msmpi.dll installed. tests/msmpi-imports.zig checks that a DLL
+  linked with -lmsmpi imports its MPI names from msmpi.dll (MPI-D13).
+  run_exports x.
+- zig-mpich 5.0.3, linux-64, linux-aarch64, osx-64 and osx-arm64 only
+  (build.skip `win`), ch3:nemesis with Hydra; no Fortran, C++ bindings,
+  ROMIO (no mpio.h, no MPI_File_*), hwloc (no `-bind-to`) or GPU support
+  (MPI-D2, D4): lib/libmpi.a, the whole library (on macOS upstream's
+  libmpi.a and libpmpi.a merged, MPI-D10; json-c 0.13.99, MPL and PMI
+  globals inside, unprefixed, MPI-F15); lib/libmpich.a, libmpl.a and
+  libopa.a as symlinks to it (MPI-D3); include/mpi.h and
+  include/mpi_proto.h; lib/pkgconfig/mpich.pc (`-lmpi -lpthread`, closed,
+  relocatable); bin/mpiexec.hydra with mpiexec and mpirun as links and
+  bin/hydra_pmi_proxy (MPI-D5; -s, no run path, libc or libSystem only);
+  bin/mpicc (section 2 config scripts); licenses/mpich/ (COPYRIGHT,
+  json-c-COPYING, json-c-NOTICE, uthash-NOTICE, zig-LICENSE). No other
+  MPICH program and no upstream compiler wrapper (MPI-D6). MPI 5.0 with
+  MPI_THREAD_MULTIPLE. Compiled-in configure strings name the neutral
+  /zig-libs/<dir>/..., no build path. run_exports x (MPI-D12).
+- Finding zig-mpich from the R packages (S=<envdir>/zig-libs/<triple>;
+  no package finds it by itself): Rmpi and npRmpi with MPI_ROOT=$S and
+  RMPI_TYPE=MPICH2 (as r-zig sets them; RMPI_TYPE alone writes an empty
+  -I, MPI-F24), or RMPI_INCLUDE=$S/include RMPI_LIB_PATH=$S/lib
+  RMPI_TYPE=MPICH2; pbdMPI with MPI_INCLUDE, MPI_LIB_PATH and
+  MPI_TYPE=MPICH2; Rhpc through `mpicc -show` (MPI-D15) or MPI_ROOT=$S;
+  other consumers through pkg-config `mpich`. The type must be MPICH2:
+  OPENMPI dlopens libmpi.so, MPICH drops -DMPI2 and with it spawn
+  (MPI-F6, F7).
+- Run time: a singleton MPI_Init needs nothing (it finds its address
+  from the interfaces, MPI-F20). A singleton MPI_Comm_spawn runs
+  `mpiexec` from PATH (MPI-F9), so a consumer keeps $S/bin on the R
+  session's PATH, not only on R CMD's. Hydra names the node by
+  gethostname() and resolves it; where the host name does not resolve, a
+  consumer points HYDRA_HOST_FILE at a file that names localhost
+  (MPI-D14, MPI-F19). Each R package DLL carries its own MPICH: one MPI
+  package per process (MPI-F16, inferred).
+- Licences: zig-msmpi MIT AND mpich2; zig-mpich mpich2 AND MIT AND
+  BSD-1-Clause (MPI-D16, D437, D442).
+
+### zig-flint (slice13 FLINT-D1..D11)
+
+- FLINT 3.3.1 with Arb, Rtools45 build 6768's version (D9; FLINT-D1),
+  all six subdirs, for CRAN's flint (0.1.5 needs FLINT >= 3). Built with
+  FLINT's own autotools configure (FLINT-D2) on zig-gmp and zig-mpfr;
+  runs with zig-gmp 6.3.* and zig-mpfr 4.2.* (their run_exports).
+- Files: `lib/libflint.a` (one member per source file: 5006 on x86_64,
+  5021 on aarch64; patches/0001, FLINT-D6), `include/flint/*.h`
+  (upstream's headers with the target's configured flint-config.h,
+  config.h, flint-mparam.h and gmpcompat.h, the C++ NTL-interface.h and
+  gettimeofday.h; code includes `<flint/flint.h>`),
+  `lib/pkgconfig/flint.pc`, `licenses/flint/` (COPYING, COPYING.LESSER,
+  bernmm-LICENSE, dirichlet-GPL-NOTICE, gettimeofday-NOTICE). No bin/,
+  share/ or shared library.
+- `flint.pc`: `Requires: gmp >= 6.2.1 mpfr >= 4.1.0`,
+  `Libs: -L${libdir} -lflint`, `Cflags: -I${includedir}`,
+  prefix=${pcfiledir}/../..; the closure is -lflint -lmpfr -lgmp, with no
+  -lpthread or -lm (slice7 D199).
+- Threads (FLINT-D5): thread-safe (FLINT_USES_TLS) with the pthread
+  thread pool (FLINT_USES_PTHREAD; flint_set_num_threads) on every OS; on
+  Windows winpthreads from zig's MinGW libc, which zig links itself.
+- Code (FLINT-D3, D4): -O3 at -mcpu=baseline (no -march, no AVX2 or
+  AVX-512 assumed), inline assembly in longlong.h on every target, the
+  arm64 assembly kernels on aarch64 (linux, macOS, Windows). fft_small is
+  on aarch64 only; x86_64 uses FLINT's older fft module (FLINT-F3).
+- FLINT_DLL is empty (the autotools flint.h), so a static link on
+  Windows needs no define.
+- CRAN flint finds the library through pkg-config (flint, mpfr, gmp; it
+  rejects a flint.pc older than 3.1.0). Without pkg-config its configure
+  falls back to -lflint -lmpfr -lgmp, and r-zig adds zig-libs' include
+  and lib directories itself (section 6), so no R_FLINT_CPPFLAGS,
+  R_FLINT_CFLAGS, R_FLINT_LDFLAGS or R_FLINT_LIBS is needed (verified on
+  osx-arm64, linux-aarch64 and win-arm64 with r-zig 21; FLINT-F6).
+- run_exports x.x: FLINT gives every minor release a new soname major
+  (3.3.0 and 3.3.1: 21).
+- Licence: LGPL-3.0-or-later AND BSD-2-Clause AND GPL-2.0-or-later
+  (FLINT-D9, D10; slice13 D437): bernmm's BSD-2-Clause notice
+  (src/bernoulli/mod_p_harvey.c) and, read literally, Arb's old
+  GPL-2.0-or-later header on src/dirichlet/char_index.c and index_char.c
+  (dirichlet_char_index, dirichlet_index_char), both compiled in on every
+  target. A binary that links libflint.a statically carries the LGPL
+  relink obligation (as zig-geos, DESIGN.md 5.8) and these notices.
+
+### zig-suitesparse (slice13 SUITESPARSE-D1..D10)
+
+zig-suitesparse 7.14.1, all six subdirs, ships SuiteSparse_config 7.14.1,
+AMD 3.3.4, CAMD 3.3.5, COLAMD 3.3.5, CCOLAMD 3.3.5, CHOLMOD 5.3.5 and
+UMFPACK 6.3.8 as static archives (lib/libsuitesparseconfig.a, libamd.a,
+libcamd.a, libcolamd.a, libccolamd.a, libcholmod.a, libumfpack.a), built
+with SuiteSparse's root CMake build, for CRAN's sparselu (UMFPACK) and for
+CHOLMOD users (rbff, Eigen's CholmodSupport). It is not Rtools45's 5.10.1
+(SUITESPARSE-D1): Rtools-style fixed link lines that name -lcholmod
+-lcolamd -lamd -lsuitesparseconfig only (TMB's Windows line) miss CAMD,
+CCOLAMD and LAPACK; use pkg-config CHOLMOD.
+- CHOLMOD has every module, the GPL MatrixOps, Modify and Supernodal
+  included, and its bundled METIS under SuiteSparse_metis_* names;
+  UMFPACK uses CHOLMOD's orderings (SUITESPARSE-D2). No KLU, BTF, LDL,
+  CXSparse, SPQR, ParU, SPEX, Mongoose, RBio, GraphBLAS or LAGraph; no
+  OpenMP, CUDA or Fortran (D3).
+- BLAS and LAPACK are zig-lapack's (32-bit integers, name_ symbols), a
+  run dependency (D4); a program that links zig-suitesparse gets
+  zig-lapack's OpenBLAS and does not also link zig-openblas's
+  libopenblas.a (section "zig-lapack").
+- Headers: include/suitesparse/{SuiteSparse_config,amd,camd,colamd,
+  ccolamd,cholmod,umfpack}.h as upstream installs them, and in include/ a
+  one-line header of each name that includes the real one, so
+  <suitesparse/cholmod.h> and <cholmod.h> both work, with the .pc Cflags
+  and with r-zig's -I or -idirafter <sub>/include (D5).
+- pkg-config modules (upstream's names, case-sensitive):
+  SuiteSparse_config, AMD, CAMD, COLAMD, CCOLAMD, CHOLMOD, UMFPACK,
+  closed and relocatable, Cflags -I<sub>/include/suitesparse; CHOLMOD.pc
+  and UMFPACK.pc require zig-lapack's lapack, so on linux-64
+  `pkg-config --libs UMFPACK` gives -lumfpack -lcholmod -lamd -lcolamd
+  -lcamd -lccolamd -lsuitesparseconfig -llapack -lm -lpthread (win-arm64:
+  ... -llapack -ladvapi32). No environment variable is needed. No
+  lib/cmake (D6) and no programs.
+- Every defined name has a SuiteSparse prefix (SuiteSparse_metis_,
+  cholmod_, umf, amd, camd, colamd, ccolamd, symamd, csymamd,
+  SuiteSparse_), and zig-glpk's bundled AMD and COLAMD are
+  _glp_-prefixed, so both link into one program (SUITESPARSE-F2, F3);
+  Matrix's own SuiteSparse copy and sparselu work in one R session on
+  linux-64 (F4). TMB's supernodal mode also needs LAPACKE_*
+  (-DEIGEN_USE_LAPACKE), which zig-lapack does not build, so it still
+  does not link (F9).
+- Licence: each library its own (BSD-3-Clause; CHOLMOD LGPL-2.1-or-later
+  and GPL-2.0-or-later modules, Apache-2.0 headers and METIS; UMFPACK
+  GPL-2.0-or-later); -lcholmod always brings in the GPL modules, so an R
+  package DLL that links CHOLMOD or UMFPACK is GPL (D10);
+  licenses/suitesparse/ holds 15 files (D437, D9). run_exports x.x (a 7.y
+  release can raise a library's ABI major: 7.3.0 took CHOLMOD from 4 to
+  5; D7).
+
+### zig-raptor2, zig-rasqal, zig-redland: the Redland RDF libraries (slice13 REDLAND-D1..D11)
+
+zig-raptor2 2.0.16, zig-rasqal 0.9.33 and zig-redland 1.0.17, all six
+subdirs, Rtools45 build 6768's versions and the latest releases
+(REDLAND-D2), for CRAN's redland. Each builds on the ones before it:
+zig-raptor2 on zig-libxml2, zig-libxslt and zig-libcurl; zig-rasqal on
+zig-raptor2, zig-gmp and, on Windows, zig-libgnurx; zig-redland on
+zig-raptor2, zig-rasqal and zig-sqlite.
+- zig-raptor2 carries the upstream fixes of CVE-2024-57822 and
+  CVE-2024-57823, libxml2 2.11 and 2.12 compatibility, libcurl found
+  through pkg-config, long curl_easy_setopt values, a Turtle parser that
+  parses a second document without the first one's prefixes
+  (REDLAND-D11) and, for Windows, qsort_s for sort_r and no dllexport in
+  librdfa.
+- Files: lib/libraptor2.a, include/raptor2/{raptor2,raptor}.h,
+  raptor2.pc (Requires libxml-2.0 libxslt libcurl); lib/librasqal.a,
+  include/rasqal/rasqal.h, rasqal.pc (Requires raptor2 gmp, and regex on
+  Windows); lib/librdf.a, include/{redland,librdf,rdf_*}.h, redland.pc
+  (Requires raptor2 rasqal sqlite3); licenses/raptor2/ (with
+  librdfa-LICENSE), licenses/rasqal/ (with libmtwist-mt.c-header.txt),
+  licenses/redland/. No programs (rapper, roqet, rdfproc,
+  redland-config, rasqal-config) and no lib/redland storage modules.
+- The .pc files are written by the recipes in place of upstream's
+  (REDLAND-D7), closed and relocatable; rasqal.pc and redland.pc keep
+  upstream's have_raptor2_api=1 variable; on Windows their Cflags carry
+  -DRAPTOR_STATIC, -DRASQAL_STATIC and -DREDLAND_STATIC, which the
+  headers need to drop dllimport (CRAN redland's Makevars.ucrt passes
+  them too). `pkg-config --libs redland` gives -lrdf -lrasqal -lraptor2
+  with the closure (-lxslt -lxml2 -lcurl and its libraries, -lgmp,
+  -lsqlite3, and -lregex on Windows); the pkg-config names are the ones
+  Rtools45 ships; no environment variable.
+- raptor2: parsers rdfxml, ntriples, turtle, trig, nquads, rdfa,
+  rss-tag-soup, grddl (libxslt), guess, no JSON parser (no YAJL);
+  serializers among them rdfxml, rdfxml-abbrev, turtle, ntriples,
+  nquads, json, dot, html, atom, rss-1.0; the WWW layer is zig-libcurl;
+  no ICU NFC check of RDF/XML literals, which Rtools45's raptor has
+  (REDLAND-D3).
+- rasqal: SPARQL; REGEX and REPLACE use POSIX regex (libc's,
+  zig-libgnurx's on Windows; POSIX ERE, TRE on macOS), not PCRE as
+  Rtools45's (REDLAND-D4); xsd:decimal through GMP (D5); its own UUID,
+  digest and random (libmtwist) code. A rasqal API user adds data graphs
+  after rasqal_query_prepare of a SELECT query (REDLAND-F6);
+  'VALUES ?x {1 2 3}' gives one row in 0.9.33 (REDLAND-F7).
+- redland: storages built in, memory, hashes (in memory only, no
+  Berkeley DB), trees, file, sqlite; no libltdl, no mysql, postgresql,
+  virtuoso or 3store (REDLAND-D6); local MD5 and SHA-1 digests; the only
+  compiled-in path is the neutral, non-existent
+  /zig-libs/<dir>/share/redland.
+- run_exports: zig-raptor2 x, zig-rasqal x.x.x (REDLAND-D10: a new rasqal
+  release rebuilds zig-redland), zig-redland x. Licences:
+  LGPL-2.1-or-later OR GPL-2.0-or-later OR Apache-2.0, for zig-rasqal AND
+  Unlicense (libmtwist).
+
+### zig-boost and zig-quantlib (slice13 QUANTLIB-D1..D22)
+
+zig-boost 1.88.0 (Rtools45's, D9; QUANTLIB-D18), all six subdirs, ships
+Boost's headers only: include/boost/ (boost/ of the b2-nodocs release
+tarball, the tree `b2 headers` assembles, 16011 files; it also holds the
+headers of the Boost libraries that are compiled, whose archives are not
+shipped; QUANTLIB-D1, D2), lib/pkgconfig/boost.pc (written by the recipe,
+Boost installs none: Cflags -I${includedir}, no Libs; QUANTLIB-D3) and
+licenses/boost/ (BSL-1.0 and the notices of the third-party code in the
+headers, D437, QUANTLIB-D20). No archive, no program, no CMake package
+config (QUANTLIB-D4): a CMake consumer uses FindBoost (CMP0167 OLD) with
+Boost_INCLUDE_DIR. An R package that includes boost/ without LinkingTo BH
+(impARI's boost/math/distributions/beta.hpp) needs no flag: rzig's
+zig-libs include path serves it after the package's own flags
+(-idirafter on Windows, -I on unix), so LinkingTo BH headers come first.
+boost_version (1.92.0) stays the build-only Boost source of zig-thrift,
+zig-arrow and zig-poppler; their packages do not depend on zig-boost
+(QUANTLIB-D5). run_exports x.x (QUANTLIB-D6).
+
+zig-quantlib 1.41 (Rtools45's, D9; QUANTLIB-D18), all six subdirs, ships
+lib/libQuantLib.a (QuantLib's CMake build, the library only,
+QUANTLIB-D9; upstream's defaults, QUANTLIB-D10: boost::shared_ptr behind
+ext::shared_ptr, std::any and std::optional, no intraday dates, no
+sessions, no thread-safe observers; no OpenMP), include/ql/,
+lib/pkgconfig/quantlib.pc (upstream's, closed and relocatable: Cflags
+-I${includedir}, Libs -L${exec_prefix}/lib -lQuantLib -lc++; no Requires,
+no Windows system library), bin/quantlib-config on linux and macOS
+(section 2 config scripts; QUANTLIB-D11) and licenses/quantlib/
+(BSD-3-Clause LICENSE.TXT and the notices of the code compiled into the
+archive: Jaeckel, MINPACK, fdlibm's erf, MT19937, Joe and Kuo's direction
+numbers, Boost.MultiIndex's SGI/HP tree, Boost's BSL-1.0; D437,
+QUANTLIB-D21). No lib/cmake/QuantLib (its targets file names the
+build-time Boost include directory; QUANTLIB-D12), no test suite,
+benchmark or example programs. QuantLib's headers include Boost, so
+zig-quantlib runs on zig-boost 1.88.* (host dependency plus zig-boost's
+x.x run_exports), whose headers sit in the same include/. Boost header
+paths compiled into libQuantLib.a read /zig-libs/<dir>/include/..., a
+neutral, non-existent path (QUANTLIB-D15). CRAN's RQuantLib configures
+through quantlib-config on linux and macOS and through
+`pkg-config --cflags/--libs quantlib` on Windows; when pkg-config gives
+nothing its Makevars.win silently downloads rwinlib's QuantLib, so
+r-consumer checks that RQuantLib.out holds `-lQuantLib -lc++` and no
+`winlibs.R` (QUANTLIB-D19). run_exports x.x (QUANTLIB-D14).
+
+### zig-opencl-icd-loader (slice13 SMALL-D1..D5, D13, D15, D16)
+
+zig-opencl-icd-loader 2026.12.21, all six subdirs: the Khronos
+OpenCL-ICD-Loader and OpenCL-Headers of one tag in one package
+(SMALL-D1). Files: lib/libOpenCL.a (the static loader; MinGW's OpenCL.a
+renamed), include/CL/*.h (OpenCL 3.0 headers; no include/OpenCL on any
+subdir, SMALL-D13), lib/pkgconfig/OpenCL.pc and OpenCL-Headers.pc
+(closed, relocatable), licenses/opencl-icd-loader/ (LICENSE,
+adapter-NOTICE, D437) and licenses/opencl-headers/. Not shipped:
+cllayerinfo, the CMake package files (SMALL-D4: CMake consumers use
+FindOpenCL). OpenCL.pc: Requires OpenCL-Headers; Libs -lOpenCL, plus
+-lcfgmgr32 -ladvapi32 -lole32 on Windows (upstream's -lruntimeobject
+dropped, SMALL-F3) and -ldl -lpthread on linux (SMALL-F4), nothing more
+on macOS. A Windows link must name -lcfgmgr32 -lole32 (zig adds advapi32
+itself); a `#pragma comment(lib, ...)` directive in the archive does
+not do it, because clang emits no .drectve for it on windows-gnu
+(SMALL-D15, F15; an `__asm__` .drectve, which zig's lld-link honours as
+for zig-jags, JAGS-D5, was not tried), so CRAN's OpenCL and GeneralizedUmatrixGPU, whose
+configure.win scripts pass only OCLLIB, cannot link it on Windows as
+they stand (SMALL-F14). On macOS, consumers that include <OpenCL/...>
+(CRAN's packages) use the SDK framework's headers and -framework OpenCL,
+nothing from this package; the loader serves <CL/...> consumers and
+ICD-registered implementations. ICDs are found at run time
+(OCL_ICD_VENDORS, /etc/OpenCL/vendors, OCL_ICD_FILENAMES on linux and
+macOS; the registry and the display adapters' driver keys on Windows);
+layers through OPENCL_LAYERS and OPENCL_LAYER_PATH. None is shipped:
+without one, clGetPlatformIDs returns CL_PLATFORM_NOT_FOUND_KHR. The
+loader is linked into each consumer statically (no loader-managed
+dispatch, which needs upstream's shared build). run_exports x (the
+release year, SMALL-D5).
+
+### zig-libapparmor (slice13 SMALL-D6..D8, D10, D11, D14)
+
+zig-libapparmor 5.0.2, linux-64 and linux-aarch64 only
+(`build.skip: not linux`; SMALL-D6, D8): AppArmor's userspace library
+(change_profile, change_hat, getcon, the audit log parser), built with
+upstream's autogen.sh and configure (SMALL-D7). Files: lib/libapparmor.a,
+include/sys/apparmor.h, include/sys/apparmor_private.h,
+include/aalogparse/aalogparse.h, lib/pkgconfig/libapparmor.pc (closed:
+Libs -lapparmor -lpthread), licenses/libapparmor/ (COPYING.LGPL, LICENSE,
+PMurHash-NOTICE). No programs, bindings or man pages. The archive has no
+symbol versions: change_hat and aa_query_label are plain aliases, the
+@IMMUNIX_1.0 and @APPARMOR_1.x compatibility names do not exist (patch
+0002, SMALL-D11), so the archive links into a shared object. It defines
+no C library name: reallocarray is renamed _aa_reallocarray
+(SMALL-D14); the other globals are the _aa_* helpers and query_label.
+Licence LGPL-2.1-only AND GPL-2.0-only: kernel_interface.o
+(GPL-2.0-only) is in the archive, and RAppArmor's and unix's calls do
+not pull it (SMALL-F7, F18). CRAN's RAppArmor and unix configure through
+`pkg-config libapparmor` and build with AppArmor only when
+/sys/module/apparmor exists on the build machine (NO_APPARMOR turns it
+off); RAppArmor requires unix built with it
+(`unix::aa_config()$compiled`). run_exports x (libapparmor.so.1 since
+AppArmor 2.x).
+
+### zig-libheif (slice13 SMALL-D9)
+
+zig-libheif 1.23.7 build 1 (slice12 D340, D341) is the first build
+without a build path in heif_version.h and libheif-config.cmake; slice
+13 keeps it, and a consumer pins zig_*_1 or later.
+
+### zig-ffmpeg, zig-lame, zig-libogg, zig-libvorbis (slice13 FFMPEG-D1..D17)
+
+zig-ffmpeg 7.1.6, all six subdirs, is FFmpeg's libraries in the LGPL
+build (avutil_license() "LGPL version 2.1 or later"; no --enable-gpl,
+--enable-version3 or --enable-nonfree, and the three GPL-2.0-or-later
+parts 7.1 compiles without --enable-gpl are left out: the codecview and
+perlin filters are disabled and the aarch64 AC-3 DSP code is built only
+under CONFIG_GPL, FFMPEG-D14), for CRAN's av.
+- It installs lib/lib{avfilter,avformat,avcodec,swscale,swresample,
+  avutil}.a, include/lib<name>/ and lib/pkgconfig/lib<name>.pc
+  (libavfilter 10.5.100, libavformat 61.7.103, libavcodec 61.19.101,
+  libswscale 8.3.100, libswresample 5.3.100, libavutil 59.39.100); no
+  ffmpeg or ffprobe, no libavdevice, no libpostproc, no docs, examples or
+  presets (no share/).
+- External libraries, all zig-* packages named in the .pc files:
+  zig-zlib, zig-bzip2, zig-xz, zig-lame (libmp3lame), zig-libvorbis on
+  zig-libogg, zig-aom (libaom-av1 encoder and decoder) and zig-libwebp
+  (libwebp and libwebp_anim encoders). Each FFmpeg .pc Requires the
+  FFmpeg modules below it and lists the external and system libraries in
+  Libs, so `pkg-config --libs libavfilter` is the whole closure and
+  contains -lmp3lame, which av's Makevars.win looks for before it uses a
+  pkg-config FFmpeg. System libraries: linux and macOS -pthread -lm
+  -latomic; Windows -lm -latomic -luser32 -lbcrypt -lole32 -lws2_32
+  (every FFmpeg .pc has -latomic, FFMPEG-F13).
+- Nothing is auto-detected (FFMPEG-D6): no hardware acceleration (DXVA2,
+  D3D11VA, D3D12VA, MediaFoundation, AMF, VAAPI, VDPAU, CUDA, Vulkan,
+  VideoToolbox), no Apple frameworks, no SDL2, no iconv, no TLS (no
+  https; the plain network protocols stay). Win32 threads on Windows,
+  pthreads elsewhere (FFMPEG-D10); nasm assembly on x86_64 with run-time
+  CPU dispatch, NEON on aarch64 (FFMPEG-D8).
+- On linux the archives are compiled with -fvisibility=hidden
+  (FFMPEG-D12): FFmpeg's symbols stay local to the consumer's shared
+  object, which cannot re-export FFmpeg's API. avcodec_configuration()
+  shows the neutral prefix /zig-libs/<dir>; no build path or install
+  prefix is compiled in (FFMPEG-D7). av's own testthat needs libx264 and
+  libxvid and fails against this build (FFMPEG-F10). run_exports "x".
+  Licence LGPL-2.1-or-later with the permissive notices of compiled-in
+  code in licenses/ffmpeg/ (FFMPEG-D15).
+- Support libraries, usable alone, all six subdirs: zig-lame 3.101
+  (lib/libmp3lame.a, include/lame/lame.h, lame.pc with -lmp3lame and
+  Cflags -I${includedir}/lame as upstream writes it; the library only, no
+  lame program and no decoder, FFMPEG-D3); zig-libogg 1.3.6
+  (lib/libogg.a, include/ogg/, ogg.pc, lib/cmake/Ogg/); zig-libvorbis
+  1.3.7 (lib/libvorbis.a, libvorbisenc.a, libvorbisfile.a,
+  include/vorbis/, vorbis.pc, vorbisenc.pc, vorbisfile.pc with Requires
+  ogg and vorbis, lib/cmake/Vorbis/; the vorbisenc objects only in
+  libvorbisenc.a, FFMPEG-D5; compiled with -fsigned-char, FFMPEG-D4).
+  None needs a Windows system library. run_exports "x" for each.
+  Licences: zig-lame LGPL-2.0-or-later AND LGPL-2.1-or-later
+  (FFMPEG-D16), zig-libogg and zig-libvorbis BSD-3-Clause.
+
+### zig-opencv (slice13 OPENCV-D1..D21)
+
+zig-opencv 4.12.0 (Rtools45's version), all six subdirs, static, for
+CRAN's opencv and rip.opencv.
+- Modules (OPENCV-D2): core, imgproc, imgcodecs, videoio, highgui,
+  objdetect, photo, features2d, flann, calib3d, dnn, video, ml, stitching
+  and, from opencv_contrib 4.12.0, xfeatures2d and wechat_qrcode. It
+  installs lib/libopencv_<module>.a (on Windows
+  lib/libopencv_<module>4120.a, upstream's MinGW names as Rtools45's,
+  OPENCV-D13), lib/libquirc.a (OpenCV's bundled quirc, the only bundled
+  archive, OPENCV-D17), include/opencv4/opencv2/,
+  share/opencv4/haarcascades/ and lbpcascades/ (OPENCV-D14) and
+  licenses/opencv/.
+- lib/pkgconfig/opencv4.pc is closed and relocatable: Libs names the
+  modules, -lquirc, the system libraries (linux -ldl -lm -lpthread -lrt;
+  Windows -lcomctl32 -lgdi32 -lole32 -lsetupapi -lws2_32 -lpthread;
+  macOS none) and -lc++; Requires libpng libjpeg libtiff-4 libwebp
+  libwebpmux libwebpdemux libopenjp2 zlib, so the codecs are the zig-*
+  packages, never OpenCV's copies (OPENCV-D4); Cflags
+  -I${includedir}/opencv4. No CMake config (OPENCV-D11).
+- opencv finds the cascades at `pkg-config --variable=prefix
+  opencv4`/share/opencv4 on macOS; on Windows its Makevars.win copies
+  that directory into the package. On linux opencv's configure passes
+  the prefix as -D_DATA_PREFIX and the package stringizes it; under
+  r-zig's -std=gnu++17 `linux` in x86_64-linux-gnu and aarch64-linux-gnu
+  is a predefined macro, so the path becomes x86_64-1-gnu and ocv_face()
+  and ocv_facemask() fail unless the consumer compiles opencv with
+  -Ulinux or copies share/opencv4 into the package (OPENCV-F17, D18; the
+  sub-prefix name cannot change; section 6).
+- Left out: no GUI backend, imshow, namedWindow and waitKey throw
+  (OPENCV-D6); videoio has its image-sequence and MJPEG backends and
+  V4L2 on linux only, no FFmpeg, GStreamer, DirectShow, Media Foundation
+  or AVFoundation; dnn without protobuf, no Caffe, ONNX or TensorFlow
+  importer (OPENCV-D5); WeChatQRCode without model files only; no
+  BoostDesc or VGG descriptors (OPENCV-D3); no OpenCL, CUDA, IPP, TBB or
+  OpenMP, parallel_for on pthreads (linux, Windows) or GCD (macOS)
+  (OPENCV-D7); no iconv, so wechat_qrcode does not convert non-UTF-8
+  payloads (OPENCV-D12); no runtime plugins; the macOS CGImage/NSImage
+  conversions are declared in opencv2/imgcodecs/macosx.h but not defined
+  (patch 0001).
+- x86_64 needs only SSE2; SSE4.1 to AVX-512 kernels are chosen at run
+  time (OPENCV-D8). No install prefix or build path is compiled in:
+  utils::findDataFile has no install prefix, getBuildInformation() shows
+  <host>, <build>, <src> (OPENCV-D9). Consumers compiling for win-arm64
+  with clang include the patched cv_cpu_dispatch.h and flann/dist.h
+  (OPENCV-D10). run_exports x.x (OPENCV-D16). Licence Apache-2.0 with the
+  notices of the bundled and contributed code in licenses/opencv/; its
+  about.license names every licence (OPENCV-D20).
+
 ### Slice 12 version changes (slice12 D355-D424)
 
 About 40 libraries left Rtools45 build 6768's versions (DESIGN.md D9)
@@ -964,8 +1549,10 @@ zig-poppler-data 5 (ASCII test sources, S12-F11). What a consumer sees:
   the server certificate by default (DEFAULT_SSL_VERIFY_SERVER_CERT, as
   upstream 3.4 and conda-forge; 3.2.7 did not):
   `MARIADB_TLS_DISABLE_PEER_VERIFICATION` in the environment or
-  `MYSQL_OPT_SSL_VERIFY_SERVER_CERT` set to 0 turns it off. The parsec
-  authentication plugin and the zlib compression plugin are built in;
+  `MYSQL_OPT_SSL_VERIFY_SERVER_CERT` set to 0 turns it off. The zlib
+  compression plugin is built in; from build 1 (slice13 D439) the parsec
+  authentication plugin is not (its source is GPL-2.0-only), so a parsec
+  account cannot log in;
   mysql/plugin_auth_common.h is no longer installed (upstream);
   mysql/client_plugin.h compiles outside the source tree (patch 0002).
 - zig-libheif 1 (S12-F6): libheif-config.cmake names the codec archives
@@ -1006,7 +1593,7 @@ Written by `zig-toolchain close-pc` (toolchain/src/closepc.zig):
   `-mxsave`), as CRAN's libarrow does, so it needs an SSE4.2 CPU; its
   AVX2/AVX-512 kernels are chosen at run time (slice4 D144). Code that
   includes thrift's protocol headers (zig-thrift) needs Boost headers of
-  its own; arrow's and parquet's installed headers do not include thrift
+  its own (zig-boost from slice 13, QUANTLIB-D1); arrow's and parquet's installed headers do not include thrift
   (slice4 S4-F1). No dllexport directive, checked by pkgtest
   `--no-dllexport` in every library recipe's test but zig-zlib's (m0),
   zig-sqlite's, zig-expat's and zig-openssl's (slice 1),
@@ -1034,11 +1621,17 @@ Written by `zig-toolchain close-pc` (toolchain/src/closepc.zig):
 
 - Upstream versions live only in variants.yaml.
 - Every library has `run_exports: weak: pin_subpackage(<name>,
-  upper_bound=...)`: "x.x" by default (61 recipes; zig-libxml2 from
-  2.15.4, slice12 D397), "x" where upstream
-  keeps its ABI within a major version (30, among them zig-libcurl,
-  zig-glib, zig-libffi, slice7 D189), "x.x.x" for
-  zig-bzip2 and zig-re2. zig-cmake, zig-poppler-data,
+  upper_bound=...)`: "x.x" by default (71 recipes; zig-libxml2 from
+  2.15.4, slice12 D397; from slice 13 zig-boost, zig-quantlib,
+  zig-flint, zig-suitesparse, zig-opencv and the five COIN-OR recipes),
+  "x" where upstream keeps its ABI within a major version (42, among
+  them zig-libcurl, zig-glib, zig-libffi, slice7 D189; from slice 13
+  zig-jags, zig-msmpi, zig-mpich, zig-raptor2, zig-redland,
+  zig-opencl-icd-loader, zig-libapparmor, zig-lame, zig-libogg,
+  zig-libvorbis and zig-ffmpeg), "x.x.x" for zig-bzip2, zig-re2 and
+  zig-rasqal (slice13 REDLAND-D10) (count of `upper_bound` in
+  recipes/*/recipe.yaml, 2027-01-01: 71, 42 and 3 of 120 recipes).
+  zig-cmake, zig-poppler-data,
   zig-font-ttf-liberation and zig-toolchain have no run_exports. Host
   dependencies are zig-* packages only.
 - Build string `zig_<hash>_<number>`. The hash covers the variant keys
@@ -1150,7 +1743,12 @@ r-zig build relocked against them and is required again from then on.
 
 Producer obligations that follow: the `.pc` module names and `-l` names
 stay the upstream ones; `share/gdal` and `share/proj` stay; every archive
-a `.pc` names is in `lib/`; `protoc.exe` stays in `bin/`. Two more,
+a `.pc` names is in `lib/`, except zig-jags's Windows libjags-5.a and
+libjrmath-0.a under JAGS/<r_arch>/bin (slice13 JAGS-D6): jags.pc names
+them with its own -L, rjags' Makevars.win links them through
+`-L${JAGS_ROOT}/${R_ARCH}/bin`, and rzig searches a package's -L
+directories in order and never drops `-ljags-5`; `protoc.exe` stays in
+`bin/`. Two more,
 since build 14 has no Rtools tree to fall back on:
 (a) `libidn2`, `libunistring`, `libssh2`, `libnghttp2` and `libpsl` keep
 their names: rzig drops a missing one, and the link then fails on
@@ -1158,6 +1756,35 @@ libcurl's undefined symbols;
 (b) `libregex.a` (with `libgnurx.a` and `regex.h`, slice3 D131) keeps
 its name: Rhtslib names `-lregex`, rzig never drops it, and a missing
 archive is a link error (lld: unable to find library -lregex).
+
+What slice 13's packages need from the consumer side (slice13 S13-F8;
+r-zig build 21 against the unreleased builds in libs-next):
+- rjags, runjags, R2jags on Windows: JAGS_ROOT (R CMD INSTALL) and
+  JAGS_HOME (R sessions) set to `<envdir>/zig-libs/<triple>/JAGS`; r-zig
+  build 22 sets both (section "zig-jags", JAGS-F18).
+- Rmpi and npRmpi: MPI_ROOT=`<envdir>/zig-libs/<triple>` and
+  RMPI_TYPE=MPICH2 (RMPI_TYPE alone writes an empty -I; MPI-F24);
+  pbdMPI: MPI_INCLUDE, MPI_LIB_PATH, MPI_TYPE=MPICH2 (section "zig-msmpi
+  and zig-mpich"). Rhpc configures through zig-mpich's `mpicc -show` and
+  then stops at zig cc copying a static library into an object when -l
+  is on a compile line, an r-zig core item (MPI-F24).
+- The `linux` macro: under GNU modes (r-zig's -std=gnu++17, gnu C) clang
+  predefines `linux` as 1, so a package that stringizes a path holding
+  `<arch>-linux-gnu` through cpp gets `<arch>-1-gnu`: rjags' flags.c
+  (pkg.compile.flags(), so runjags and other module packages do not
+  compile on linux; JAGS-F7) and CRAN opencv's -D_DATA_PREFIX (ocv_face()
+  and ocv_facemask() do not find share/opencv4; OPENCV-F17). The
+  sub-prefix name is fixed (section 2); the fix is per package in r-zig
+  (-Ulinux for those packages, or opencv's share/opencv4 copied into
+  the package; OPENCV-D18).
+- Programs an R session runs: runjags' jags (JAGS-D4) and MPICH's
+  mpiexec for a singleton MPI_Comm_spawn (MPI-F9) are found on PATH, so
+  `<envdir>/zig-libs/<triple>/bin` must be on the R session's PATH on
+  linux and macOS, not only on R CMD's.
+- OpenCL on Windows: a link with -lOpenCL needs -lcfgmgr32 -lole32
+  (OpenCL.pc has them); CRAN OpenCL's and GeneralizedUmatrixGPU's
+  configure.win cannot pass them (SMALL-D15, SMALL-F14), an rzig rule or
+  a package change.
 
 - zig-font-ttf-liberation (from r-zig build 16, 2026-12-07; slice6
   S6-F3; r-zig B16-D39 to D44, D47): on every OS, R's own graphics
@@ -1227,7 +1854,8 @@ its name and -lc++ on C links, and removed R_ZIG_SYSTEM_LIBS
   nloptr, units, gsl, RPostgres, png, jpeg, tiff, webp, systemfonts,
   textshaping, ragg, xml2, hdf5r, ncdf4, RNetCDF, protolite, RProtoBuf,
   arrow, sodium, jqr, xslt, fftwtools, fftw, clustermq, rzmq, archive,
-  RMariaDB, RMySQL, Cairo, unigd, pdftools, on win-64 and win-arm64;
+  RMariaDB, RMySQL, Cairo, unigd, pdftools, RQuantLib and impARI (slice13
+  QUANTLIB-D19), on win-64 and win-arm64;
   RPostgres' queries against a throwaway PostgreSQL server on win-64),
   with r-zig-slim and r-zig-toolchain pinned to build 18 (slice2 D116,
   slice3 D133, D134, slice10 D289). The publish job needs it and the

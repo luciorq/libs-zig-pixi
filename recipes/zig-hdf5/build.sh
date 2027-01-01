@@ -242,6 +242,11 @@ Cflags: -I\${includedir}
 PC
 zig-toolchain close-pc "${pc}/hdf5.pc" "${pc}/hdf5_hl.pc"
 install -Dm644 COPYING "$z/licenses/hdf5/COPYING"
+# the LBNL portions of HDF5 (slice13 D437): COPYING names them and points to
+# COPYING_LBNL_HDF5 (BSD-3-Clause-LBNL, HDF Group and The Regents of the
+# University of California through LBNL), whose terms ask for the notice in
+# binary distributions (libhdf5.a marks no file as LBNL's: always installed)
+install -Dm644 COPYING_LBNL_HDF5 "$z/licenses/hdf5/COPYING_LBNL_HDF5"
 
 # bin/h5cc on linux and macOS (slice10 D285): CRAN's hdf5r configures
 # only through it (`-showconfig` for the version and installation point,

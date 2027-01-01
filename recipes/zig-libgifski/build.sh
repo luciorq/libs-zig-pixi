@@ -104,6 +104,77 @@ echo "zig-libgifski: gifski.pc Libs words: $libs"
 install -Dm644 "$a" "$z/lib/libgifski.a"
 install -Dm644 gifski.h "$z/include/gifski.h"
 install -Dm644 LICENSE "$z/licenses/gifski/LICENSE"
+# The notices of the code in libgifski.a besides gifski's own (slice13
+# D437). The crates: gifski's normal dependency graph for the target and
+# the features above (cargo tree; no dev, build or proc-macro crates, not
+# the video feature's ffmpeg-sys-next or the CLI's crates), 33 on every
+# target, fat-LTO'd into one object: imagequant (libimagequant,
+# GPL-3.0-or-later, its COPYRIGHT also holds pngquant's original
+# Poskanzer/Roelofs licence), lodepng (Zlib), crossbeam-channel (MIT OR
+# Apache-2.0, with its LICENSE-THIRD-PARTY), zerocopy (BSD-2-Clause OR
+# Apache-2.0 OR MIT) and the others under MIT, Apache-2.0, Zlib, 0BSD and
+# CC0-1.0 OR groups (licenses/gifski/crates.txt lists each with its
+# Cargo.toml licence). Each crate's top-level LICENSE*, COPYING*,
+# COPYRIGHT*, NOTICE* and UNLICENSE* files go to
+# licenses/gifski/crates/<crate>-<version>/; a crate without one fails
+# the build unless listed here: gif-dispose 5.0.0 (MIT OR Apache-2.0,
+# Kornel Lesinski, ships no text) gets loop9 0.1.5's MIT text (the same
+# author). Also in zerocopy's directory: the licence files of
+# src/third_party/rust/ (layout.rs from the Rust project, MIT OR
+# Apache-2.0, compiled in through src/util.rs's #[path]). Rust's standard
+# library (std, core, alloc, compiler_builtins and their crates: MIT OR
+# Apache-2.0, compiler_builtins' compiler-rt Apache-2.0 WITH
+# LLVM-exception): rust's COPYRIGHT-library.html and licence texts from
+# the build env as rust-std-*, and on the gnullvm targets the rust-std
+# tarball's COPYRIGHT, LICENSE-APACHE and LICENSE-MIT.
+lic="$z/licenses/gifski"
+cargo tree --offline --locked -e normal,no-proc-macro --no-default-features --features gifsicle,png \
+  --target "$rt" --prefix none --format '{p}|{l}' > _crates.raw
+sed 's/ (\*)$//' _crates.raw | LC_ALL=C sort -u > _crates.txt
+printf '# crate\tversion\tlicence (Cargo.toml)\tnote\n' > _crates.list
+nc=0
+while IFS='|' read -r p l; do
+  case "$p" in
+    # gifski itself (LICENSE), printed with its path
+    "gifski v${PKG_VERSION} ("*) continue ;;
+    *" ("*) echo "zig-libgifski: cargo tree: $p is not a vendored crate" >&2; exit 1 ;;
+  esac
+  c=${p%% *}; ver=${p#"$c" v}; d="$vendor/$c-$ver"; out="$lic/crates/$c-$ver"
+  [ -d "$d" ] || { echo "zig-libgifski: cargo tree names $c $ver, not in $vendor" >&2; exit 1; }
+  n=0; note=
+  while IFS= read -r f; do
+    install -Dm644 "$f" "$out/${f##*/}"; n=$((n + 1))
+  done < <(find "$d" -maxdepth 1 -type f \( -iname 'licen[cs]e*' -o -iname 'copying*' \
+    -o -iname 'copyright*' -o -iname 'notice*' -o -iname 'unlicense*' \) | LC_ALL=C sort)
+  if [ "$n" = 0 ]; then
+    case "$c-$ver" in
+      gif-dispose-5.0.0) donor=loop9-0.1.5/LICENSE; want='license = "MIT OR Apache-2.0"'; first='Kornel Lesi' ;;
+      *) echo "zig-libgifski: $c $ver has no licence file" >&2; exit 1 ;;
+    esac
+    grep -qxF "$want" "$d/Cargo.toml" || { echo "zig-libgifski: $c $ver: Cargo.toml has no '$want'" >&2; exit 1; }
+    grep -q "^authors = \[\"${first}" "$d/Cargo.toml" || { echo "zig-libgifski: $c $ver: authors are not '$first...'" >&2; exit 1; }
+    grep -qF "$first" "$vendor/$donor" || { echo "zig-libgifski: $donor has no '$first'" >&2; exit 1; }
+    install -Dm644 "$vendor/$donor" "$out/${donor##*/}"; note="text from $donor (the crate ships none)"
+  fi
+  printf '%s\t%s\t%s\t%s\n' "$c" "$ver" "$l" "$note" >> _crates.list
+  nc=$((nc + 1))
+done < _crates.txt
+[ "$nc" -gt 0 ] || { echo "zig-libgifski: cargo tree listed no crate" >&2; exit 1; }
+install -Dm644 _crates.list "$lic/crates.txt"
+echo "zig-libgifski: $nc crates' licence files in $lic/crates"
+for f in LICENSE-APACHE LICENSE-MIT README.fuchsia; do
+  install -Dm644 "$vendor/zerocopy-0.7.32/src/third_party/rust/$f" "$lic/crates/zerocopy-0.7.32/src-third_party-rust-$f"
+done
+# Rust's standard library
+rdoc="$sysroot/share/doc/rust"
+install -Dm644 "$rdoc/COPYRIGHT-library.html" "$lic/rust-std-COPYRIGHT-library.html"
+for f in "$rdoc"/licenses/*.txt; do install -Dm644 "$f" "$lic/rust-std-licenses/${f##*/}"; done
+for f in Apache-2.0 MIT LLVM-exception; do
+  [ -f "$lic/rust-std-licenses/$f.txt" ] || { echo "zig-libgifski: no $f.txt in $rdoc/licenses" >&2; exit 1; }
+done
+if [ -d rust-std ]; then
+  for f in COPYRIGHT LICENSE-APACHE LICENSE-MIT; do install -Dm644 "rust-std/$f" "$lic/rust-std-$f"; done
+fi
 mkdir -p "$z/lib/pkgconfig"
 cat > "$z/lib/pkgconfig/gifski.pc" <<EOF
 prefix=\${pcfiledir}/../..

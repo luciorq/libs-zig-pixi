@@ -40,7 +40,10 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  # 0 -> 1 (slice13 D437): licenses/hiredis/ adds alloc-NOTICE,
+  # sockcompat-NOTICE, sds-NOTICE, hiredis-net-NOTICE and ssl-NOTICE
+  # (build.sh)
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -86,6 +89,11 @@ tests:
           - ${{ sub }}/lib/pkgconfig/hiredis.pc
           - ${{ sub }}/lib/pkgconfig/hiredis_ssl.pc
           - ${{ sub }}/licenses/hiredis/COPYING
+          - ${{ sub }}/licenses/hiredis/alloc-NOTICE
+          - ${{ sub }}/licenses/hiredis/sockcompat-NOTICE
+          - ${{ sub }}/licenses/hiredis/sds-NOTICE
+          - ${{ sub }}/licenses/hiredis/hiredis-net-NOTICE
+          - ${{ sub }}/licenses/hiredis/ssl-NOTICE
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no tests or examples, no CMake config, no NuGet file
         not_exists:

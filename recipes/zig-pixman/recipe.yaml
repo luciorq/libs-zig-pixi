@@ -33,7 +33,9 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 3
+  # 3 -> 4 (slice13 D437): the HPND and MIT file notices COPYING does not
+  # carry, under licenses/pixman/
+  number: 4
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -76,6 +78,21 @@ tests:
           - ${{ sub }}/include/pixman-1/pixman-version.h
           - ${{ sub }}/lib/pkgconfig/pixman-1.pc
           - ${{ sub }}/licenses/pixman/COPYING
+          - ${{ sub }}/licenses/pixman/pixman-region.c-NOTICE
+          - ${{ sub }}/licenses/pixman/pixman.h-NOTICE
+          - ${{ sub }}/licenses/pixman/pixman.c-NOTICE
+          - ${{ sub }}/licenses/pixman/pixman-access.c-NOTICE
+          - ${{ sub }}/licenses/pixman/pixman-combine32.c-NOTICE
+          - ${{ sub }}/licenses/pixman/pixman-combine-float.h-NOTICE
+          - if: target_platform in ["linux-64", "osx-64", "win-64"]
+            then:
+              - ${{ sub }}/licenses/pixman/pixman-mmx.c-NOTICE
+              - ${{ sub }}/licenses/pixman/pixman-sse2.c-NOTICE
+              - ${{ sub }}/licenses/pixman/pixman-ssse3.c-NOTICE
+          - if: target_platform in ["linux-aarch64", "osx-arm64", "win-arm64"]
+            then:
+              - ${{ sub }}/licenses/pixman/pixman-arm-neon.c-NOTICE
+              - ${{ sub }}/licenses/pixman/pixman-arma64-neon-asm-bilinear.S-NOTICE
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no shared object or dylib, no programs, no tests or
         # demos

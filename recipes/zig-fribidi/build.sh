@@ -60,6 +60,23 @@ case "${target_platform}" in
 esac
 zig-toolchain close-pc "${ZIG_LIBS_PREFIX}/lib/pkgconfig/fribidi.pc"
 install -Dm644 COPYING "${ZIG_LIBS_PREFIX}/licenses/fribidi/COPYING"
+# the Unicode Character Database notice (slice13 D437): gen.tab turns
+# gen.tab/unidata (UCD 18.0.0: ArabicShaping, BidiBrackets, BidiMirroring,
+# UnicodeData) into the tables compiled into libfribidi.a (the stale lib/
+# copies are removed above); the tree carries only the UCD's copyright
+# line and terms-of-use pointer, in its ReadMe.txt.
+install -Dm644 gen.tab/unidata/ReadMe.txt "${ZIG_LIBS_PREFIX}/licenses/fribidi/unidata-ReadMe.txt"
+# Unicode License V3 (slice13 D437, D441), the licence those
+# tables are under: the tarball holds no Unicode licence text; the
+# recipe's unicode-LICENSE-v3.txt is the "UNICODE LICENSE V3" section of
+# ICU 78.3's LICENSE (lines 1-41, verbatim except the copyright sign, written (c) as the repo's
+# text is ASCII; ICU's sha256
+# 68af68845f9302fdc7f4d903cbdb6f1d376cd97e9c753bff087c35917e7d8831;
+# this file's sha256 044e163f533588434d9f9eb0500beff4718f284a86ece0b982e961990f33690f) from
+# https://github.com/unicode-org/icu/releases/download/release-78.3/icu4c-78.3-sources.tgz
+# (sha256 3a2e7a47604ba702f345878308e6fefeca612ee895cf4a5f222e7955fabfe0c0,
+# zig-icu's source)
+install -Dm644 "${RECIPE_DIR}/unicode-LICENSE-v3.txt" "${ZIG_LIBS_PREFIX}/licenses/fribidi/unicode-LICENSE"
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

@@ -111,6 +111,20 @@ for pc in "$pcdir"/*.pc; do
   zig-toolchain close-pc "$pc"
 done
 for f in LICENSE NOTICE; do install -Dm644 "$f" "$z/licenses/imagemagick/$f"; done
+# coders/mat.c and coders/cut.c (Jaroslav Fojtik; an MIT-style grant
+# naming ImageMagick Studio, which NOTICE does not reproduce; slice13 D437)
+# are compiled into libMagickCore-6.Q16.a. Their notice exists only in
+# each file's header: lines 14-40, the author and the permission notice;
+# the build fails if the lines are not those.
+for c in mat cut; do
+  f="coders/$c.c"
+  sed -n 14p "$f" | grep -qF 'Software Design' \
+    && sed -n 15p "$f" | grep -qF 'Jaroslav Fojtik' \
+    && sed -n 40p "$f" | grep -qF 'ImageMagick Studio.' \
+    || { echo "zig-imagemagick: $f lines 14-40 are not the expected notice" >&2; exit 1; }
+  sed -n '14,40p' "$f" > "$c-LICENSE"
+  install -Dm644 "$c-LICENSE" "$z/licenses/imagemagick/$c-LICENSE"
+done
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

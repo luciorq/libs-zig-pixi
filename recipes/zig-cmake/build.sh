@@ -91,6 +91,71 @@ notice() {
 mkdir -p "$lic/cmelf"; notice Utilities/cmelf/elf_common.h > "$lic/cmelf/LICENSE"
 case "${target_platform}" in win-*) mkdir -p "$lic/cmvssetup"; notice Utilities/cmvssetup/Setup.Configuration.h > "$lic/cmvssetup/LICENSE" ;; esac
 for f in "$lic"/cm*/LICENSE; do grep -qi 'copyright' "$f" || { echo "zig-cmake: no notice in $f" >&2; exit 1; }; done
+# slice13 D437: LICENSE.rst's copyright line names CONTRIBUTORS.rst
+# ("Kitware, Inc. and Contributors <CONTRIBUTORS.rst>"), the contributor
+# list that upstream installs beside it (CMakeLists.txt,
+# CMake_INSTALL_DOC_DIR); and KWSys' RegularExpression (compiled in,
+# KWSYS_USE_RegularExpression; cmsys/Copyright.txt names neither) carries
+# two notices only in RegularExpression.cxx's comments: Texas Instruments'
+# (1991, permissive, the notice to be kept intact in all copies and
+# supporting documentation) and Henry Spencer's regex code (University of
+# Toronto 1986, its origin not to be misrepresented)
+install -Dm644 CONTRIBUTORS.rst "$lic/CONTRIBUTORS.rst"
+# nt <file> <first> <last> <text in first> <text in last>: lines
+# first-last of a source file after a "==> file (lines a-b) <==" line;
+# fails unless the two boundary lines hold the given texts
+nt() {
+  case "$(sed -n "${2}p" "$1")" in *"$4"*) ;; *) echo "zig-cmake: $1:$2 does not hold '$4'" >&2; exit 1 ;; esac
+  case "$(sed -n "${3}p" "$1")" in *"$5"*) ;; *) echo "zig-cmake: $1:$3 does not hold '$5'" >&2; exit 1 ;; esac
+  printf '==> %s (lines %s-%s) <==\n' "$1" "$2" "$3"; sed -n "${2},${3}p" "$1"
+}
+rx=Source/kwsys/RegularExpression.cxx
+{ nt "$rx" 4 12 '// Copyright (C) 1991 Texas Instruments Incorporated.' '// express or implied warranty.'
+  echo
+  nt "$rx" 140 155 'Copyright (c) 1986 by University of Toronto.' 'be misrepresented as being the original software.'; } > _regex-NOTICE
+install -Dm644 _regex-NOTICE "$lic/cmsys/RegularExpression-NOTICE"
+# zig's runtime notices (slice13 D442; this block is the same in every
+# recipe that ships a program or a shared library): each one statically
+# holds zig's compiler_rt (MIT, zig's LICENSE) and, for a Windows target,
+# mingw-w64's C runtime start-up code (crt2.o or dllcrt2.o and parts of
+# libmingw32 and libmingwex: ZPL-2.1 and the other notices of
+# libc/mingw/COPYING). libc++, libc++abi and libunwind, linked into the
+# C++ ones, are Apache-2.0 WITH LLVM-exception, whose exception waives
+# the notice requirement for compiled object form: not shipped. Both
+# texts come from the zig that built the package (lib_dir of `zig env`,
+# taken relative to the current directory when not absolute):
+# <lib_dir>/libc/mingw/COPYING (in the ziglang.org archive and in
+# conda-forge's zig) and <lib_dir>/../LICENSE (in the archive only).
+# Where that LICENSE is absent (conda-forge's zig), the recipe's
+# zig-LICENSE is installed instead: zig 0.17.1's LICENSE, the file
+# zig-x86_64-linux-0.17.1/LICENSE of
+# https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz,
+# sha256 5c537d6853e005298a285d508cff9ac7192cea23576c840d485b2b586a7ff177;
+# where it is present, the two must be equal. zig_notices <dir>:
+# <dir>/zig-LICENSE on every subdir, <dir>/mingw-w64-COPYING on win-64
+# and win-arm64 only; zig's lib dir is left in $zig_lib.
+zig_notices() {
+  zig_lib=$("${ZIG_BIN:-zig}" env | sed -n 's/^ *\.lib_dir = "\(.*\)",$/\1/p')
+  case "$zig_lib" in
+    "") echo "${PKG_NAME}: no lib_dir in zig env" >&2; exit 1 ;;
+    /*) ;;
+    *) zig_lib="$PWD/$zig_lib" ;;
+  esac
+  local zl="${RECIPE_DIR}/zig-LICENSE" mc="$zig_lib/libc/mingw/COPYING"
+  if [ -f "$zig_lib/../LICENSE" ]; then
+    cmp "$zig_lib/../LICENSE" "$zl" || { echo "${PKG_NAME}: $zig_lib/../LICENSE differs from $zl" >&2; exit 1; }
+    zl="$zig_lib/../LICENSE"
+  fi
+  grep -qx 'The MIT License (Expat)' "$zl" || { echo "${PKG_NAME}: $zl is not zig's licence" >&2; exit 1; }
+  install -Dm644 "$zl" "$1/zig-LICENSE"
+  case "${target_platform}" in
+    win-*)
+      grep -qF 'Zope Public License (ZPL) Version 2.1' "$mc" || { echo "${PKG_NAME}: $mc is not mingw-w64's COPYING" >&2; exit 1; }
+      install -Dm644 "$mc" "$1/mingw-w64-COPYING"
+      ;;
+  esac
+}
+zig_notices "$lic"
 # the zig-* packages whose archives bin/cmake links (slice10 D311): every
 # -l<x> of the link line above that names $z/lib/lib<x>.a, mapped to the
 # host package that installed it (conda-meta/<name>-<version>-<build>.json

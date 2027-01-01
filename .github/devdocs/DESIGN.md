@@ -283,7 +283,7 @@ Written by `zig-toolchain close-pc` after install [consumer section 1, section 3
 | zig-protobuf (slice 3) | BSD-3-Clause AND MIT | |
 | zig-libzmq (slice 5) | MPL-2.0 | |
 | zig-libarchive (slice 5) | BSD-2-Clause | |
-| zig-mariadb-connector-c (slice 5) | LGPL-2.1-or-later | |
+| zig-mariadb-connector-c (slice 5) | LGPL-2.1-or-later AND LGPL-2.0-only (ma_dtoa.c; from slice13 build 1) | the parsec plugin (GPL-2.0-only) is not built from slice13 build 1 (slice13 D439) |
 | zig-mimalloc (slice 5) | MIT | |
 | zig-pixman (slice 5) | MIT | |
 | zig-fontconfig (slice 5) | HPND-sell-variant AND MIT AND Unicode-DFS-2016 | |
@@ -319,6 +319,28 @@ Written by `zig-toolchain close-pc` after install [consumer section 1, section 3
 | zig-grpc (slice 11) | Apache-2.0 AND BSD-3-Clause AND MPL-2.0 | gRPC's LICENSE carries the BSD-3-Clause and MPL-2.0 parts; NOTICE.txt shipped (slice11 D327) |
 | zig-lapack (slice 11) | BSD-3-Clause | reference LAPACK's modified BSD and OpenBLAS's BSD-3-Clause (slice11 D328) |
 | zig-unixodbc (slice 12) | LGPL-2.1-or-later | the driver manager and odbcinst; unixODBC's GPL-2.0-or-later programs are not shipped (slice12 D429) |
+| zig-coinutils (slice 13) | EPL-2.0 | |
+| zig-osi (slice 13) | EPL-2.0 | |
+| zig-clp (slice 13) | EPL-2.0 | |
+| zig-cgl (slice 13) | EPL-2.0 | |
+| zig-symphony (slice 13) | EPL-2.0 | the project directory's SYMPHONY/LICENSE is still the EPL-1.0 text and sym_version() prints 'Eclipse Public License 1.0'; the top-level LICENSE and README say EPL-2.0, and the top-level one is shipped (slice13 COINOR-F7, COINOR-F19, D437) |
+| zig-jags (slice 13) | GPL-2.0-only AND GPL-2.0-or-later AND LGPL-2.1-or-later | libjrmath (R's nmath, GPL-2.0-or-later; the Royal Statistical Society algorithm notices in jrmath-RSS-NOTICES); CHOLMOD Core, Check, Cholesky (LGPL-2.1-or-later) and MatrixOps, Modify, Supernodal (GPL-2.0-or-later) with their License.txt and the LGPL and GPL texts; AMD, CAMD, CCOLAMD (LGPL-2.1-or-later; their README.txt vendored from SuiteSparse 4.5.1, absent from the JAGS tarball) and COLAMD (colamd.c's LGPL notice, colamd.h's older one); the Mersenne Twister, L'Ecuyer's RngStream, MatrixExp (msm's pijt.c), the elliptical slice sampler, AUTHORS; the jags program also links JAGS's libltdl (LGPL-2.1-or-later with libtool's exception) and zig-lapack (BSD-3-Clause, notices as lapack-*; left out of about.license as zig-abseil for protoc, slice13 D447), and carries zig's LICENSE and, on Windows, mingw-w64's COPYING (slice13 JAGS-D12, D437, D442) |
+| zig-msmpi (slice 13) | MIT AND mpich2 | mpi.h is Microsoft's (MIT) with MPICH's notice, both texts from Microsoft-MPI v10.1.1 in licenses/msmpi/; no program or DLL, so no zig notices (slice13 MPI-D8, MPI-F23) |
+| zig-mpich (slice 13) | mpich2 AND MIT AND BSD-1-Clause | MPICH's json-c inside libmpi.a (MIT; COPYING and the header-only holders in json-c-NOTICE); uthash, utlist and utarray in libmpi.a and Hydra (BSD-1-Clause, uthash-NOTICE); zig's LICENSE for Hydra's programs (slice13 MPI-D16, D437, D442) |
+| zig-flint (slice 13) | **LGPL-3.0-or-later AND BSD-2-Clause AND GPL-2.0-or-later** | relink obligation as GEOS; bernmm's BSD-2-Clause notice (src/bernoulli/mod_p_harvey.c) as licenses/flint/bernmm-LICENSE (slice13 FLINT-D9); Arb's pre-2.9.0 GPL-2.0-or-later header on src/dirichlet/char_index.c and index_char.c, read literally, as dirichlet-GPL-NOTICE (FLINT-D10); the Wu Yongwei attribution of the installed gettimeofday.h as gettimeofday-NOTICE (FLINT-D11, D437); GMP-derived code (longlong macros, mpn helpers, arm64 m4 macros) under the shipped LGPL-3.0 texts |
+| zig-suitesparse (slice 13) | BSD-3-Clause AND LGPL-2.1-or-later AND GPL-2.0-or-later AND Apache-2.0 | one licence per library: SuiteSparse_config, AMD, CAMD, COLAMD, CCOLAMD BSD-3-Clause; CHOLMOD's Check, Cholesky, Partition and Utility modules LGPL-2.1-or-later, its MatrixOps, Modify and Supernodal modules **GPL-2.0-or-later**, its Include headers Apache-2.0; CHOLMOD's bundled METIS and GKlib Apache-2.0, with GKlib's glibc qsort (LGPL-2.1-or-later) and MT19937-64 (BSD-3-Clause); UMFPACK **GPL-2.0-or-later**. Every CHOLMOD module is built, so a binary linking CHOLMOD or UMFPACK is GPL, GPL-3.0-or-later in effect (Apache-2.0 with GPL-2.0-or-later code; slice13 SUITESPARSE-D10); the texts and notices in licenses/suitesparse/, SuiteSparse_config's BSD-3-Clause text vendored (slice13 D437, SUITESPARSE-D9) |
+| zig-raptor2 (slice 13) | LGPL-2.1-or-later OR GPL-2.0-or-later OR Apache-2.0 | the bundled librdfa (Digital Bazaar, Inc.; the same three licences): its notice, librdfa/context.c lines 2-18, in licenses/raptor2/librdfa-LICENSE (slice13 D437, REDLAND-F14) |
+| zig-rasqal (slice 13) | (LGPL-2.1-or-later OR GPL-2.0-or-later OR Apache-2.0) AND Unlicense | libsv (the same holder and three licences); libmtwist (Unlicense): libmtwist/mt.c's header in licenses/rasqal/libmtwist-mt.c-header.txt (slice13 REDLAND-F13) |
+| zig-redland (slice 13) | LGPL-2.1-or-later OR GPL-2.0-or-later OR Apache-2.0 | |
+| zig-boost (slice 13) | BSL-1.0 | headers only; licenses/boost/ also holds the notices of third-party code in the headers (slice13 D437, QUANTLIB-D20): HP and SGI STL, Kempf, Courpron and pre-BSL permissive notices, Zlib (beast/zlib, chacha, Spirit simplexml, pdqsort), Random123 (BSD-3-Clause), PROJ and GeographicLib (MIT), libc++ (MIT OR NCSA), Python 2.2's Python.h (Python-2.0), Unicode tables (Unicode-3.0); outcome's status-code, json's ryu and charconv's dragonbox (Apache-2.0 OR BSL-1.0) are taken under BSL-1.0; about.license names the main licence (QUANTLIB-D22, D447) |
+| zig-quantlib (slice 13) | BSD-3-Clause | compiled into libQuantLib.a: Peter Jaeckel's Monte Carlo code (permissive notice), MINPACK's lmdif (Minpack), fdlibm's erf (SunPro), MT19937 and Joe and Kuo's Sobol direction numbers (BSD-3-Clause; the Joe-Kuo text vendored), Boost.MultiIndex's SGI/HP red-black tree and Boost templates (BSL-1.0); each notice in licenses/quantlib/ (slice13 D437, QUANTLIB-D21); about.license names the main licence (QUANTLIB-D22, D447) |
+| zig-opencl-icd-loader (slice 13) | Apache-2.0 | the Khronos OpenCL headers (Apache-2.0) in the same package, licenses/opencl-headers/; loader/windows/adapter.h from the Vulkan loader (Valve, LunarG; Apache-2.0), in the Windows archives, licenses/opencl-icd-loader/adapter-NOTICE (slice13 D437, SMALL-D16) |
+| zig-libapparmor (slice 13) | **LGPL-2.1-only AND GPL-2.0-only** | src/kernel_interface.c is GPL-2.0-only (kernel_interface.o is in libapparmor.a; RAppArmor's and unix's calls do not pull it, SMALL-F7, SMALL-F18); features.c and policy_cache.c dual LGPL-2.1 / GPL-2.0; PMurHash.c public domain, licenses/libapparmor/PMurHash-NOTICE (slice13 D437); the LGPL part carries the relink obligation as GEOS |
+| zig-lame (slice 13) | **LGPL-2.0-or-later AND LGPL-2.1-or-later** | libmp3lame only (no frontend, no decoder); gain_analysis.c is LGPL-2.1-or-later, its text (absent from the tarball) vendored as licenses/lame/LGPL-2.1; Ron Mayer's FFT credit notice in licenses/lame/fft-NOTICE (slice13 D437, FFMPEG-D16); relink obligation as GEOS |
+| zig-libogg (slice 13) | BSD-3-Clause | |
+| zig-libvorbis (slice 13) | BSD-3-Clause | lib/lpc.c's GSM 06.10 notice (Jutta Degener, Carsten Bormann, TU Berlin; no SPDX id) in licenses/libvorbis/lpc-LICENSE (slice13 D437, FFMPEG-D17) |
+| zig-ffmpeg (slice 13) | **LGPL-2.1-or-later AND BSD-1-Clause AND BSD-2-Clause AND BSD-3-Clause AND MIT AND ISC AND Zlib AND IJG AND BSL-1.0** | LGPL build, no GPL part (FFMPEG-D14); 35 notices of compiled-in code from the file headers in licenses/ffmpeg/ (x264's x86inc, libjpeg-turbo NEON DCT, IJG DCT with the IJG acknowledgement, zlib's adler32, musl's scanf, MIPS fixed-point, libuuid, Boost math, OpenJPEG, OpenHTJ2K, dav1d film grain, VTM, WebRTC iLBC, Speex, RNNoise, libebur128, SoX and others; slice13 D437, FFMPEG-D15); dsd2pcm's and Gifford's SHA-2 BSD texts are absent from the source (FFMPEG-F21); relink obligation as GEOS |
+| zig-opencv (slice 13) | Apache-2.0 AND BSD-3-Clause AND BSD-2-Clause AND ISC AND MIT AND MIT-Khronos-old AND Zlib AND BSL-1.0 AND SunPro AND BSD-4-Clause-UC AND LicenseRef-Turkowski AND LicenseRef-ORourke | OpenCV and opencv_contrib, WeChat QRCode with its ZXing code and the bundled flatbuffers headers (Apache-2.0); quirc (ISC); Berkeley SoftFloat, the MSCR chi table, the pre-4.5 OpenCV BSD and Intel headers, Torch7, MT19937, SIFT, FAST, AGAST, BRISK, ORB, ASIFT, MSER, KAZE, AKAZE, calib3d solvers, demosaicing, phasecorr, LIBSVM, DAISY, FREAK, colormap/LDA, NVIDIA simd_functions (BSD-3-Clause); FLANN, levmarq (BSD-2-Clause); darknet_io, StackBlur, LOGOS, LSD's NFA, onnxruntime einsum (MIT); Khronos cl_ext.h extract (MIT-Khronos-old); sse_mathfun, APNG (Zlib); flann/any.h (BSL-1.0); fdlibm (SunPro); UC qsort (BSD-4-Clause-UC, clause 3 rescinded 1999); Turkowski's and O'Rourke's notices; 50 files in licenses/opencv/, five vendored texts with URL and sha256 (slice13 D437, OPENCV-D20, D21) |
 
   Slice 2 (slice2 PLAN.md D105, user 2026-11-23): the GPL and LGPL
   libraries the Rtools45 tree served without redistributing them (gsl and
@@ -331,6 +353,17 @@ Written by `zig-toolchain close-pc` after install [consumer section 1, section 3
   The rows from slice 3 on give each recipe's `about.license` (the
   recipe is the authority); notices of bundled code are in each
   package's `licenses/<pkg>/`.
+
+  Slice 13 (slice13 D437, D439-D444, D447): an audit of all recipes added the
+  notices of compiled-in code found in source-file headers and generated
+  tables (61 recipes rebuilt), removed zig-libidn2's unused GPL gnulib
+  objects (D440) and zig-mariadb-connector-c's parsec plugin (D439), and
+  ships zig's LICENSE (and mingw-w64's COPYING on Windows) with every
+  program and shared library (D442). The 22 recipes new in slice 13
+  were audited the same way (S13-F9); an about.license names the main
+  licence and every copyleft term that binds a consumer, and some also
+  list their permissive parts (D447). The rows' third column names the
+  main parts; `licenses/<pkg>/` is the full list.
 
   `about` links the recipe repo, which holds the exact source URLs, hashes and patches.
 

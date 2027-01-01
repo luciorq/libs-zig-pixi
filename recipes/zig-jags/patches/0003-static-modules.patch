@@ -1,0 +1,146 @@
+The modules of a static libjags (zig-jags, JAGS-D1). JAGS loads its modules
+(basemod, bugs, diag, dic, glm, lecuyer, mix, msm) as shared objects whose
+static module objects add them to Module::modules(); rjags dyn.loads them
+and Console::loadModule() finds them there by name. zig-jags links the
+modules into libjags.a instead: each module's main file gets a C-linkage
+function, and Console.cc keeps a table of the eight, so a program that
+links the Console from the archive links every module, and the module
+objects register at start-up. Console::loadModule() needs no change: it
+only looks the name up.
+
+--- a/src/lib/Console.cc
++++ b/src/lib/Console.cc
+@@ -38,6 +38,33 @@
+ // and errors that don't delete the model (in update)
+ // so that we can then dump parameter values from parser.cc
+ 
++// zig-jags (JAGS-D1), static build: the eight modules are members of
++// libjags.a. This table names one function of each module's main
++// object, so any program that uses the Console links every module;
++// their static module objects add them to Module::modules() at
++// start-up, and loadModule() then finds them without loading a shared
++// object.
++extern "C" {
++    void jags_static_module_base(void);
++    void jags_static_module_bugs(void);
++    void jags_static_module_diag(void);
++    void jags_static_module_dic(void);
++    void jags_static_module_glm(void);
++    void jags_static_module_lecuyer(void);
++    void jags_static_module_mix(void);
++    void jags_static_module_msm(void);
++}
++__attribute__((used)) static void (* const jags_static_modules[])(void) = {
++    jags_static_module_base,
++    jags_static_module_bugs,
++    jags_static_module_diag,
++    jags_static_module_dic,
++    jags_static_module_glm,
++    jags_static_module_lecuyer,
++    jags_static_module_mix,
++    jags_static_module_msm,
++};
++
+ namespace jags {
+ 
+ Console::Console(ostream &out, ostream &err)
+--- a/src/modules/base/base.cc
++++ b/src/modules/base/base.cc
+@@ -92,3 +92,9 @@
+ }}
+ 
+ static jags::base::BaseModule _base_module;
++
++// zig-jags (JAGS-D1), static build: Console.cc names this function,
++// so a program that links the Console from libjags.a also links this
++// object, whose module object above registers the module before
++// main().
++extern "C" void jags_static_module_base(void) {}
+--- a/src/modules/bugs/bugs.cc
++++ b/src/modules/bugs/bugs.cc
+@@ -254,3 +254,9 @@
+ }}
+ 
+ static jags::bugs::BUGSModule _bugs_module;
++
++// zig-jags (JAGS-D1), static build: Console.cc names this function,
++// so a program that links the Console from libjags.a also links this
++// object, whose module object above registers the module before
++// main().
++extern "C" void jags_static_module_bugs(void) {}
+--- a/src/modules/diag/diag.cc
++++ b/src/modules/diag/diag.cc
+@@ -36,3 +36,9 @@
+ 
+ jags::diag::DiagModule _diag_module;
+ 
++// zig-jags (JAGS-D1), static build: Console.cc names this function,
++// so a program that links the Console from libjags.a also links this
++// object, whose module object above registers the module before
++// main().
++extern "C" void jags_static_module_diag(void) {}
++
+--- a/src/modules/dic/dic.cc
++++ b/src/modules/dic/dic.cc
+@@ -18,3 +18,9 @@
+ 
+ jags::dic::DICModule _dic_module;
+ 
++// zig-jags (JAGS-D1), static build: Console.cc names this function,
++// so a program that links the Console from libjags.a also links this
++// object, whose module object above registers the module before
++// main().
++extern "C" void jags_static_module_dic(void) {}
++
+--- a/src/modules/glm/glm.cc
++++ b/src/modules/glm/glm.cc
+@@ -79,6 +79,12 @@
+ 
+ jags::glm::GLMModule _glm_module;
+ 
++// zig-jags (JAGS-D1), static build: Console.cc names this function,
++// so a program that links the Console from libjags.a also links this
++// object, whose module object above registers the module before
++// main().
++extern "C" void jags_static_module_glm(void) {}
++
+ 
+ namespace jags {
+     namespace glm {
+--- a/src/modules/lecuyer/lecuyer.cc
++++ b/src/modules/lecuyer/lecuyer.cc
+@@ -33,3 +33,9 @@
+ }}
+ 
+ jags::lecuyer::LecuyerModule _lecuyer_module;
++
++// zig-jags (JAGS-D1), static build: Console.cc names this function,
++// so a program that links the Console from libjags.a also links this
++// object, whose module object above registers the module before
++// main().
++extern "C" void jags_static_module_lecuyer(void) {}
+--- a/src/modules/mix/mix.cc
++++ b/src/modules/mix/mix.cc
+@@ -46,3 +46,9 @@
+ }}
+ 
+ jags::mix::MIXModule _mix_module;
++
++// zig-jags (JAGS-D1), static build: Console.cc names this function,
++// so a program that links the Console from libjags.a also links this
++// object, whose module object above registers the module before
++// main().
++extern "C" void jags_static_module_mix(void) {}
+--- a/src/modules/msm/msm.cc
++++ b/src/modules/msm/msm.cc
+@@ -39,4 +39,10 @@
+ }}
+  
+ jags::msm::MSMModule _msm_module;
++
++// zig-jags (JAGS-D1), static build: Console.cc names this function,
++// so a program that links the Console from libjags.a also links this
++// object, whose module object above registers the module before
++// main().
++extern "C" void jags_static_module_msm(void) {}
+     

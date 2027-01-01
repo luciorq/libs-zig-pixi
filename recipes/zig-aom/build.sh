@@ -57,6 +57,24 @@ rm -rf "$z/bin" "$z/share"
 zig-toolchain close-pc "$z/lib/pkgconfig/aom.pc"
 install -Dm644 LICENSE "$z/licenses/aom/LICENSE"
 install -Dm644 PATENTS "$z/licenses/aom/PATENTS"
+# the notices of the third-party code compiled into libaom.a (slice13
+# D437): fastfeat, the FAST corner detector (BSD-3-Clause, Edward Rosten;
+# fast.c, fast_9.c, nonmax.c), vector (MIT, Peter Goldsborough; vector.c)
+# on every target, and x86inc.asm, the x264 asm abstraction layer (ISC,
+# x264 project), which every x86_64 .asm object includes; installed on
+# every target (one file list). x86inc.asm's own header carries newer
+# years and authors than third_party/x86inc/LICENSE, so it goes in too.
+install -Dm644 third_party/fastfeat/LICENSE "$z/licenses/aom/fastfeat-LICENSE"
+install -Dm644 third_party/vector/LICENSE "$z/licenses/aom/vector-LICENSE"
+install -Dm644 third_party/x86inc/LICENSE "$z/licenses/aom/x86inc-LICENSE"
+# lines 2-35 of x86inc.asm: the copyright, the ISC permission notice and
+# the ISC statement; the build fails if the lines are not those
+f=third_party/x86inc/x86inc.asm
+sed -n 2p "$f" | grep -qF 'x86inc.asm: x264asm abstraction layer' \
+  && sed -n 35p "$f" | grep -qF 'x264-devel@videolan.org' \
+  || { echo "zig-aom: $f lines 2-35 are not the expected ISC notice" >&2; exit 1; }
+sed -n '2,35p' "$f" > x86inc-header
+install -Dm644 x86inc-header "$z/licenses/aom/x86inc-header"
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

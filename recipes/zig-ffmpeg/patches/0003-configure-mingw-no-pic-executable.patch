@@ -1,0 +1,24 @@
+zig-libs (slice13 FFMPEG-F4, win-64): no -Wl,--pic-executable. FFmpeg
+7.1's configure adds `-Wl,--pic-executable,-e,mainCRTStartup` to every
+x86_64 MinGW executable link when debug is disabled, without a check: a
+workaround for GNU ld, which strips the base relocations ASLR needs from
+an executable unless it is linked as PIE and then loses the entry point.
+zig's linker (lld's COFF port) keeps the relocations, and zig's driver
+rejects the option ("unsupported linker arg: --pic-executable"), so every
+link test of configure failed and the first required library (aom) was
+reported missing. No executable is built (--disable-programs), so the
+option only ever reached configure's link tests. The patch applies on
+top of 0001 (line numbers).
+
+--- a/configure
++++ b/configure
+@@ -5871,7 +5871,8 @@
+         if enabled x86_32; then
+             disabled debug && add_ldexeflags -Wl,--pic-executable,-e,_mainCRTStartup
+         elif enabled x86_64; then
+-            disabled debug && add_ldexeflags -Wl,--pic-executable,-e,mainCRTStartup
++            # zig-libs (FFMPEG-F4): no binutils workaround, lld keeps the
++            # relocations; zig rejects --pic-executable
+             check_ldflags -Wl,--high-entropy-va # binutils 2.25
+             # Set image base >4GB for extra entropy with HEASLR
+             add_ldexeflags -Wl,--image-base,0x140000000

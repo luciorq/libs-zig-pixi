@@ -47,7 +47,8 @@ source:
 
 build:
   # 0: 1.12.3 (slice12; 1.12.1 ended at 4)
-  number: 0
+  # 0 -> 1 (slice13 D437): licenses/hdf5/COPYING_LBNL_HDF5
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -95,6 +96,7 @@ tests:
           - ${{ sub }}/lib/pkgconfig/hdf5.pc
           - ${{ sub }}/lib/pkgconfig/hdf5_hl.pc
           - ${{ sub }}/licenses/hdf5/COPYING
+          - ${{ sub }}/licenses/hdf5/COPYING_LBNL_HDF5
           - if: not win
             then:
               - ${{ sub }}/bin/h5cc

@@ -81,6 +81,45 @@ grep -E '^Libs: -L\$\{libdir\} -lopenjp2 *$' "$pcf" >/dev/null \
 zig-toolchain close-pc "$pcf"
 echo "zig-openjpeg: libopenjp2.pc closed:"; cat "$pcf"
 install -Dm644 LICENSE "$z/licenses/openjpeg/LICENSE"
+# the copyright notices LICENSE's holder list lacks (slice13 D437), which
+# BSD-2-Clause's clause 2 asks binary distributions to reproduce: the
+# HTJ2K decoder's own notice (ht_dec.c: Aous Naman, Kakadu Software, The
+# University of New South Wales; lines 1-31), and the copyright lines of
+# every other libopenjp2 source (OPENJPEG_SRCS without the JPIP files,
+# plus the headers they include) and of the installed openjpeg.h: Even
+# Rouault, Callum Lerwick, Jonathan Ballard, Carl Hetherington, IntoPix,
+# Jerome Fimes/C-S, Kaori Hagihara, Parvatha Elangovan, Mathieu Malaterre,
+# Matthieu Darbois, ..., all under LICENSE's text. The build fails when
+# ht_dec.c's range is not the expected notice or a holder is missing.
+o=src/lib/openjp2
+ht_rule='//***************************************************************************/'
+[ "$(sed -n '1p' "$o/ht_dec.c")" = "$ht_rule" ] && [ "$(sed -n '31p' "$o/ht_dec.c")" = "$ht_rule" ] \
+  && sed -n '1,31p' "$o/ht_dec.c" | grep -F 'Copyright (c) 2021, Aous Naman' >/dev/null \
+  || { echo "zig-openjpeg: $o/ht_dec.c lines 1-31 are not the expected notice" >&2; exit 1; }
+mkdir -p _lic
+sed -n '1,31p' "$o/ht_dec.c" > _lic/ht_dec.c-NOTICE
+srcs=(thread.c thread.h bio.c bio.h cio.c cio.h dwt.c dwt.h event.c event.h
+  image.c image.h invert.c invert.h j2k.c j2k.h jp2.c jp2.h mct.c mct.h
+  mqc.c mqc.h mqc_inl.h openjpeg.c openjpeg.h opj_clock.c opj_clock.h pi.c
+  pi.h t1.c t1.h t2.c t2.h tcd.c tcd.h tgt.c tgt.h function_list.c
+  function_list.h opj_codec.h opj_includes.h opj_intmath.h opj_malloc.c
+  opj_malloc.h sparse_array.c sparse_array.h opj_common.h t1_luts.h
+  t1_ht_luts.h tls_keys.h)
+{
+  echo "Copyright lines of the libopenjp2 sources and of the installed"
+  echo "openjpeg.h (src/lib/openjp2), all under the BSD-2-Clause text in"
+  echo "LICENSE. ht_dec.c's own notice is in ht_dec.c-NOTICE."
+  echo
+  (cd "$o" && grep -h -E '^ ?\* Copyright \(c\)' "${srcs[@]}") \
+    | sed -E 's/^ ?\* //; s/[[:space:]]+$//' | LC_ALL=C sort -u
+} > _lic/CONTRIBUTORS-NOTICE
+for h in 'Even Rouault' 'Callum Lerwick' 'Jonathan Ballard' 'Carl Hetherington' 'IntoPix SA' \
+    'Jerome Fimes' 'Kaori Hagihara' 'Parvatha Elangovan' 'Mathieu Malaterre' 'Matthieu Darbois'; do
+  grep -F "$h" _lic/CONTRIBUTORS-NOTICE >/dev/null \
+    || { echo "zig-openjpeg: no '$h' copyright line in $o" >&2; exit 1; }
+done
+install -Dm644 _lic/ht_dec.c-NOTICE "$z/licenses/openjpeg/ht_dec.c-NOTICE"
+install -Dm644 _lic/CONTRIBUTORS-NOTICE "$z/licenses/openjpeg/CONTRIBUTORS-NOTICE"
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

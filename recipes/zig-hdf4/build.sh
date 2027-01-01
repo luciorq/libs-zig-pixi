@@ -147,6 +147,39 @@ install -Dm644 COPYING "$z/licenses/hdf4/COPYING"
 # the bundled XDR's licence: Sun's 2009 BSD-3-Clause notice, the header
 # comment of each mfhdf/xdr source (xdr.c's first 27 lines)
 sed -n '1,27p' mfhdf/xdr/xdr.c > "$z/licenses/hdf4/xdr-LICENSE"
+# the notices of the other code HDF4 bundles (slice13 D437): the netCDF-2
+# library in libmfhdf.a (mfhdf/libsrc, "Copyright 1993, University
+# Corporation for Atmospheric Research ... See netcdf/COPYRIGHT file") under
+# UCAR/Unidata's 1993 permissive notice, which asks to appear in all
+# copies (mfhdf/COPYRIGHT); the UCAR 1993 notice of the installed
+# hdf4_netcdf.h (mfhdf/libsrc/netcdf.h.in's header comment); Berkeley's
+# mpool and queue code under the Regents' BSD-3-Clause (mcache.c in
+# libdf.a, the installed mcache.h and hqueue.h; header comments only); and
+# the pre-2009 Sun RPC legend of the bundled XDR (mfhdf/xdr/NOTICE.h, which
+# README points to; xdr-LICENSE above is Sun's 2009 BSD relicensing of the
+# same files).
+# notice <file> <a> <b> <line a> <line b>: lines a-b of <file>, headed by
+# the file name, after checking lines a and b (a moved header stops the
+# build)
+notice() {
+  [ "$(sed -n "$2p" "$1")" = "$4" ] && [ "$(sed -n "$3p" "$1")" = "$5" ] \
+    || { echo "zig-hdf4: $1 lines $2-$3 are not the expected notice" >&2; exit 1; }
+  printf '%s, lines %s-%s:\n' "$1" "$2" "$3"
+  sed -n "$2,$3p" "$1"
+}
+mkdir -p _lic
+notice mfhdf/libsrc/netcdf.h.in 3 15 ' *    Copyright 1993, University Corporation for Atmospheric Research' ' * Unidata, to assist in its use, correction, modification, or enhancement.' > _lic/hdf4_netcdf.h-NOTICE
+{
+  notice hdf/src/mcache.c 2 27 ' * Copyright (c) 1990, 1993, 1994' ' * SUCH DAMAGE.'
+  echo
+  notice hdf/src/mcache.h 2 27 ' * Copyright (c) 1991, 1993, 1994' ' * SUCH DAMAGE.'
+  echo
+  notice hdf/src/hqueue.h 2 27 ' * Copyright (c) 1991, 1993' ' * SUCH DAMAGE.'
+} > _lic/mcache-LICENSE
+install -Dm644 mfhdf/COPYRIGHT "$z/licenses/hdf4/mfhdf-COPYRIGHT"
+install -Dm644 _lic/hdf4_netcdf.h-NOTICE "$z/licenses/hdf4/hdf4_netcdf.h-NOTICE"
+install -Dm644 _lic/mcache-LICENSE "$z/licenses/hdf4/mcache-LICENSE"
+install -Dm644 mfhdf/xdr/NOTICE.h "$z/licenses/hdf4/xdr-NOTICE.h"
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

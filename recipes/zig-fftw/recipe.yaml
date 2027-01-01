@@ -35,7 +35,9 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 3
+  # 3 -> 4 (slice13 D437): licenses/fftw/cycle.h-LICENSE (kernel/cycle.h's
+  # MIT notice)
+  number: 4
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -77,6 +79,7 @@ tests:
           - ${{ sub }}/lib/pkgconfig/fftw3l.pc
           - ${{ sub }}/licenses/fftw/COPYING
           - ${{ sub }}/licenses/fftw/COPYRIGHT
+          - ${{ sub }}/licenses/fftw/cycle.h-LICENSE
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no shared object or dylib, no libtool archive, no
         # programs, no separate threads library, no docs, no (broken)

@@ -1,0 +1,21 @@
+zig-libs (slice13 FFMPEG-F6, macOS): no -Wl,-dynamic. FFmpeg 7.1's
+configure adds `-Wl,-dynamic,-search_paths_first` to every darwin link
+without a check. -dynamic is ld64's default (a dynamically linked
+output); zig's driver rejects it ("unsupported linker arg: -dynamic"), so
+every link test of configure failed and the first required library (aom)
+was reported missing. -search_paths_first stays (zig accepts it). The
+patch applies on top of 0001 and 0003 (line numbers).
+
+--- a/configure
++++ b/configure
+@@ -5790,7 +5790,9 @@
+         SHFLAGS='-dynamiclib -Wl,-single_module -Wl,-install_name,$(INSTALL_NAME_DIR)/$(SLIBNAME_WITH_MAJOR),-current_version,$(LIBVERSION),-compatibility_version,$(LIBMAJOR)'
+         enabled x86_32 && append SHFLAGS -Wl,-read_only_relocs,suppress
+         strip="${strip} -x"
+-        add_ldflags -Wl,-dynamic,-search_paths_first
++        # zig-libs (FFMPEG-F6): ld64's default -dynamic left out, zig
++        # rejects it
++        add_ldflags -Wl,-search_paths_first
+         check_cflags -Werror=partial-availability
+         SLIBSUF=".dylib"
+         SLIBNAME_WITH_VERSION='$(SLIBPREF)$(FULLNAME).$(LIBVERSION)$(SLIBSUF)'

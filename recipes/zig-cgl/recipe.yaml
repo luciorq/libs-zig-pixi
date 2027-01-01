@@ -1,0 +1,140 @@
+# zig-cgl: COIN-OR Cgl (the Cut Generation Library: Gomory, mixed-integer
+# rounding, knapsack cover, probing, clique, flow cover, lift-and-project
+# and other cuts for branch and cut), static only, for Windows (win-64,
+# win-arm64), linux (linux-64, linux-aarch64) and macOS (osx-64,
+# osx-arm64), cross-built on linux with zig-toolchain through Cgl's own
+# autotools configure (D1), run by `zig-toolchain configure` (slice2
+# D104), on zig-coinutils, zig-osi and zig-clp (found through their .pc
+# files; with Clp, the cut generators that use it directly are built).
+# 0.60.11, not Rtools45's 0.60.0 (COINOR-D1): the last release of the 0.60
+# series (2027-01-01; no invalid Gomory, knapsack cover or flow cover
+# cuts, Cgl012Cut no longer exits the process on errors). No other Osi solver interface (COINOR-D3). libc++ as zig links
+# it (slice7 D170 on linux). Installed under the private sub-prefix
+# zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7 D168):
+# lib/libCgl.a, include/coin/Cgl*.hpp, include/coin/CglConfig.h,
+# lib/pkgconfig/cgl.pc (closed, relocatable: Requires the COIN-OR modules
+# configure found, -lc++; Cflags -I include/coin and -I include,
+# COINOR-D5), licenses/cgl/.
+context:
+  version: ${{ cgl_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+
+package:
+  name: zig-cgl
+  version: ${{ version }}
+
+source:
+  # GitHub's tag archive (the release assets are binaries only); the
+  # repository commits the generated configure scripts
+  - url: https://github.com/coin-or/Cgl/archive/refs/tags/releases/${{ version }}.tar.gz
+    sha256: 2d57d139c6b777724d7ce7022f58274a8ea7deac8c68973f0ca10a2c78b537c0
+  # the package test (tests/pkgtest2.zig, tests/smoke/cgl.cpp), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11, slice8 D250): the default leg sets ZIG_BIN to
+      # upstream zig (the ziglang.org archive, D242); empty (the
+      # conda-forge-zig leg) means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # configure and make; exact: puts make, llvm_tools and pkgconf in the
+    # hash (variants.yaml). llvm-nm is libtool's NM (zig-toolchain
+    # configure); pkgconf is configure's PKG_CONFIG (COIN-OR's package
+    # checks find zig-coinutils, zig-osi and zig-clp through their .pc
+    # files)
+    - make ==${{ make }}
+    - llvm-tools ==${{ llvm_tools }}
+    - pkgconf ==${{ pkgconf }}
+  host:
+    - zig-coinutils
+    - zig-osi
+    - zig-clp
+  run_exports:
+    weak:
+      # COIN-OR keeps the ABI within a release series (libtool
+      # -version-info 11:11:10, soname libCgl.so.1 across 0.60.x)
+      - ${{ pin_subpackage("zig-cgl", upper_bound="x.x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libCgl.a
+          - ${{ sub }}/include/coin/CglConfig.h
+          - ${{ sub }}/include/coin/CglCutGenerator.hpp
+          - ${{ sub }}/include/coin/CglGomory.hpp
+          - ${{ sub }}/include/coin/CglProbing.hpp
+          - ${{ sub }}/lib/pkgconfig/cgl.pc
+          - ${{ sub }}/licenses/cgl/LICENSE
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library, no shared object or dylib; no libtool archive, no
+        # programs, no docs; no zig-coinutils, zig-osi or zig-clp file
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
+          - "**/*.la"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+          - ${{ sub }}/lib/libCoinUtils.a
+          - ${{ sub }}/lib/pkgconfig/coinutils.pc
+          - ${{ sub }}/lib/libOsi.a
+          - ${{ sub }}/lib/pkgconfig/osi.pc
+          - ${{ sub }}/lib/libClp.a
+          - ${{ sub }}/lib/pkgconfig/clp.pc
+  # tests/pkgtest2.zig (its header says what it checks): cgl.pc names
+  # -lCgl and -lc++ and, through Requires, zig-clp's -lOsiClp and -lClp,
+  # zig-osi's -lOsi and zig-coinutils' -lCoinUtils; the relocated .pc
+  # resolves to existing paths, no absolute prefix in it, no build path in
+  # the archives, libc++ only, no C symbol defined in two archives, no
+  # dllexport directive, and tests/smoke/cgl.cpp (Gomory and MIR cuts on a
+  # small integer program, with OsiClp) links (and runs where the host has
+  # the target's OS and arch; on linux it also links into a shared object).
+  # One plain command for bash (linux) and cmd.exe (Windows).
+  - script:
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -lCgl --require -lOsiClp --require -lClp --require -lOsi --require -lCoinUtils --require -lc++ --forbid -lstdc++ ${{ zt }} cgl,osi-clp zig-libs-tests/smoke/cgl.cpp
+      # the zig that built the package, for the smoke links (slice8
+      # D250): rattler-build test passes no other caller variable
+      secrets:
+        - ZIG_BIN
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/cgl.cpp
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://github.com/coin-or/Cgl
+  license: EPL-2.0
+  license_file: LICENSE
+  summary: COIN-OR Cgl (Cut Generation Library), static library built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/coin-or/Cgl

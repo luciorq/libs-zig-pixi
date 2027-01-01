@@ -38,7 +38,10 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  # 0 -> 1 (slice13 D437): the notices of tif_hash_set.c, tif_luv.c,
+  # tif_pixarlog.c, tif_lzma.c, tif_webp.c, tif_zstd.c, tif_ojpeg.c and
+  # tif_lzw.c in licenses/libtiff/
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -86,6 +89,14 @@ tests:
           - ${{ sub }}/lib/pkgconfig/libtiff-4.pc
           - ${{ sub }}/lib/pkgconfig/libtiffxx.pc
           - ${{ sub }}/licenses/libtiff/LICENSE.md
+          - ${{ sub }}/licenses/libtiff/tif_hash_set-LICENSE
+          - ${{ sub }}/licenses/libtiff/tif_luv-COPYRIGHT
+          - ${{ sub }}/licenses/libtiff/tif_pixarlog-COPYRIGHT
+          - ${{ sub }}/licenses/libtiff/tif_lzma-COPYRIGHT
+          - ${{ sub }}/licenses/libtiff/tif_webp-COPYRIGHT
+          - ${{ sub }}/licenses/libtiff/tif_zstd-COPYRIGHT
+          - ${{ sub }}/licenses/libtiff/tif_ojpeg-COPYRIGHT
+          - ${{ sub }}/licenses/libtiff/tif_lzw-COPYRIGHT
         # static only (D3): no DLL, no import library, no MSVC-named
         # library; no tools, no docs, no CMake config
         not_exists:

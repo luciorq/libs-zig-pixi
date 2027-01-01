@@ -76,7 +76,11 @@ source:
 
 build:
   # 0: 26.12.0 (slice12, security)
-  number: 0
+  # 0 -> 1 (slice13 D437): the notices of Bjoern Hoehrmann's UTF-8 decoder
+  # and of the compiled-in poppler-data (its licence map, Adobe's
+  # COPYING.adobe) and, under D441, unicode-LICENSE (the recipe's
+  # unicode-LICENSE-v3.txt) under licenses/poppler/
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -144,6 +148,12 @@ tests:
           - ${{ sub }}/lib/pkgconfig/poppler-cpp.pc
           - ${{ sub }}/licenses/poppler/COPYING
           - ${{ sub }}/licenses/poppler/COPYING3
+          - ${{ sub }}/licenses/poppler/UTF.cc-Hoehrmann-NOTICE
+          - ${{ sub }}/licenses/poppler/unicode-LICENSE
+          - if: embed_data
+            then:
+              - ${{ sub }}/licenses/poppler/poppler-data-COPYING
+              - ${{ sub }}/licenses/poppler/poppler-data-COPYING.adobe
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no utils, no glib/Qt wrapper, no data directory, no
         # Boost headers, no shared object or dylib

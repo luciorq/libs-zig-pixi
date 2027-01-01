@@ -1,0 +1,160 @@
+# zig-redland: Redland's librdf, the RDF API and triple store library
+# (models, storages, parsers and serializers through Raptor, SPARQL
+# queries through Rasqal), static only, for Windows (win-64, win-arm64),
+# linux (linux-64, linux-aarch64) and macOS (osx-64, osx-arm64),
+# cross-built on linux with zig-toolchain through Redland's own autotools
+# configure (D1), run by `zig-toolchain configure` (slice2 D104), on
+# zig-raptor2, zig-rasqal and zig-sqlite. For CRAN's redland (pkg-config
+# redland). 1.0.17, Rtools45's version and the latest release
+# (REDLAND-D2), with one patch: the hard-coded MSVC configuration header
+# stays out of the configure build on MinGW. The storages are built into
+# the library (--disable-modular, no libltdl; REDLAND-D6): memory, hashes
+# (in-memory hashes only: no Berkeley DB), trees, file and sqlite; not
+# mysql, postgresql, virtuoso or 3store. Local MD5 and SHA-1 digests. No
+# rdfproc, redland-db-upgrade, redland-config or docs. Installed under the
+# private sub-prefix zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows,
+# slice7 D168): lib/librdf.a, include/{redland,librdf,rdf_*}.h,
+# lib/pkgconfig/redland.pc (written by the recipe: closed, relocatable,
+# Requires raptor2 rasqal sqlite3; on Windows -DREDLAND_STATIC in
+# Cflags), licenses/redland/.
+context:
+  version: ${{ redland_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # librdf.h, rasqal.h and raptor2.h dllimport every function on Windows
+  # unless REDLAND_STATIC, RASQAL_STATIC and RAPTOR_STATIC are defined
+  # (CRAN redland's Makevars.ucrt passes all three itself too)
+  winreq: ${{ "--require -DREDLAND_STATIC --require -DRASQAL_STATIC --require -DRAPTOR_STATIC --require -lregex " if target_platform in ["win-64", "win-arm64"] else "" }}
+
+package:
+  name: zig-redland
+  version: ${{ version }}
+
+source:
+  # sha256 as computed on download (librdf.org publishes no checksum
+  # file); the same tarball Rtools45's redland.mk pins (de1847f7...)
+  - url: https://download.librdf.org/source/redland-${{ version }}.tar.gz
+    sha256: de1847f7b59021c16bdc72abb4d8e2d9187cd6124d69156f3326dd34ee043681
+    patches:
+      # win32_rdf_config.h only without config.h (the patch says why)
+      - patches/0001-win32-config-only-without-configure.patch
+  # the package test (tests/pkgtest2.zig, tests/smoke/redland.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11, slice8 D250): the default leg sets ZIG_BIN to
+      # upstream zig (the ziglang.org archive, D242); empty (the
+      # conda-forge-zig leg) means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # configure and make; exact: puts make and llvm_tools in the hash
+    # (variants.yaml). llvm-nm is libtool's NM (zig-toolchain configure).
+    # pkgconf finds zig-raptor2, zig-rasqal and zig-sqlite for configure
+    # (zig-toolchain configure's PKG_CONFIG; PKG_CONFIG_LIBDIR is the
+    # host's zig-libs) and checks redland.pc's closure in build.sh
+    - make ==${{ make }}
+    - llvm-tools ==${{ llvm_tools }}
+    - pkgconf ==${{ pkgconf }}
+  host:
+    # parsers and serializers
+    - zig-raptor2
+    # the SPARQL query engine
+    - zig-rasqal
+    # the sqlite storage (REDLAND-D6)
+    - zig-sqlite
+  run_exports:
+    weak:
+      # librdf.so.0 since Redland 1.0.0
+      - ${{ pin_subpackage("zig-redland", upper_bound="x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/librdf.a
+          - ${{ sub }}/include/redland.h
+          - ${{ sub }}/include/librdf.h
+          - ${{ sub }}/include/rdf_storage.h
+          - ${{ sub }}/include/rdf_query.h
+          - ${{ sub }}/lib/pkgconfig/redland.pc
+          - ${{ sub }}/licenses/redland/LICENSE.txt
+          - ${{ sub }}/licenses/redland/COPYING.LIB
+          - ${{ sub }}/licenses/redland/COPYING
+          - ${{ sub }}/licenses/redland/LICENSE-2.0.txt
+          - ${{ sub }}/licenses/redland/NOTICE
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library; no libtool archive, no storage modules (REDLAND-D6), no
+        # rdfproc or redland-config, no docs or man pages
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
+          - "**/*.la"
+          - "**/*.exe"
+          - ${{ sub }}/lib/redland/**
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+          - ${{ sub }}/lib/cmake/**
+  # tests/pkgtest2.zig (its header says what it checks): redland.pc gives
+  # -lrdf and, through Requires, raptor2.pc, rasqal.pc (and their
+  # closure) and sqlite3.pc (--require for each, with the static defines
+  # on Windows); the relocated .pc files resolve to existing paths, no
+  # absolute prefix in them, no build path in the archives, no C symbol
+  # defined in two archives of the closure, no dllexport directive, and
+  # tests/smoke/redland.c links (and runs where the host has the target's
+  # OS and arch: the memory hashes store, a Turtle parse, a SPARQL query,
+  # the N-Triples serializer, the sqlite store and the MD5 digest; on linux
+  # it also links into a shared object). One plain command for bash
+  # (linux) and cmd.exe (Windows).
+  - script:
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lrdf --require -lrasqal --require -lraptor2 --require -lsqlite3 --require -lgmp --require -lxml2 --require -lcurl ${{ winreq }}${{ zt }} redland zig-libs-tests/smoke/redland.c
+      # the zig that built the package, for the smoke links (slice8
+      # D250): rattler-build test passes no other caller variable
+      secrets:
+        - ZIG_BIN
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/redland.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://librdf.org/
+  # librdf is free software under any one of LGPL-2.1-or-later,
+  # GPL-2.0-or-later or Apache-2.0 (LICENSE.txt)
+  license: LGPL-2.1-or-later OR GPL-2.0-or-later OR Apache-2.0
+  license_file:
+    - LICENSE.txt
+    - COPYING.LIB
+    - COPYING
+    - LICENSE-2.0.txt
+    - NOTICE
+  summary: Redland librdf (the RDF API and triple store library), static library built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/dajobe/librdf

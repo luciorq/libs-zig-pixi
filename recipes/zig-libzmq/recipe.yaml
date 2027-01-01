@@ -37,7 +37,8 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 3
+  # 3 -> 4 (slice13 D437): licenses/libzmq/sha1-NOTICE (build.sh)
+  number: 4
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -79,6 +80,7 @@ tests:
           - ${{ sub }}/include/zmq_utils.h
           - ${{ sub }}/lib/pkgconfig/libzmq.pc
           - ${{ sub }}/licenses/libzmq/LICENSE
+          - ${{ sub }}/licenses/libzmq/sha1-NOTICE
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no tests or perf tools, no CMake config, no docs
         not_exists:

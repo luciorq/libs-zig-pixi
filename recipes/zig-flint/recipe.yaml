@@ -1,0 +1,161 @@
+# zig-flint: FLINT (Fast Library for Number Theory: integers, rationals,
+# p-adics, finite fields, polynomials and matrices over them, and Arb's
+# ball arithmetic with its special functions), static only, for Windows
+# (win-64, win-arm64), linux (linux-64, linux-aarch64) and macOS (osx-64,
+# osx-arm64), cross-built on linux with zig-toolchain through FLINT's own
+# autotools configure (D1; FLINT-D2), run by `zig-toolchain configure`
+# (slice2 D104), on zig-gmp and zig-mpfr. Version 3.3.1, Rtools45 build
+# 6768's (D9; FLINT-D1). Thread-safe (TLS) with the pthread thread pool
+# on every OS (winpthreads through zig's MinGW libc; FLINT-D5);
+# -mcpu=baseline, so no AVX2 fft_small on x86_64 (FLINT-D3, FLINT-D4).
+# Installed under the private sub-prefix zig-libs/<dir>/ (D2;
+# Library/zig-libs/ on Windows, slice7 D168): lib/libflint.a,
+# include/flint/*.h, lib/pkgconfig/flint.pc (closed, relocatable,
+# Requires: gmp mpfr), licenses/flint/ (LGPL-3.0-or-later, and the
+# BSD-2-Clause notice of the bernmm code in src/bernoulli/mod_p_harvey.c,
+# FLINT-D9; the Wu Yongwei attribution of the installed gettimeofday.h
+# and the GPL-2.0-or-later header of src/dirichlet/char_index.c and
+# index_char.c, slice13 D437). For CRAN's flint (FLINT-D7).
+context:
+  # FLINT 3.3.1 (FLINT-D1), variants.yaml
+  version: ${{ flint_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+
+package:
+  name: zig-flint
+  version: ${{ version }}
+
+source:
+  # the release tarball (configure generated), the GitHub release asset;
+  # the file Rtools45's flint.mk names (same sha256)
+  - url: https://github.com/flintlib/flint/releases/download/v${{ version }}/flint-${{ version }}.tar.gz
+    sha256: 64d70e513076cfa971e0410b58c1da5d35112913e9a56b44e2c681b459d3eafb
+    patches:
+      # libflint.a from the objects, not from `ld -r` merged objects
+      # (FLINT-D6; the patch says why)
+      - patches/0001-static-library-from-objects.patch
+  # the package test (tests/pkgtest2.zig, tests/smoke/flint.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11, slice8 D250): the default leg sets ZIG_BIN to
+      # upstream zig (the ziglang.org archive, D242); empty (the
+      # conda-forge-zig leg) means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # configure and make; exact: puts make, m4 and llvm_tools in the hash
+    # (variants.yaml). m4 turns the arm64 .asm files into assembly
+    # (FLINT-D3; configure looks for it on aarch64 only, one build env
+    # for all six); llvm-nm is configure's NM (zig-toolchain configure),
+    # llvm-ar lists libflint.a's members (build.sh).
+    - make ==${{ make }}
+    - m4 ==${{ m4 }}
+    - llvm-tools ==${{ llvm_tools }}
+  host:
+    - zig-gmp
+    - zig-mpfr
+  run_exports:
+    weak:
+      # x.x: FLINT gives every minor release a new soname major (3.2.0
+      # => 20.0.0, 3.3.0 and 3.3.1 => 21.0.0, 3.6.0 => 24.0.0;
+      # configure.ac), so the ABI changes with each 3.x
+      - ${{ pin_subpackage("zig-flint", upper_bound="x.x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libflint.a
+          - ${{ sub }}/include/flint/flint.h
+          - ${{ sub }}/include/flint/flint-config.h
+          - ${{ sub }}/include/flint/fmpz.h
+          - ${{ sub }}/include/flint/arb.h
+          - ${{ sub }}/include/flint/acb.h
+          - ${{ sub }}/lib/pkgconfig/flint.pc
+          - ${{ sub }}/licenses/flint/COPYING
+          - ${{ sub }}/licenses/flint/COPYING.LESSER
+          - ${{ sub }}/licenses/flint/bernmm-LICENSE
+          - ${{ sub }}/licenses/flint/gettimeofday-NOTICE
+          - ${{ sub }}/licenses/flint/dirichlet-GPL-NOTICE
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library, no shared object or dylib; no libtool archives, no
+        # programs, no docs
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
+          - "**/*.la"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+  # tests/pkgtest2.zig (its header says what it checks): flint.pc pulls
+  # zig-gmp's gmp.pc and zig-mpfr's mpfr.pc through Requires; the
+  # relocated .pc resolves to existing paths, no absolute prefix in it,
+  # no build path in the archives, no C symbol defined in two of
+  # libflint.a, libmpfr.a and libgmp.a, no dllexport directive, and
+  # tests/smoke/flint.c links (and runs where the host has the target's
+  # OS and arch: integers, polynomials, balls, the thread pool, header =
+  # library; on linux it also links into a shared object). One plain
+  # command for bash (linux) and cmd.exe (Windows).
+  - script:
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lflint --require -lmpfr --require -lgmp ${{ zt }} flint zig-libs-tests/smoke/flint.c
+      # the zig that built the package, for the smoke links (slice8
+      # D250): rattler-build test passes no other caller variable
+      secrets:
+        - ZIG_BIN
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/flint.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://flintlib.org/
+  # FLINT: LGPL-3.0-or-later (COPYING.LESSER, with the GPL-3.0 text it
+  # refers to in COPYING); src/bernoulli/mod_p_harvey.c is adapted from
+  # David Harvey's bernmm, BSD-2-Clause, whose notice binary copies must
+  # reproduce (bernmm-LICENSE, written by build.sh; FLINT-D9).
+  # src/dirichlet/char_index.c and index_char.c, compiled in on every
+  # target, still carry Arb's pre-2.9.0 GPL-2.0-or-later header (Arb moved
+  # to the LGPL in 2.9.0, doc/source/history.rst); read literally, hence
+  # GPL-2.0-or-later (dirichlet-GPL-NOTICE, the header, with COPYING's
+  # GPL-3.0 text). gettimeofday-NOTICE: the attribution block of the
+  # installed include/flint/gettimeofday.h (Wu Yongwei), which names no
+  # licence (slice13 D437; both written by build.sh)
+  license: LGPL-3.0-or-later AND BSD-2-Clause AND GPL-2.0-or-later
+  license_file:
+    - COPYING
+    - COPYING.LESSER
+    - bernmm-LICENSE
+    - gettimeofday-NOTICE
+    - dirichlet-GPL-NOTICE
+  summary: FLINT (Fast Library for Number Theory, with Arb), static library built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/flintlib/flint

@@ -221,6 +221,21 @@ done
 
 install -Dm644 LICENSE.txt "$z/licenses/arrow/LICENSE.txt"
 install -Dm644 NOTICE.txt "$z/licenses/arrow/NOTICE.txt"
+# Notices of code in the archives that LICENSE.txt and NOTICE.txt do not
+# carry (slice13 D437): xsimd (BSD-3-Clause), a build-only header library
+# instantiated into libarrow, libarrow_compute, libarrow_acero and
+# libparquet (bpacking_simd_*, byte_stream_split_internal_avx2,
+# bloom_filter_avx2); and util/crc32.cc in libarrow.a, after Stephan
+# Brumme's crc32 (zlib-style) as adapted in Cyrus IMAP (Carnegie Mellon
+# University, BSD-style with an acknowledgment clause), a notice that
+# exists only in the source file's header comment (lines 18-87)
+install -Dm644 _hdr-src/xsimd/LICENSE "$z/licenses/arrow/xsimd-LICENSE"
+crc=cpp/src/arrow/util/crc32.cc
+[ "$(sed -n '19p' "$crc")" = ' * crc32.c' ] && [ "$(sed -n '86p' "$crc")" = ' * https://github.com/cyrusimap/cyrus-imapd/blob/master/lib/crc32.c' ] \
+  || { echo "zig-arrow: $crc lines 18-87 are not the Brumme, CMU and cyrus-imapd notices" >&2; exit 1; }
+mkdir -p _lic
+sed -n '18,87p' "$crc" > _lic/crc32-NOTICE
+install -Dm644 _lic/crc32-NOTICE "$z/licenses/arrow/crc32-NOTICE"
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

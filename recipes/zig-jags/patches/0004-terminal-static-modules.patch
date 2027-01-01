@@ -1,0 +1,44 @@
+The jags terminal program on the static libjags (zig-jags, JAGS-D4). runjags'
+run.jags() looks for a jags program even with method "rjags" (JAGS-F6), so
+the package ships jags-terminal. It is linked with libjags.a, where the
+eight modules are registered at start-up (JAGS-D1): loadModule() first asks
+the Console, which knows them, and only for another name loads a shared
+object through libltdl as before. The program is linked without libtool's
+-dlopen module list (build.sh), so the preloaded-symbols call goes. Only
+parser.cc changes (parser.yy is left as shipped, older than parser.cc, so
+bison does not run).
+
+--- a/src/terminal/parser.cc
++++ b/src/terminal/parser.cc
+@@ -3700,6 +3700,13 @@
+     }
+     
+     std::cout << "Loading module: " << name;
++    // zig-jags (JAGS-D4): the eight modules are linked into the program
++    // (libjags.a, JAGS-D1); a module already registered is loaded without
++    // a shared object, any other through libltdl as before
++    if (jags::Console::loadModule(name)) {
++	std::cout << ": ok" << std::endl;
++	return;
++    }
+     lt_dlhandle mod = lt_dlopenext(name.c_str());
+     if (mod == NULL) {
+ 	std::cout << ": " << lt_dlerror() << std::endl;
+@@ -3746,15 +3753,8 @@
+     interactive = true;
+   }
+ 
+-#ifndef _WIN32
+-  /* 
+-     - Allows emulation of dynamic loading on platforms that do not
+-     support it by preloading modules. 
+-     - Causes build failures on mingw-w64 (as at 21 April 2010) so
+-     not used on Windows platform.
+-  */
+-  LTDL_SET_PRELOADED_SYMBOLS();
+-#endif
++  // zig-jags (JAGS-D4): no preloaded modules (the program is linked
++  // without libtool's -dlopen; the modules are in libjags.a)
+ 
+   if(lt_dlinit()) {
+       std::cerr << lt_dlerror() << std::endl;

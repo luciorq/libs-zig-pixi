@@ -41,7 +41,9 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  # 0 -> 1 (slice13 D437): licenses/libssh/ adds blowfish-NOTICE and
+  # bcrypt_pbkdf-NOTICE (build.sh)
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -83,6 +85,8 @@ tests:
           - ${{ sub }}/include/libssh/callbacks.h
           - ${{ sub }}/lib/pkgconfig/libssh.pc
           - ${{ sub }}/licenses/libssh/COPYING
+          - ${{ sub }}/licenses/libssh/blowfish-NOTICE
+          - ${{ sub }}/licenses/libssh/bcrypt_pbkdf-NOTICE
         # static only (D3): no DLL, no import library, no MSVC-named
         # library; no server header, no examples, no docs, no CMake config
         not_exists:

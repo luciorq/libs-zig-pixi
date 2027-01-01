@@ -65,6 +65,24 @@ grep -E '^Requires: +zlib *$' "$pcf" >/dev/null \
 sed -i -E 's/^Requires: +zlib *$/Requires: zlib iconv/' "$pcf"
 zig-toolchain close-pc "$pcf"
 install -Dm644 Copyright "$z/licenses/libxml2/Copyright"
+# The notices Copyright names but does not reproduce, and timsort.h
+# (slice13 D437), all in libxml2.a and existing only in the source files'
+# header comments: timsort.h, from swenson/sort and #included by xpath.c
+# (WITH_TIM_SORT; Christopher Swenson, Vojtech Fried, Google Inc., MIT;
+# lines 1-32), list.c (Gary Pennington and Daniel Veillard 2000, ISC-style
+# permission notice; lines 1-16) and dict.c (Daniel Veillard 2003-2012,
+# ISC-style permission notice; lines 1-17)
+mkdir -p _lic
+for e in 'timsort.h:32:11: * Copyright (c) 2010-2017 Christopher Swenson.' \
+         'list.c:16:4: * Copyright (C) 2000 Gary Pennington and Daniel Veillard.' \
+         'dict.c:17:5: * Copyright (C) 2003-2012 Daniel Veillard.'; do
+  f=${e%%:*} r=${e#*:}; last=${r%%:*} r=${r#*:}; at=${r%%:*} want=${r#*:}
+  n=${f%.*}
+  [ "$(sed -n "${at}p" "$f")" = "$want" ] && [ "$(sed -n "${last}p" "$f")" = ' */' ] \
+    || { echo "zig-libxml2: $f lines 1-${last} are not the expected notice" >&2; exit 1; }
+  sed -n "1,${last}p" "$f" > "_lic/${n}-NOTICE"
+  install -Dm644 "_lic/${n}-NOTICE" "$z/licenses/libxml2/${n}-NOTICE"
+done
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

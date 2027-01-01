@@ -86,6 +86,64 @@ install -Dm644 -t "$p/include/postgresql/internal/libpq" src/include/libpq/pqcom
 install -Dm644 _build/meson-private/libpq.pc "$p/lib/pkgconfig/libpq.pc"
 zig-toolchain close-pc "$p/lib/pkgconfig/libpq.pc"
 install -Dm644 COPYRIGHT "$p/licenses/libpq/COPYRIGHT"
+# Notices of code in libpgport.a that COPYRIGHT does not cover, which exist
+# only in the source files' header comments (slice13 D437): snprintf.c
+# (Eric P. Allman and The Regents of the University of California),
+# bsearch_arg.c, lib/sort_template.h (NetBSD qsort, in qsort and
+# qsort_arg), pgmkdirp.c (FreeBSD mkdir), and on Windows getopt.c,
+# getopt_long.c and inet_aton.c (all The Regents of the University of
+# California, BSD-3-Clause); inet_net_ntop.c (Internet Systems Consortium
+# and Internet Software Consortium), strlcpy.c and strlcat.c (Todd C.
+# Miller; compiled on linux too, glibc 2.17 has neither) and
+# timingsafe_bcmp.c (Damien Miller), all ISC. getopt.c's notice ends at
+# "POSSIBILITY OF" in the source itself. Every notice is installed on
+# every subdir.
+# notice <file> <a> <b> <line a> <line b>: lines a-b of <file>, headed by
+# the file name, after checking lines a and b (a moved header stops the
+# build)
+notice() {
+  [ "$(sed -n "$2p" "$1")" = "$4" ] && [ "$(sed -n "$3p" "$1")" = "$5" ] \
+    || { echo "zig-libpq: $1 lines $2-$3 are not the expected notice" >&2; exit 1; }
+  printf '%s, lines %s-%s:\n' "$1" "$2" "$3"
+  sed -n "$2,$3p" "$1"
+}
+isc_end=' * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.'
+mkdir -p _lic
+notice src/port/snprintf.c 2 29 ' * Copyright (c) 1983, 1995, 1996 Eric P. Allman' ' * SUCH DAMAGE.' > _lic/port-snprintf-NOTICE
+notice src/port/bsearch_arg.c 5 31 ' * Copyright (c) 1990 Regents of the University of California.' ' * SUCH DAMAGE.' > _lic/port-bsearch_arg-NOTICE
+notice src/include/lib/sort_template.h 74 99 ' * Copyright (c) 1992, 1993' ' * SUCH DAMAGE.' > _lic/sort_template-NOTICE
+notice src/port/pgmkdirp.c 5 30 ' * Copyright (c) 1983, 1992, 1993' ' * SUCH DAMAGE.' > _lic/port-pgmkdirp-NOTICE
+notice src/port/inet_net_ntop.c 2 15 ' * Copyright (c) 2004 by Internet Systems Consortium, Inc. ("ISC")' ' * OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.' > _lic/port-inet_net_ntop-NOTICE
+{
+  notice src/port/strlcpy.c 20 32 ' * Copyright (c) 1998 Todd C. Miller <Todd.Miller@courtesan.com>' "$isc_end"
+  echo
+  notice src/port/strlcat.c 7 19 ' * Copyright (c) 1998 Todd C. Miller <Todd.Miller@courtesan.com>' "$isc_end"
+} > _lic/port-strlcpy-NOTICE
+notice src/port/timingsafe_bcmp.c 8 20 ' * Copyright (c) 2010 Damien Miller.  All rights reserved.' "$isc_end" > _lic/port-timingsafe_bcmp-NOTICE
+{
+  notice src/port/getopt.c 4 28 ' * Copyright (c) 1987, 1993, 1994' ' * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF'
+  echo
+  notice src/port/getopt_long.c 4 32 ' * Portions Copyright (c) 1987, 1993, 1994' ' * SUCH DAMAGE.'
+} > _lic/port-getopt-NOTICE
+notice src/port/inet_aton.c 14 39 ' * Copyright (c) 1983, 1990, 1993' ' * SUCH DAMAGE.  */' > _lic/port-inet_aton-NOTICE
+for n in port-snprintf port-bsearch_arg sort_template port-pgmkdirp port-inet_net_ntop port-strlcpy port-timingsafe_bcmp port-getopt port-inet_aton; do
+  install -Dm644 "_lic/${n}-NOTICE" "$p/licenses/libpq/${n}-NOTICE"
+done
+# Unicode License V3 (slice13 D437, D441): libpgcommon.a compiles
+# in tables generated from Unicode Character Database files:
+# src/include/common/unicode_norm_table.h in unicode_norm.c (the NFKC step
+# of saslprep.c, SCRAM password preparation) and unicode_nonspacing_table.h
+# and unicode_east_asian_fw_table.h in wchar.c. The tarball holds no
+# Unicode licence text; the recipe's unicode-LICENSE-v3.txt is the
+# "UNICODE LICENSE V3" section of ICU 78.3's LICENSE (lines 1-41,
+# verbatim except the copyright sign, written (c) as the repo's text is
+# ASCII; ICU's sha256
+# 68af68845f9302fdc7f4d903cbdb6f1d376cd97e9c753bff087c35917e7d8831;
+# this file's sha256 044e163f533588434d9f9eb0500beff4718f284a86ece0b982e961990f33690f) from
+# https://github.com/unicode-org/icu/releases/download/release-78.3/icu4c-78.3-sources.tgz
+# (sha256 3a2e7a47604ba702f345878308e6fefeca612ee895cf4a5f222e7955fabfe0c0,
+# zig-icu's source)
+install -Dm644 "${RECIPE_DIR}/unicode-LICENSE-v3.txt" "$p/licenses/libpq/unicode-LICENSE"
 
 # bin/pg_config on linux and macOS (slice10 D316, as gsl-config, D285):
 # CRAN's RPostgreSQL lists it (no option) and takes --includedir and

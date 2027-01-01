@@ -41,6 +41,24 @@ echo "== libcares.pc"; cat "$pcf"
 grep -Eq -- '^Libs:.* -lcares( |$)' "$pcf" || { echo "zig-c-ares: libcares.pc does not link -lcares" >&2; exit 1; }
 grep -Eq -- '^Cflags:.*-DCARES_STATICLIB' "$pcf" || { echo "zig-c-ares: libcares.pc lacks -DCARES_STATICLIB in Cflags" >&2; exit 1; }
 install -Dm644 LICENSE.md "$p/licenses/c-ares/LICENSE.md"
+# Notices of code in libcares.a that LICENSE.md (MIT) does not name, which
+# exist only in the source files' header comments (slice13 D437):
+# ares_sortaddrinfo.c (RFC 6724 sorting from Android Bionic's
+# getaddrinfo.c; WIDE Project, The Android Open Source Project, Andrew
+# Selivanov; BSD-3-Clause; lines 1-37), inet_ntop.c (ISC and Internet
+# Software Consortium, ISC licence; lines 1-18) and inet_net_pton.c (Gilles
+# Chehade and Internet Software Consortium, ISC licence; lines 1-19)
+mkdir -p _lic
+for e in 'ares_sortaddrinfo:37:7: * Copyright (C) 1995, 1996, 1997, and 1998 WIDE Project.' \
+         'inet_ntop:18:2: * Copyright (c) 2004 by Internet Systems Consortium, Inc. ("ISC")' \
+         'inet_net_pton:19:2: * Copyright (c) 2012 by Gilles Chehade <gilles@openbsd.org>'; do
+  n=${e%%:*} r=${e#*:}; last=${r%%:*} r=${r#*:}; at=${r%%:*} want=${r#*:}
+  f="src/lib/${n}.c"
+  [ "$(sed -n "${at}p" "$f")" = "$want" ] && [ "$(sed -n "${last}p" "$f")" = ' */' ] \
+    || { echo "zig-c-ares: $f lines 1-${last} are not the expected notice" >&2; exit 1; }
+  sed -n "1,${last}p" "$f" > "_lic/${n}-NOTICE"
+  install -Dm644 "_lic/${n}-NOTICE" "$p/licenses/c-ares/${n}-NOTICE"
+done
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

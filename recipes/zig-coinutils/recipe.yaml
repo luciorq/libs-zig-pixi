@@ -1,0 +1,133 @@
+# zig-coinutils: COIN-OR CoinUtils (sparse matrices and vectors, LU
+# factorization, presolve, MPS/LP file readers and writers: the base of
+# Osi, Clp, Cgl and SYMPHONY), static only, for Windows (win-64,
+# win-arm64), linux (linux-64, linux-aarch64) and macOS (osx-64,
+# osx-arm64), cross-built on linux with zig-toolchain through CoinUtils'
+# own autotools configure (D1), run by `zig-toolchain configure` (slice2
+# D104), on zig-zlib and zig-bzip2 (compressed model files, as Rtools45's
+# CoinUtils; COINOR-D2). 2.11.14, not Rtools45's 2.11.0 (COINOR-D1): the
+# last release of the 2.11 series, with the fix for GHSA-mhvx-9qv2-gmq2
+# (unbounded copies of names and fields from LP, MPS and GMS files into
+# fixed-size buffers). No BLAS, LAPACK, GLPK or readline (COINOR-D3).
+# libc++ as zig links it (slice7 D170 on linux). Installed under the
+# private sub-prefix zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows,
+# slice7 D168): lib/libCoinUtils.a, include/coin/*.hpp and
+# include/coin/CoinUtilsConfig.h, lib/pkgconfig/coinutils.pc (closed,
+# relocatable: Requires zlib bzip2, -lc++; Cflags -I include/coin and
+# -I include, COINOR-D5), licenses/coinutils/.
+context:
+  version: ${{ coinutils_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+
+package:
+  name: zig-coinutils
+  version: ${{ version }}
+
+source:
+  # GitHub's tag archive (the release assets are binaries only); the
+  # repository commits the generated configure scripts
+  - url: https://github.com/coin-or/CoinUtils/archive/refs/tags/releases/${{ version }}.tar.gz
+    sha256: 251daad730afaeadba20d6a4abca7cd162ae88b06f70d6b877ebb67a1bca95c6
+  # the package test (tests/pkgtest2.zig, tests/smoke/coinutils.cpp), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11, slice8 D250): the default leg sets ZIG_BIN to
+      # upstream zig (the ziglang.org archive, D242); empty (the
+      # conda-forge-zig leg) means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # configure and make; exact: puts make, llvm_tools and pkgconf in the
+    # hash (variants.yaml). llvm-nm is libtool's NM (zig-toolchain
+    # configure); pkgconf is configure's PKG_CONFIG (COIN-OR's package
+    # checks and the install step's coinutils_addlibs.txt)
+    - make ==${{ make }}
+    - llvm-tools ==${{ llvm_tools }}
+    - pkgconf ==${{ pkgconf }}
+  host:
+    - zig-zlib
+    - zig-bzip2
+  run_exports:
+    weak:
+      # COIN-OR keeps the ABI within a release series ("Binary compatible
+      # with 2.11.13", 2.11.14's release notes; libtool -version-info
+      # 14:14:11, soname libCoinUtils.so.3 across 2.11.x)
+      - ${{ pin_subpackage("zig-coinutils", upper_bound="x.x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libCoinUtils.a
+          - ${{ sub }}/include/coin/CoinUtilsConfig.h
+          - ${{ sub }}/include/coin/CoinPackedMatrix.hpp
+          - ${{ sub }}/include/coin/CoinMpsIO.hpp
+          - ${{ sub }}/include/coin/Coin_C_defines.h
+          - ${{ sub }}/lib/pkgconfig/coinutils.pc
+          - ${{ sub }}/licenses/coinutils/LICENSE
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library, no shared object or dylib; no libtool archive, no
+        # programs, no docs
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
+          - "**/*.la"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+  # tests/pkgtest2.zig (its header says what it checks): coinutils.pc
+  # names -lc++ and, through Requires, zig-zlib's -lz and zig-bzip2's
+  # -lbz2; the relocated .pc resolves to existing paths, no absolute prefix
+  # in it, no build path in the archives, libc++ only, no C symbol defined
+  # in two archives, no dllexport directive, and tests/smoke/coinutils.cpp
+  # links (and runs where the host has the target's OS and arch: a packed
+  # matrix product, an LU solve, an MPS model written and read back
+  # through gzip; on linux it also links into a shared object). One plain
+  # command for bash (linux) and cmd.exe (Windows).
+  - script:
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -lCoinUtils --require -lz --require -lbz2 --require -lc++ --forbid -lstdc++ ${{ zt }} coinutils zig-libs-tests/smoke/coinutils.cpp
+      # the zig that built the package, for the smoke links (slice8
+      # D250): rattler-build test passes no other caller variable
+      secrets:
+        - ZIG_BIN
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/coinutils.cpp
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://github.com/coin-or/CoinUtils
+  license: EPL-2.0
+  license_file: LICENSE
+  summary: COIN-OR CoinUtils (sparse matrix utilities for the COIN-OR solvers), static library built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/coin-or/CoinUtils

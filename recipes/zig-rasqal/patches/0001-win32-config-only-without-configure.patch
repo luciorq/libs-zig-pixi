@@ -1,0 +1,21 @@
+src/win32_rasqal_config.h is the hard-coded configuration of the MSVC
+project build; every source includes it after rasqal_config.h whenever
+WIN32 is defined, which clang also defines for MinGW targets. In a
+configure build (HAVE_CONFIG_H) it would redefine what configure found
+(snprintf as _snprintf, its own struct timeval and gettimeofday, round,
+RASQAL_DECIMAL_NONE) and include windows.h into every source. It now
+applies only without config.h, as the Rtools40 build got by emptying it
+(rtools-packages mingw-w64-rasqal PKGBUILD) and Rtools45 by editing it
+(R-dev-web ucrt3 toolchain_libs rasqal-1-fixes.patch).
+
+--- a/src/win32_rasqal_config.h.in
++++ b/src/win32_rasqal_config.h.in
+@@ -22,7 +22,7 @@
+  */
+ 
+ 
+-#ifndef WIN32_CONFIG_H
++#if !defined(WIN32_CONFIG_H) && !defined(HAVE_CONFIG_H)
+ #define WIN32_CONFIG_H
+ 
+ 

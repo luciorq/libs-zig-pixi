@@ -79,6 +79,18 @@ bison:
   - "3.8.2"
 flex:
   - "2.6.4"
+# autotools for a release without a generated configure (zig-libapparmor,
+# slice 13 SMALL-D7: upstream's autogen.sh runs aclocal, autoconf,
+# libtoolize and automake; its configure.ac needs autoconf-archive's
+# AX_CHECK_COMPILE_FLAG). conda-forge's versions as resolved 2026-12-31.
+autoconf:
+  - "2.72"
+automake:
+  - "1.20"
+libtool:
+  - "2.5.4"
+autoconf_archive:
+  - "2021.02.19"
 # gperf: fontconfig's meson build needs it (find_program, no fallback);
 # conda-forge's version as resolved 2026-12-04 (slice5 S5-F8)
 gperf:
@@ -441,3 +453,138 @@ grpc_version:
 # and macOS (zig-unixodbc; not built for Windows, D426)
 unixodbc_version:
   - "2.3.14"
+# slice 13 (SMALL-D1): the Khronos OpenCL ICD loader with the Khronos
+# OpenCL headers, for CRAN's OpenCL and GeneralizedUmatrixGPU
+# (zig-opencl-icd-loader): OpenCL-ICD-Loader and OpenCL-Headers release
+# v2026.12.21 (one tag for both, 2026-12-23). Rtools45 ships neither (R's
+# MXE tree has no opencl package)
+opencl_icd_loader_version:
+  - "2026.12.21"
+# slice 13 (SMALL-D6): libapparmor from AppArmor 5.0.2 (the newest stable
+# series; 6.0 is in alpha), for CRAN's RAppArmor (zig-libapparmor; linux
+# only). Not a Windows library, so not in Rtools45
+libapparmor_version:
+  - "5.0.2"
+# slice 13 (FLINT-D1): FLINT for CRAN's flint (zig-flint, on zig-gmp and
+# zig-mpfr); Rtools45 build 6768's 3.3.1 (D9; no security release since:
+# 3.4.0 to 3.6.0 name no CVE or advisory). CRAN's flint 0.1.5 needs
+# FLINT >= 3 and probes newer entry points itself (configure.ac
+# AC_CHECK_FUNCS, src/fallback.c)
+flint_version:
+  - "3.3.1"
+# slice 13 (SUITESPARSE-D1): SuiteSparse 7.14.1 (2026-09-12), the latest
+# 7.x release, for CRAN's sparselu (UMFPACK) and CHOLMOD users (rbff,
+# Eigen's CholmodSupport). An exception to the Rtools45 version rule that
+# is not a security release: Rtools45 ships 5.10.1 (the 5.x make build,
+# headers without the suitesparse/ directory, no pkg-config files, which
+# sparselu's configure asks for first)
+suitesparse_version:
+  - "7.14.1"
+# slice 13 (JAGS-D1): JAGS 5.0.3 (its configure: hg r7014f5d281af,
+# 2026-12-09), the release rjags 5-6 needs
+# (SystemRequirements JAGS >= 5.0.0) for rjags and runjags; Rtools45 ships
+# no JAGS (CRAN's Windows rjags links an installed JAGS through JAGS_ROOT)
+jags_version:
+  - "5.0.3"
+# slice 13 (COINOR-D1): the COIN-OR stack for CRAN's Rsymphony and pcaL1
+# (Clp's C interface). Rtools45 ships CoinUtils 2.11.0, Osi 0.108.2, Clp
+# 1.17.0, Cgl 0.60.0 and SYMPHONY 5.6.17 (all from the SYMPHONY 5.6.17
+# tarball, coinor-symphony.mk); here the last release of each of those
+# series as of 2027-01-01, the slice13 exception to the Rtools45-version
+# rule for libraries new in slice13 (COINOR-D1, CONVENTIONS.md): the
+# later releases fix wrong results, not only security bugs. CoinUtils
+# 2.11.14: the security fix GHSA-mhvx-9qv2-gmq2 (unbounded copies from
+# LP, MPS and GMS files) and the 2.11.1-2.11.13 bug fixes; Osi 0.108.13
+# (2027-01-01: copyParameters reaches the solver, MPS objective offset
+# with a reversed sense, OsiColCut::infeasible without column bounds);
+# Clp 1.17.12 (2027-01-01: wrong solutions, crashes and leaks in the mini
+# branch and bound, memory errors in simplex, OsiClp, presolve and Idiot;
+# 1.17.11's ClpSimplexOther buffer overflow fix, Clp PR 279); Cgl
+# 0.60.11 (2027-01-01: invalid Gomory, knapsack cover and flow cover
+# cuts, Cgl012Cut no longer exits the process); SYMPHONY 5.6.19
+# (2022-06-14), the last 5.6 release (5.7 is a new series). No advisory
+# names Osi, Clp, Cgl or SYMPHONY (GitHub security advisories,
+# 2027-01-01).
+coinutils_version:
+  - "2.11.14"
+osi_version:
+  - "0.108.13"
+clp_version:
+  - "1.17.12"
+cgl_version:
+  - "0.60.11"
+symphony_version:
+  - "5.6.19"
+# config.sub and config.guess for zig-symphony (COINOR-D8): SYMPHONY
+# 5.6.19's are from 2007 and know no aarch64 (linux-aarch64, osx-arm64,
+# win-arm64); conda-forge's noarch gnuconfig, as resolved 2026-12-31
+gnuconfig:
+  - "2025.07.09"
+# slice 13 (REDLAND-D1, D2): the Redland RDF libraries for CRAN's redland,
+# Rtools45 build 6768's versions, which are also the latest releases
+# (raptor2 2.0.16 of 2023-03, rasqal 0.9.33 of 2014-12, redland 1.0.17 of
+# 2013-12; raptor 2.0.17, rasqal 0.9.34 and redland 1.0.18 are in
+# preparation upstream, not released as of 2026-12-31). raptor2 2.0.16
+# carries the upstream fixes of CVE-2024-57822 and CVE-2024-57823 as
+# patches (zig-raptor2).
+raptor2_version:
+  - "2.0.16"
+rasqal_version:
+  - "0.9.33"
+redland_version:
+  - "1.0.17"
+# slice 13 (QUANTLIB-D1, QUANTLIB-D5): Boost's headers as a package
+# (zig-boost), Boost 1.88.0, Rtools45 build 6768's (D9, QUANTLIB-D18).
+# Its own key, as zig_cmake_version: boost_version above is the
+# build-only Boost source of zig-thrift, zig-arrow and zig-poppler, and a
+# change there changes their hashes
+zig_boost_version:
+  - "1.88.0"
+# slice 13 (QUANTLIB-D18): QuantLib 1.41, Rtools45 build 6768's (D9), for
+# CRAN's RQuantLib
+quantlib_version:
+  - "1.41"
+# slice 13 (FFMPEG-D1): FFmpeg for CRAN's av, an LGPL build, and the
+# LGPL-compatible encoder libraries av expects (FFMPEG-D2)
+# lame 3.101, not Rtools45's 3.100: the last bugfix release of the
+# series, the slice13 exception (CONVENTIONS.md; 3.101's history:
+# buffer overflow in the encoder, LAME bug #500, and a critical bug in
+# init_xrpow_core_sse, #496; no CVE ids) (FFMPEG-D3)
+lame_version:
+  - "3.101"
+# libogg and libvorbis: Rtools45's versions (MXE ogg.mk 1.3.6, vorbis.mk
+# 1.3.7)
+libogg_version:
+  - "1.3.6"
+libvorbis_version:
+  - "1.3.7"
+# ffmpeg 7.1.6, not Rtools45's 7.1.2 (MXE ffmpeg.mk; libavcodec 61.19.101
+# is 7.1.1's): the 7.1 branch's point releases 7.1.3-7.1.6, about 1700
+# backported fixes, many for integer overflows, out-of-bounds access and
+# use-after-free in decoders and demuxers, among them (Changelog entries)
+# 7.1.4 "avformat/mov: Handle integer overflow in MOV parser" and
+# "avcodec/qdm2: fix heap-use-after-free in qdm2_decode_frame", 7.1.5
+# "avformat/oggparsevorbis.c: Prevent integer overflow when summing header
+# lengths" (fforge PR 23242) and "avcodec/diracdec: fix heap buffer
+# overflow in edge_emu_buffer", 7.1.6 "avformat/oggdec: check for integer
+# overflow in buf_realloc" and "lavc/vvc: Prevent OOB write in
+# sh_entry_points"; no CVE ids (ffmpeg.org's security page lists none past
+# 7.1.2 as of 2026-12-31); 7.1 keeps Rtools45's library majors (libavcodec
+# 61), not 8.x (FFMPEG-D1)
+ffmpeg_version:
+  - "7.1.6"
+# slice 13 (OPENCV-D1): OpenCV with the opencv_contrib modules CRAN's
+# opencv needs (xfeatures2d, wechat_qrcode), for CRAN's opencv and
+# rip.opencv; 4.12.0 is Rtools45's (MXE opencv.mk and opencv-contrib.mk,
+# the same sha256); no advisory names 4.12.0 (OSV, 2026-12-31)
+opencv_version:
+  - "4.12.0"
+# slice 13 (MPI-D1): MPI for CRAN's Rmpi, pbdMPI, npRmpi and Rhpc. MPICH
+# 5.0.3 (2026-12-20, the newest stable release) on linux and macOS
+# (zig-mpich); Rtools45 ships no MPICH.
+mpich_version:
+  - "5.0.3"
+# MS-MPI SDK 10.1.1 on Windows (zig-msmpi): Rtools45 build 6768's msmpi
+# (MXE msmpi.mk, MSYS2 mingw-w64-msmpi at d7d54d1)
+msmpi_version:
+  - "10.1.1"

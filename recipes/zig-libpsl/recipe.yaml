@@ -40,7 +40,10 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  # 0 -> 1 (slice13 D437): licenses/libpsl/ adds public_suffix_list-NOTICE
+  # and MPL-2.0 (build.sh; the MPL-2.0 text is the recipe's MPL-2.0, also
+  # in about.license_file)
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -88,6 +91,8 @@ tests:
           - ${{ sub }}/lib/pkgconfig/libpsl.pc
           - ${{ sub }}/licenses/libpsl/LICENSE
           - ${{ sub }}/licenses/libpsl/LICENSE.chromium
+          - ${{ sub }}/licenses/libpsl/public_suffix_list-NOTICE
+          - ${{ sub }}/licenses/libpsl/MPL-2.0
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no shared object or dylib; no psl tool, no psl-make-dafsa, no man pages
         not_exists:
@@ -130,10 +135,12 @@ about:
   homepage: https://rockdaboot.github.io/libpsl/
   # LICENSE (MIT) for libpsl; src/LICENSE.chromium (BSD-3-Clause) for
   # lookup_string_in_fixed_set.c and psl-make-dafsa; the built-in list
-  # (list/public_suffix_list.dat, compiled into libpsl.a) is MPL-2.0
+  # (list/public_suffix_list.dat, compiled into libpsl.a) is MPL-2.0, whose
+  # text the tarball does not carry: the recipe's MPL-2.0 (slice13 D437)
   license: MIT AND BSD-3-Clause AND MPL-2.0
   license_file:
     - LICENSE
     - src/LICENSE.chromium
+    - MPL-2.0
   summary: libpsl (Public Suffix List, built-in data, IDNA through libidn2), static library built with zig (private zig-libs sub-prefix)
   repository: https://github.com/rockdaboot/libpsl

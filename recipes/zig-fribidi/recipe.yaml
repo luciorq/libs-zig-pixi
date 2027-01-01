@@ -32,7 +32,10 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  # 0 -> 1 (slice13 D437): the Unicode Character Database notice
+  # (gen.tab/unidata/ReadMe.txt) and, under D441, unicode-LICENSE (the
+  # recipe's unicode-LICENSE-v3.txt) under licenses/fribidi/
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -70,6 +73,8 @@ tests:
           - ${{ sub }}/include/fribidi/fribidi-unicode-version.h
           - ${{ sub }}/lib/pkgconfig/fribidi.pc
           - ${{ sub }}/licenses/fribidi/COPYING
+          - ${{ sub }}/licenses/fribidi/unidata-ReadMe.txt
+          - ${{ sub }}/licenses/fribidi/unicode-LICENSE
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no shared object or dylib, no programs, no man pages
         not_exists:

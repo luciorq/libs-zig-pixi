@@ -34,7 +34,11 @@ source:
 build:
   # 0: xz 5.8.5, a security release (variants.yaml, slice12); 5.8.2
   # build 2 added the xz tool in bin/ (slice8 D236)
-  number: 0
+  # 0 -> 1 (slice13 D437): licenses/xz/zig-LICENSE (zig's compiler_rt in
+  # bin/xz, D442) and, on Windows, the notices of the mingw-w64 runtime
+  # linked into xz.exe (mingw-w64-COPYING, D442; getopt_long's
+  # mingw-w64-getopt-LICENSE) (build.sh)
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   # bin/xz is static with no run path (build.sh), and rattler-build's
   # Mach-O relinking needs install_name_tool, which the linux build machine
@@ -79,6 +83,13 @@ tests:
           - ${{ sub }}/licenses/xz/COPYING
           - ${{ sub }}/licenses/xz/COPYING.0BSD
           - ${{ sub }}/bin/xz${{ exe }}
+          # zig's runtime notices (slice13 D442, build.sh): zig's LICENSE
+          # everywhere, the mingw-w64 runtime's on Windows
+          - ${{ sub }}/licenses/xz/zig-LICENSE
+          - if: win
+            then:
+              - ${{ sub }}/licenses/xz/mingw-w64-getopt-LICENSE
+              - ${{ sub }}/licenses/xz/mingw-w64-COPYING
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no shared object or dylib; of the tools only xz (build.sh
         # checks bin/ holds nothing else); no docs, man pages or
