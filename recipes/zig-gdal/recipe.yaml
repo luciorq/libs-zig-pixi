@@ -77,7 +77,8 @@ build:
   # argparse-NOTICE, qhull-COPYING.txt, pg-PostgreSQL-NOTICE,
   # nitf-rpftocfile-NOTICE, swq-3i-NOTICE, zarr-ucs4_utf8-NOTICE,
   # port-cpl_recode-NOTICE, lrucache11-NOTICE, port-cpl_sha256-NOTICE,
-  # alg-gdal_crs-NOTICE, sse2neon-NOTICE
+  # alg-gdal_crs-NOTICE, sse2neon-NOTICE, libdivide-LICENSE.txt,
+  # iris-Veness-NOTICE, CC-BY-3.0.txt
   number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
@@ -175,6 +176,9 @@ tests:
           - ${{ sub }}/licenses/gdal/port-cpl_sha256-NOTICE
           - ${{ sub }}/licenses/gdal/alg-gdal_crs-NOTICE
           - ${{ sub }}/licenses/gdal/sse2neon-NOTICE
+          - ${{ sub }}/licenses/gdal/libdivide-LICENSE.txt
+          - ${{ sub }}/licenses/gdal/iris-Veness-NOTICE
+          - ${{ sub }}/licenses/gdal/CC-BY-3.0.txt
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no shared object or dylib; no programs or scripts
         # (BUILD_APPS=OFF, gdal-config)

@@ -60,7 +60,7 @@ build:
   # zig-freetype 2.15, zig-fontconfig 2.18, zig-lcms2 2.20, zig-libxml2
   # 2.15 and zig-librsvg with its fixed .pc order (S12-F9)
   # 2 -> 3 (slice13 D437): the notices of coders/mat.c and coders/cut.c
-  # in licenses/imagemagick/
+  # and Magick++'s licence (Magick++-LICENSE) in licenses/imagemagick/
   number: 3
   string: zig_${{ hash }}_${{ build_number }}
   script:
@@ -133,6 +133,7 @@ tests:
           - ${{ sub }}/licenses/imagemagick/NOTICE
           - ${{ sub }}/licenses/imagemagick/mat-LICENSE
           - ${{ sub }}/licenses/imagemagick/cut-LICENSE
+          - ${{ sub }}/licenses/imagemagick/Magick++-LICENSE
         # static only (D3): no DLL, shared object or dylib, no import
         # library, no MSVC-named library, no programs (convert, magick,
         # the *-config scripts), no coder modules, no configuration files

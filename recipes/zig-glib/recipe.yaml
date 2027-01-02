@@ -61,7 +61,8 @@ build:
   # 0 -> 1 (slice13 D437): .reuse/dep5 (the CMPH, gnulib and libcharset
   # attributions), under D441 unicode-LICENSE (the recipe's
   # unicode-LICENSE-v3.txt) and, on linux and macOS, the
-  # xdg-user-dir-lookup notice under licenses/glib/
+  # xdg-user-dir-lookup notice under licenses/glib/; also (same build
+  # number, not yet published) glib/valgrind.h's notice
   number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
@@ -132,6 +133,7 @@ tests:
           - ${{ sub }}/licenses/glib/COPYING
           - ${{ sub }}/licenses/glib/reuse-dep5
           - ${{ sub }}/licenses/glib/unicode-LICENSE
+          - ${{ sub }}/licenses/glib/valgrind.h-NOTICE
           - if: not win
             then:
               - ${{ sub }}/licenses/glib/gutilsprivate.c-NOTICE

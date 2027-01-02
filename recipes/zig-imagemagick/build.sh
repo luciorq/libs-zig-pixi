@@ -125,6 +125,16 @@ for c in mat cut; do
   sed -n '14,40p' "$f" > "$c-LICENSE"
   install -Dm644 "$c-LICENSE" "$z/licenses/imagemagick/$c-LICENSE"
 done
+# Magick++ (--with-magick-plus-plus, libMagick++-6.Q16.a) is Bob
+# Friesenhahn's, under its own MIT-style licence in Magick++/LICENSE,
+# which asks for its copyright notice in all copies and which neither
+# LICENSE nor NOTICE carries (slice13 D437); installed whole, and the
+# build fails if its copyright line (2) and last line (23) are not those.
+f=Magick++/LICENSE
+sed -n 2p "$f" | grep -qF 'Copyright 1999 - 2002 Bob Friesenhahn' \
+  && sed -n 23p "$f" | grep -qF 'with Magick++ or the use or other dealings in Magick++.' \
+  || { echo "zig-imagemagick: $f is not the expected Magick++ licence" >&2; exit 1; }
+install -Dm644 "$f" "$z/licenses/imagemagick/Magick++-LICENSE"
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

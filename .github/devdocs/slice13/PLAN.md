@@ -750,6 +750,40 @@ and the COIN-OR versions), SUITESPARSE-D1 a (7.14.1), SMALL-D9 a
   zig-libapparmor's GPL-2.0-only kernel_interface.o against RAppArmor's
   Apache-2.0 for r-zig's binaries (SMALL-F18).
 
+- **S13-F11 (V, 2027-01-01, reported by r-zig-pixi)** r-zig-pixi's
+  notice table (r-zig-pixi wt/feat-public-channel/compat/licences.tsv,
+  its rows for zig-* packages, read against the packages published
+  before this slice) was checked row by row against this slice's
+  recipes and the built packages (b13/s13fix/RESULT.json, each verdict
+  checked a second time). Fixed in this slice, with no further
+  build-number change (all six are rebuilt by D437 already) and rebuilt
+  with tests on all six subdirs: zig-gdal (frmts/iris/irisdataset.cpp's
+  Chris Veness notice and link, CC-BY 3.0, lines 6-7 and 600-617 with
+  guards, as iris-Veness-NOTICE, with the SPDX v3.29.0 CC-BY-3.0 text;
+  third_party/libdivide's LICENSE.txt, used by frmts/vrt/
+  pixelfunctions.cpp and frmts/nitf), zig-mariadb-connector-c
+  (libmariadb's ma_charset.c, ma_loaddata.c, ma_stmt_codec.c,
+  mariadb_stmt.c and ma_password.c carry PHP's mysqlnd code under the
+  PHP License 3.01 or 3.0: php-NOTICE with the five headers and the
+  clause 6 acknowledgment, PHP-3.01 from SPDX v3.29.0), zig-glib
+  (glib/valgrind.h's notice, included by grcbox.c and garcbox.c),
+  zig-imagemagick (Magick++'s LICENSE), zig-poppler (the Boost notice
+  for boost::container::small_vector in Splash), zig-libpq (the Ryu
+  files' BSL-1.0 text). Not applicable, with evidence: zig-gdal's
+  internal libpng (GDAL_USE_PNG_INTERNAL=OFF, no libpng object in
+  libgdal.a), zig-aom's libyuv (built only with CONFIG_TUNE_BUTTERAUGLI,
+  which is off; no yuv object in libaom.a), glib's proxy-libintl on
+  linux, gio/gdbusconnection.c's mention of GPL code, libgit2's
+  openssl_dynamic stubs, libiconv's program sources, libraw's RawSpeed
+  camera data, libssh2's public-domain ChaCha20 and Poly1305, x265's
+  commercial licence offer. Covered already by D437: the other rows
+  (gdal's Qhull, FlatBuffers, libjpeg12, LERC, libtiff, libgeotiff,
+  json-c, giflib, PMTiles; aom's fastfeat, vector, x86inc; arrow's
+  xsimd, RapidJSON, Boost; geos' Ryu; glpk's AMD, COLAMD, MiniSat, zlib;
+  hdf4's mfhdf and XDR; hdf5's LBNL text; netcdf; nlopt's algorithms;
+  pcre2's SLJIT; poppler-data's texts; gsl, libgit2's sha1dc, libidn2,
+  x265, harfbuzz, pango, cairo).
+
 ## Not verified
 
 - MariaDB TLS on win-arm64 (S13-F2 ran it on linux-64, S13-F6 on win-64).

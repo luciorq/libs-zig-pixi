@@ -288,6 +288,16 @@ notice() { # <file> <first line number> <last line number> <expected first line>
 mkdir -p _lic
 notice poppler/UTF.cc 136 160 '// decodeUtf8() and decodeUtf8Table are:' > _lic/UTF.cc-Hoehrmann-NOTICE
 install -Dm644 _lic/UTF.cc-Hoehrmann-NOTICE "$z/licenses/poppler/UTF.cc-Hoehrmann-NOTICE"
+# Boost (ENABLE_BOOST): splash/SplashXPathScanner.h's
+# boost::container::small_vector (Ion Gaztanaga, BSL-1.0) is instantiated
+# into libpoppler.a's Splash objects; its licence text, the build-only
+# boost-src's LICENSE_1_0.txt, ships too (slice13 D437; BSL-1.0 itself
+# does not ask for it with object code only). The build fails if the
+# file's first and last lines are not those of the BSL 1.0.
+[ "$(sed -n 1p boost-src/LICENSE_1_0.txt)" = 'Boost Software License - Version 1.0 - August 17th, 2003' ] \
+  && [ "$(sed -n '$p' boost-src/LICENSE_1_0.txt)" = 'DEALINGS IN THE SOFTWARE.' ] \
+  || { echo "zig-poppler: boost-src/LICENSE_1_0.txt is not the Boost Software License 1.0" >&2; exit 1; }
+install -Dm644 boost-src/LICENSE_1_0.txt "$z/licenses/poppler/boost-LICENSE_1_0.txt"
 if [ -n "${ZIG_POPPLER_EMBED_DATA:-}" ]; then
   install -Dm644 poppler-data-src/COPYING "$z/licenses/poppler/poppler-data-COPYING"
   install -Dm644 poppler-data-src/COPYING.adobe "$z/licenses/poppler/poppler-data-COPYING.adobe"

@@ -279,6 +279,23 @@ install -Dm644 ogr/ogrsf_frmts/flatgeobuf/flatbuffers/LICENSE "${lic}/flatbuffer
 install -Dm644 ogr/ogrsf_frmts/pmtiles/pmtiles/LICENSE "${lic}/pmtiles-LICENSE"
 install -Dm644 third_party/fast_float/LICENSE-MIT "${lic}/fast_float-LICENSE-MIT"
 install -Dm644 alg/internal_libqhull/COPYING.txt "${lic}/qhull-COPYING.txt"
+# libdivide (header-only, third_party/libdivide/libdivide.h, in the VRT
+# pixel functions and the NITF CADRG writer; Zlib OR BSL-1.0) (slice13
+# D437)
+install -Dm644 third_party/libdivide/LICENSE.txt "${lic}/libdivide-LICENSE.txt"
+# The IRIS driver's GeodesicCalculation, ported from Chris Veness's
+# Javascript under CC-BY 3.0, whose terms keep the copyright notice and
+# the link (the file head and the comment above the function) (slice13
+# D437). The tarball has no CC-BY 3.0 text: the recipe's CC-BY-3.0.txt is
+# the SPDX License List v3.29.0 text
+# (https://raw.githubusercontent.com/spdx/license-list-data/v3.29.0/text/CC-BY-3.0.txt,
+# sha256 e6bc9e9c474700b708f568bac9e5a8a9bcb2b1dad53442f5ba449fcb848b8e76).
+{ nt frmts/iris/irisdataset.cpp 6 7 ' *           Portions are adapted from code copyright (C) 2005-2012' ' *           Chris Veness under a CC-BY 3.0 licence'
+  nt frmts/iris/irisdataset.cpp 600 617 '/* The geotransform in Mercator projection must be calculated transforming' '/*       http://www.ngs.noaa.gov/PUBS_LIB/inverse.pdf */'; } > _lic/iris-Veness-NOTICE
+echo "e6bc9e9c474700b708f568bac9e5a8a9bcb2b1dad53442f5ba449fcb848b8e76  ${RECIPE_DIR}/CC-BY-3.0.txt" | sha256sum -c - \
+  || { echo "zig-gdal: the recipe's CC-BY-3.0.txt is not the SPDX v3.29.0 text" >&2; exit 1; }
+install -Dm644 _lic/iris-Veness-NOTICE "${lic}/iris-Veness-NOTICE"
+install -Dm644 "${RECIPE_DIR}/CC-BY-3.0.txt" "${lic}/CC-BY-3.0.txt"
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

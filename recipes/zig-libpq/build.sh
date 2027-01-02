@@ -126,7 +126,22 @@ notice src/port/timingsafe_bcmp.c 8 20 ' * Copyright (c) 2010 Damien Miller.  Al
   notice src/port/getopt_long.c 4 32 ' * Portions Copyright (c) 1987, 1993, 1994' ' * SUCH DAMAGE.'
 } > _lic/port-getopt-NOTICE
 notice src/port/inet_aton.c 14 39 ' * Copyright (c) 1983, 1990, 1993' ' * SUCH DAMAGE.  */' > _lic/port-inet_aton-NOTICE
-for n in port-snprintf port-bsearch_arg sort_template port-pgmkdirp port-inet_net_ntop port-strlcpy port-timingsafe_bcmp port-getopt port-inet_aton; do
+# Ryu (Ulf Adams) in libpgcommon.a: src/common/d2s.c and f2s.c, taken
+# "under the terms of the Boost license (not the Apache license)"; their
+# header notice (d2s.c lines 10-30; f2s.c has the same) names the
+# licence files LICENSE-Boost and LICENSE-Apache, which the tarball does
+# not have (slice13 D437). The recipe's BSL-1.0.txt is the SPDX License
+# List v3.29.0 text
+# (https://raw.githubusercontent.com/spdx/license-list-data/v3.29.0/text/BSL-1.0.txt,
+# sha256 84c6ef3ea9e3254a54d0acf5d3e0c61ae011b8fef7dd6940591cf060e6380a8f).
+cmp -s <(sed -n 10,30p src/common/d2s.c) <(sed -n 10,30p src/common/f2s.c) \
+  || { echo "zig-libpq: src/common/f2s.c lines 10-30 differ from d2s.c's" >&2; exit 1; }
+{
+  notice src/common/d2s.c 10 30 ' * This is a modification of code taken from github.com/ulfjack/ryu under the' ' * KIND, either express or implied.'
+  echo
+  cat "${RECIPE_DIR}/BSL-1.0.txt"
+} > _lic/common-ryu-NOTICE
+for n in port-snprintf port-bsearch_arg sort_template port-pgmkdirp port-inet_net_ntop port-strlcpy port-timingsafe_bcmp port-getopt port-inet_aton common-ryu; do
   install -Dm644 "_lic/${n}-NOTICE" "$p/licenses/libpq/${n}-NOTICE"
 done
 # Unicode License V3 (slice13 D437, D441): libpgcommon.a compiles

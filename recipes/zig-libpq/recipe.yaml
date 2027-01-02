@@ -47,8 +47,10 @@ source:
 
 build:
   # 0 -> 1 (slice13 D437): the libpgport.a notices (port-*-NOTICE,
-  # sort_template-NOTICE) and, under D441, unicode-LICENSE (the recipe's
-  # unicode-LICENSE-v3.txt) under licenses/libpq/ (build.sh)
+  # sort_template-NOTICE), libpgcommon.a's Ryu notice with the BSL-1.0
+  # text (common-ryu-NOTICE, the recipe's BSL-1.0.txt) and, under D441,
+  # unicode-LICENSE (the recipe's unicode-LICENSE-v3.txt) under
+  # licenses/libpq/ (build.sh)
   number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
@@ -108,6 +110,7 @@ tests:
           - ${{ sub }}/licenses/libpq/port-timingsafe_bcmp-NOTICE
           - ${{ sub }}/licenses/libpq/port-getopt-NOTICE
           - ${{ sub }}/licenses/libpq/port-inet_aton-NOTICE
+          - ${{ sub }}/licenses/libpq/common-ryu-NOTICE
           - ${{ sub }}/licenses/libpq/unicode-LICENSE
           - if: not win
             then:

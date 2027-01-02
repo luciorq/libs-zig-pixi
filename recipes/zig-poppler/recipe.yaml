@@ -78,7 +78,8 @@ build:
   # 0: 26.12.0 (slice12, security)
   # 0 -> 1 (slice13 D437): the notices of Bjoern Hoehrmann's UTF-8 decoder
   # and of the compiled-in poppler-data (its licence map, Adobe's
-  # COPYING.adobe) and, under D441, unicode-LICENSE (the recipe's
+  # COPYING.adobe), Boost's LICENSE_1_0.txt (boost-LICENSE_1_0.txt, for
+  # Splash's small_vector) and, under D441, unicode-LICENSE (the recipe's
   # unicode-LICENSE-v3.txt) under licenses/poppler/
   number: 1
   string: zig_${{ hash }}_${{ build_number }}
@@ -149,6 +150,7 @@ tests:
           - ${{ sub }}/licenses/poppler/COPYING
           - ${{ sub }}/licenses/poppler/COPYING3
           - ${{ sub }}/licenses/poppler/UTF.cc-Hoehrmann-NOTICE
+          - ${{ sub }}/licenses/poppler/boost-LICENSE_1_0.txt
           - ${{ sub }}/licenses/poppler/unicode-LICENSE
           - if: embed_data
             then:

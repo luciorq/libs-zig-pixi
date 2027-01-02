@@ -240,7 +240,42 @@ notice libmariadb/mariadb_dyncol.c 1 27 '/* Copyright (c) 2011,2013  Monty Progr
   echo
   notice plugins/auth/sspi_client.c 1 26 '/* Copyright (c) 2015, Shuang Qiu, Robbie Harwood,' 'POSSIBILITY OF SUCH DAMAGE.'
 } > _lic/auth_gssapi-NOTICE
-for n in ma_dtoa mariadb_dyncol auth_gssapi; do
+# PHP's mysqlnd code (slice13 D437): libmariadb/ma_charset.c,
+# ma_loaddata.c, ma_stmt_codec.c and mariadb_stmt.c carry the PHP Group's
+# header ("version 3.01 of the PHP license ... bundled with this package
+# in the file LICENSE"), ma_password.c's my_crypt names the PHP License
+# 3.0 (clause 5 of 3.01: any later version); all five are compiled into
+# the archive.
+# The PHP License requires the copyright notice, its conditions and
+# disclaimer with binary redistribution (clause 2) and the acknowledgment
+# of clause 6 with every redistribution: php-NOTICE holds that
+# acknowledgment and the five headers, PHP-3.01 the licence text, which
+# the tarball does not carry: the recipe's PHP-3.01 is the SPDX License
+# List v3.29.0 text
+# (https://raw.githubusercontent.com/spdx/license-list-data/v3.29.0/text/PHP-3.01.txt,
+# sha256 c288e228ae7ccd27a39a7d4011057c85769a85e5fa38e91e31cec1f5549b1e7e).
+php_first='  | PHP Version 5                                                        |'
+php_last='  |          Ulf Wendel <uwendel@mysql.com>                              |'
+{
+  echo 'This product includes PHP software, freely available from <http://www.php.net/software/>.'
+  echo
+  notice libmariadb/ma_charset.c 28 42 "$php_first" "$php_last"
+  echo
+  notice libmariadb/ma_loaddata.c 25 39 "$php_first" "$php_last"
+  echo
+  notice libmariadb/ma_stmt_codec.c 28 42 "$php_first" "$php_last"
+  echo
+  notice libmariadb/mariadb_stmt.c 29 43 " $php_first" " $php_last"
+  echo
+  notice libmariadb/ma_password.c 88 92 '/* scramble for 4.1 servers' ' */'
+} > _lic/php-NOTICE
+grep -c 'Copyright (c) 2006-2011 The PHP Group' _lic/php-NOTICE | grep -qx 4 \
+  && grep -q 'License: PHP License 3.0' _lic/php-NOTICE \
+  || { echo "zig-mariadb-connector-c: php-NOTICE lacks the PHP Group copyright or ma_password.c's licence line" >&2; exit 1; }
+sed -n 1p "${RECIPE_DIR}/PHP-3.01" | grep -qxF 'The PHP License, version 3.01' \
+  || { echo "zig-mariadb-connector-c: the recipe's PHP-3.01 is not the PHP License 3.01 text" >&2; exit 1; }
+install -Dm644 "${RECIPE_DIR}/PHP-3.01" "$z/licenses/mariadb-connector-c/PHP-3.01"
+for n in ma_dtoa mariadb_dyncol auth_gssapi php; do
   install -Dm644 "_lic/${n}-NOTICE" "$z/licenses/mariadb-connector-c/${n}-NOTICE"
 done
 # LGPL-2.0 (slice13 D437, D439): libmariadb/ma_dtoa.c is under

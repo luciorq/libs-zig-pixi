@@ -164,6 +164,23 @@ case "${target_platform}" in
     sed -n '1,24p' glib/gutilsprivate.c > _lic/gutilsprivate.c-NOTICE
     install -Dm644 _lic/gutilsprivate.c-NOTICE "$z/licenses/glib/gutilsprivate.c-NOTICE" ;;
 esac
+# (slice13 D437) Valgrind's client-request header glib/valgrind.h
+# (Julian Seward 2000-2017, a BSD-style licence for that one file, the
+# terms of bzip2-1.0.6): gvalgrind.h includes it where _MSC_VER is not
+# defined, so on every target here in ghash.c, gerror.c, grcbox.c and
+# gutf8.c (libglib-2.0.a) and gclosure.c, gtype.c and gatomicarray.c
+# (libgobject-2.0.a). Neither LICENSES/ nor .reuse/dep5 holds it; its
+# header comment (lines 1-56) ships. The GPL the comment mentions is the
+# rest of Valgrind, which is not here. The build fails when that range
+# does not start with the expected line, end with '*/' or name Julian
+# Seward.
+[ "$(sed -n '1p' glib/valgrind.h)" = '/* -*- c -*-' ] \
+  && [ "$(sed -n '56p' glib/valgrind.h)" = '*/' ] \
+  && sed -n '1,56p' glib/valgrind.h | grep -F 'Copyright (C) 2000-2017 Julian Seward.' >/dev/null \
+  || { echo "zig-glib: glib/valgrind.h lines 1-56 are not the expected notice" >&2; exit 1; }
+mkdir -p _lic
+sed -n '1,56p' glib/valgrind.h > _lic/valgrind.h-NOTICE
+install -Dm644 _lic/valgrind.h-NOTICE "$z/licenses/glib/valgrind.h-NOTICE"
 # Unicode License V3 (slice13 D437, D441): libglib-2.0.a compiles
 # in the tables gen-unicode-tables.pl generates from Unicode Character
 # Database files (Unicode 17.0.0): glib/gunichartables.h and

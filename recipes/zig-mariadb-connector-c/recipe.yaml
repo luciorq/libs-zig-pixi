@@ -68,7 +68,8 @@ source:
 build:
   # 0 -> 1 (slice13 D437): licenses/mariadb-connector-c/ gets the
   # ma_dtoa, mariadb_dyncol and auth_gssapi notices and LGPL-2.0 (the
-  # recipe's LGPL-2.0, also in about.license_file); PARSEC plugin OFF
+  # recipe's LGPL-2.0, also in about.license_file), php-NOTICE and
+  # PHP-3.01 (the recipe's SPDX text; the mysqlnd code); PARSEC plugin OFF
   # (D439, build.sh; tests/smoke/mariadb-v2.c)
   number: 1
   string: zig_${{ hash }}_${{ build_number }}
@@ -123,6 +124,8 @@ tests:
           - ${{ sub }}/licenses/mariadb-connector-c/mariadb_dyncol-NOTICE
           - ${{ sub }}/licenses/mariadb-connector-c/auth_gssapi-NOTICE
           - ${{ sub }}/licenses/mariadb-connector-c/LGPL-2.0
+          - ${{ sub }}/licenses/mariadb-connector-c/php-NOTICE
+          - ${{ sub }}/licenses/mariadb-connector-c/PHP-3.01
           - if: not win
             then:
               - ${{ sub }}/bin/mariadb_config
