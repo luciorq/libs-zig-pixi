@@ -57,6 +57,31 @@ grep -E '^Requires: +libcrypto,zlib *$' "$pcf" >/dev/null \
   || { echo "zig-libssh2: unexpected Requires in libssh2.pc:" >&2; cat "$pcf" >&2; exit 1; }
 zig-toolchain close-pc "$pcf"
 install -Dm644 COPYING "$z/licenses/libssh2/COPYING"
+# The files in libssh2.a whose notices COPYING does not carry (slice13
+# D437), which exist only in the source files' header comments: the
+# OpenBSD src/blowfish.c, #included by src/bcrypt_pbkdf.c (Niels Provos,
+# BSD-3-Clause; lines 1-33), src/bcrypt_pbkdf.c (Ted Unangst, ISC-style
+# text, SPDX MIT; lines 1-18) and OpenSSH's src/cipher-chachapoly.c
+# (Damien Miller 2013, ISC-style text, SPDX BSD-2-Clause; lines 1-19); and
+# the BSD-3-Clause copyright holders that COPYING does not list:
+# src/agent.c (Daiki Ueno; lines 1-40), src/global.c (Lars Nordin; lines
+# 1-39), src/userauth_kbd_packet.c (Xaver Loppenstedt; lines 1-38) and
+# src/crypto.c (Viktor Szakats; lines 1-4)
+mkdir -p _lic
+for e in 'blowfish:33:5: * Copyright (C) Niels Provos <provos@physnet.uni-hamburg.de>' \
+         'bcrypt_pbkdf:18:3: * Copyright (C) Ted Unangst <tedu@openbsd.org>' \
+         'cipher-chachapoly:19:2: * Copyright (c) 2013 Damien Miller <djm@mindrot.org>' \
+         'agent:40:2: * Copyright (C) Daiki Ueno' \
+         'global:39:1:/* Copyright (C) Lars Nordin <Lars.Nordin@SDlabs.se>' \
+         'userauth_kbd_packet:38:1:/* Copyright (C) Xaver Loppenstedt <xaver@loppenstedt.de>' \
+         'crypto:4:1:/* Copyright (C) Viktor Szakats'; do
+  n=${e%%:*} r=${e#*:}; last=${r%%:*} r=${r#*:}; at=${r%%:*} want=${r#*:}
+  f="src/${n}.c"
+  [ "$(sed -n "${at}p" "$f")" = "$want" ] && [ "$(sed -n "${last}p" "$f")" = ' */' ] \
+    || { echo "zig-libssh2: $f lines 1-${last} are not the expected notice" >&2; exit 1; }
+  sed -n "1,${last}p" "$f" > "_lic/${n}-NOTICE"
+  install -Dm644 "_lic/${n}-NOTICE" "$z/licenses/libssh2/${n}-NOTICE"
+done
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

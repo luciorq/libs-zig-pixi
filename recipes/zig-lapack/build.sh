@@ -89,5 +89,80 @@ cat "$z/lib/pkgconfig/lapack.pc" "$z/lib/pkgconfig/blas.pc"
 
 install -Dm644 lapack-netlib/LICENSE "$z/licenses/lapack/LICENSE"
 install -Dm644 LICENSE "$z/licenses/lapack/LICENSE-OpenBLAS"
+# the notices of the OpenBLAS code in liblapack.a and libblas.a that
+# LICENSE-OpenBLAS (the OpenBLAS Project's BSD-3-Clause) does not cover
+# (slice13 D437): GotoBLAS2, whose driver/, interface/ and kernel/ sources
+# carry "Copyright 2009, 2010 The University of Texas at Austin"
+# (BSD-2-Clause, GotoBLAS_00License.txt); Martin Koehler's
+# driver/others/openblas_get_parallel.c (BSD-3-Clause); Arm Ltd's dot
+# kernels kernel/arm64/dot.c, dot_kernel_asimd.c (the same notice as dot.c)
+# and dot_kernel_sve.c (BSD-3-Clause; aarch64 only); and Qualcomm's SME
+# direct kernels (kernel/arm64/*_sme1.c, sgemm_direct_sme1_*.S; ARMV9SME,
+# aarch64 only, not win-arm64: NO_SME=1), whose headers carry only their
+# copyright line and "SPDX-License-Identifier: BSD-3-Clause-Clear":
+# Qualcomm's notice is those two lines of each file (slice13 D443: no
+# file of the OpenBLAS tarball, nor of OpenBLAS's develop branch on
+# 2026-12-31, has a BSD-3-Clause-Clear text with Qualcomm's name; the
+# SPDX template text, with its [Owner Organization] placeholders, is not
+# shipped as is), followed by the licence's text: the recipe's
+# BSD-3-Clause-Clear.txt is text/BSD-3-Clause-Clear.txt of SPDX's
+# license-list-data v3.29.0
+# (https://raw.githubusercontent.com/spdx/license-list-data/v3.29.0/text/BSD-3-Clause-Clear.txt,
+# sha256 4495ed59005765e600a16457dc52a2d39757dbfeae081e68b59fe7c177c78589);
+# its template owner lines (3-4) are left out and [Owner Organization]
+# reads as the copyright holders above (D443). The Arm and Qualcomm
+# notices are installed on every subdir (one file list), though their
+# code is compiled only on the aarch64 subdirs (D443).
+# notice <file> <a> <b> <line a> <line b>: lines a-b of <file>, headed by
+# the file name, after checking lines a and b (a moved header stops the
+# build)
+notice() {
+  [ "$(sed -n "$2p" "$1")" = "$4" ] && [ "$(sed -n "$3p" "$1")" = "$5" ] \
+    || { echo "zig-lapack: $1 lines $2-$3 are not the expected notice" >&2; exit 1; }
+  printf '%s, lines %s-%s:\n' "$1" "$2" "$3"
+  sed -n "$2,$3p" "$1"
+}
+mkdir -p _lic
+notice driver/others/openblas_get_parallel.c 2 29 'Copyright (c) 2013 Martin Koehler, grisuthedragon@users.github.com' 'USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.' > _lic/openblas_get_parallel-LICENSE
+cmp -s <(sed -n '1,27p' kernel/arm64/dot.c) <(sed -n '1,27p' kernel/arm64/dot_kernel_asimd.c) \
+  || { echo "zig-lapack: kernel/arm64/dot_kernel_asimd.c no longer has dot.c's notice" >&2; exit 1; }
+{
+  echo "(kernel/arm64/dot_kernel_asimd.c has the notice of kernel/arm64/dot.c)"
+  notice kernel/arm64/dot.c 2 26 'Copyright (c) 2017, The OpenBLAS Project' 'USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.'
+  echo
+  notice kernel/arm64/dot_kernel_sve.c 2 26 'Copyright (c) 2023, The OpenBLAS Project' 'THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.'
+} > _lic/arm64-dot-LICENSE
+[ "$(grep -c '^Copyright (c) 2022, Arm Ltd$' _lic/arm64-dot-LICENSE)" = 2 ] \
+  || { echo "zig-lapack: arm64-dot-LICENSE lacks the Arm Ltd copyright lines" >&2; exit 1; }
+sme="kernel/arm64/sgemm_direct_arm64_sme1.c kernel/arm64/sgemm_direct_alpha_beta_arm64_sme1.c
+kernel/arm64/sgemm_direct_sme1_2VLx2VL.S kernel/arm64/sgemm_direct_sme1_preprocess.S
+kernel/arm64/ssymm_direct_alpha_beta_arm64_sme1.c kernel/arm64/ssyrk_direct_alpha_beta_arm64_sme1.c
+kernel/arm64/ssyr2k_direct_alpha_beta_arm64_sme1.c kernel/arm64/strmm_direct_arm64_sme1.c"
+{
+  for f in $sme; do
+    case "$(sed -n 2p "$f")" in
+      ' Copyright (c) '*'Qualcomm '*) ;;
+      *) echo "zig-lapack: $f line 2 is not a Qualcomm copyright line" >&2; exit 1 ;;
+    esac
+    [ "$(sed -n 3p "$f")" = ' SPDX-License-Identifier: BSD-3-Clause-Clear' ] \
+      || { echo "zig-lapack: $f line 3 is not the BSD-3-Clause-Clear SPDX line" >&2; exit 1; }
+    printf '%s, lines 2-3:\n' "$f"
+    sed -n '2,3p' "$f"
+  done
+  echo
+  echo "The headers above name their licence by its SPDX identifier,"
+  echo "BSD-3-Clause-Clear; OpenBLAS ${PKG_VERSION} has no copy of its text. Its text"
+  echo "(SPDX License List v3.29.0), with [Owner Organization] read as the"
+  echo "copyright holders named above:"
+  echo
+  clear="${RECIPE_DIR}/BSD-3-Clause-Clear.txt"
+  [ "$(sed -n 3p "$clear")" = 'Copyright (c) [xxxx]-[xxxx] [Owner Organization]' ] \
+    || { echo "BSD-3-Clause-Clear.txt line 3 is not the template owner line" >&2; exit 1; }
+  sed -e '3,4d' -e 's/\[Owner Organization\]/the copyright holders named above/' "$clear"
+} > _lic/qualcomm-sme-LICENSE
+install -Dm644 GotoBLAS_00License.txt "$z/licenses/lapack/GotoBLAS_00License.txt"
+for n in openblas_get_parallel-LICENSE arm64-dot-LICENSE qualcomm-sme-LICENSE; do
+  install -Dm644 "_lic/${n}" "$z/licenses/lapack/${n}"
+done
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

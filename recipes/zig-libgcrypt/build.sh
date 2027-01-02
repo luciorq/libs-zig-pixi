@@ -109,6 +109,14 @@ esac
 for f in COPYING.LIB LICENSES; do
   install -Dm644 "$f" "$z/licenses/libgcrypt/$f"
 done
+# Notice of code in libgcrypt.a that LICENSES does not list, which exists
+# only in the source file's header comment (slice13 D437): cipher/idea.c
+# (Werner Koch and g10 Code GmbH, X11-style MIT licence; lines 2-24)
+[ "$(sed -n '2p' cipher/idea.c)" = ' * Copyright 1997, 1998, 1999, 2001 Werner Koch (dd9jn)' ] && [ "$(sed -n '24p' cipher/idea.c)" = ' * in this Software without prior written authorization from Werner Koch.' ] \
+  || { echo "zig-libgcrypt: cipher/idea.c lines 2-24 are not Werner Koch's notice" >&2; exit 1; }
+mkdir -p _lic
+sed -n '2,24p' cipher/idea.c > _lic/idea-NOTICE
+install -Dm644 _lic/idea-NOTICE "$z/licenses/libgcrypt/idea-NOTICE"
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

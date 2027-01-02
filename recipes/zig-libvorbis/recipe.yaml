@@ -1,0 +1,133 @@
+# zig-libvorbis: libvorbis, libvorbisenc and libvorbisfile (the Vorbis
+# audio codec; C), static only, for Windows (win-64, win-arm64), linux
+# (linux-64, linux-aarch64) and macOS (osx-64, osx-arm64), cross-built on
+# linux with zig-toolchain through libvorbis's own CMake build (D1;
+# FFMPEG-D4: not its configure, which picks -ffast-math and -g per host
+# triple), on zig-libogg. Rtools45's version (MXE vorbis.mk 1.3.7). Patch
+# 0001 keeps vorbisenc.o out of the Windows libvorbis.a (FFMPEG-D5). For
+# zig-ffmpeg's libvorbis encoder (CRAN av: Vorbis audio in Matroska, WebM
+# and Ogg; FFMPEG-D2). Installed under the private sub-prefix
+# zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows, slice7 D168):
+# lib/libvorbis.a, lib/libvorbisenc.a, lib/libvorbisfile.a,
+# include/vorbis/{codec,vorbisenc,vorbisfile}.h,
+# lib/pkgconfig/{vorbis,vorbisenc,vorbisfile}.pc (closed, relocatable,
+# Requires ogg and vorbis), lib/cmake/Vorbis/ (VorbisConfig.cmake,
+# relocatable), licenses/libvorbis/.
+context:
+  version: ${{ libvorbis_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+
+package:
+  name: zig-libvorbis
+  version: ${{ version }}
+
+source:
+  # Xiph.Org's release tarball (the sha256 in its SHA256SUMS)
+  - url: https://downloads.xiph.org/releases/vorbis/libvorbis-${{ version }}.tar.xz
+    sha256: b33cc4934322bcbf6efcbacf49e3ca01aadbea4114ec9589d1b1e9d20f72954b
+    patches:
+      # Windows (FFMPEG-D5): vorbisenc.c only in libvorbisenc, the .def
+      # files only for a shared build (upstream adds both on WIN32 for the
+      # DLLs), so no vorbis_encode_* symbol is in two archives; linux and
+      # macOS builds do not change
+      - patches/0001-windows-static-vorbisenc-once.patch
+  # the package test (tests/pkgtest2.zig, tests/smoke/libvorbis.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11, slice8 D250): the default leg sets ZIG_BIN to
+      # upstream zig (the ziglang.org archive, D242); empty (the
+      # conda-forge-zig leg) means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # exact: puts cmake and ninja in the hash (variants.yaml)
+    - cmake ==${{ cmake }}
+    - ninja ==${{ ninja }}
+  host:
+    - zig-libogg
+  run_exports:
+    weak:
+      # libvorbis keeps one ABI (sonames libvorbis.so.0, libvorbisenc.so.2,
+      # libvorbisfile.so.3 through 1.3.x)
+      - ${{ pin_subpackage("zig-libvorbis", upper_bound="x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libvorbis.a
+          - ${{ sub }}/lib/libvorbisenc.a
+          - ${{ sub }}/lib/libvorbisfile.a
+          - ${{ sub }}/include/vorbis/codec.h
+          - ${{ sub }}/include/vorbis/vorbisenc.h
+          - ${{ sub }}/include/vorbis/vorbisfile.h
+          - ${{ sub }}/lib/pkgconfig/vorbis.pc
+          - ${{ sub }}/lib/pkgconfig/vorbisenc.pc
+          - ${{ sub }}/lib/pkgconfig/vorbisfile.pc
+          - ${{ sub }}/lib/cmake/Vorbis/VorbisConfig.cmake
+          - ${{ sub }}/licenses/libvorbis/COPYING
+          - ${{ sub }}/licenses/libvorbis/lpc-LICENSE
+        # static only (D3): no DLL, shared object or dylib, no import
+        # library, no MSVC-named library, no programs, no docs
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+  # tests/pkgtest2.zig (its header says what it checks): vorbisenc.pc and
+  # vorbisfile.pc give -lvorbisenc, -lvorbisfile, -lvorbis and -logg; the
+  # relocated .pc files resolve to existing paths, no absolute prefix in
+  # them, no build path in the archives, no C symbol defined twice (libogg
+  # included), no dllexport directive, and tests/smoke/libvorbis.c links
+  # (and runs where the host has the target's OS and arch: encodes a
+  # second of stereo audio at quality 0.4 and decodes the packets back; on
+  # linux it also links into a shared object). One plain command for bash
+  # (linux) and cmd.exe (Windows).
+  - script:
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lvorbisenc --require -lvorbisfile --require -lvorbis --require -logg ${{ zt }} vorbisenc,vorbisfile zig-libs-tests/smoke/libvorbis.c
+      # the zig that built the package, for the smoke links (slice8
+      # D250): rattler-build test passes no other caller variable
+      secrets:
+        - ZIG_BIN
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/libvorbis.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://xiph.org/vorbis/
+  license: BSD-3-Clause
+  license_file: COPYING
+  summary: libvorbis (Vorbis audio codec with vorbisenc and vorbisfile), static library built with zig (private zig-libs sub-prefix)
+  repository: https://gitlab.xiph.org/xiph/vorbis

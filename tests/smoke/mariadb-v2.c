@@ -9,8 +9,10 @@
    and mysql_real_escape_string. No network; prints OK. The plugins: the
    Windows build also has auth_gssapi_client (SSPI), pvio_npipe and
    pvio_shmem; linux and macOS have no GSSAPI (krb5) and no named pipes
-   or shared memory transport. 3.4 (slice12) also has parsec and the zlib
-   compression plugin. tests/smoke/mariadb.c is the Windows-only
+   or shared memory transport. 3.4 (slice12) also has the zlib
+   compression plugin; its parsec plugin (plugins/auth/parsec.c,
+   GPL-2.0-only) is not built in and must not be found (slice13 D437,
+   D439). tests/smoke/mariadb.c is the Windows-only
    predecessor (published Windows packages carry it, slice7 BRIEF). */
 #include <stdio.h>
 #include <string.h>
@@ -73,7 +75,6 @@ int main(void) {
         {"mysql_clear_password", MYSQL_CLIENT_AUTHENTICATION_PLUGIN},
         {"pvio_socket", MARIADB_CLIENT_PVIO_PLUGIN},
 #if MARIADB_PACKAGE_VERSION_ID >= 30400
-        {"parsec", MYSQL_CLIENT_AUTHENTICATION_PLUGIN},
         {"zlib", MARIADB_CLIENT_COMPRESSION_PLUGIN},
 #endif
 #ifdef _WIN32
@@ -92,6 +93,13 @@ int main(void) {
         } else printf(" %s", p->name);
     }
     printf("\n");
+#if MARIADB_PACKAGE_VERSION_ID >= 30400
+    /* parsec is not built in (slice13 D437, D439): with the plugin
+       directory above it cannot be loaded either */
+    if (mysql_client_find_plugin(m, "parsec", MYSQL_CLIENT_AUTHENTICATION_PLUGIN) != NULL)
+        fail("parsec is built in", NULL);
+    else printf("parsec: not built in\n");
+#endif
 
     /* SSL settings: require TLS, verify the server certificate, TLS 1.2+
        (the CA file does not exist; nothing reads it before a handshake) */

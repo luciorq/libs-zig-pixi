@@ -56,6 +56,24 @@ done
 grep -E '^Requires: *libpcre2-8 *$' "$z/lib/pkgconfig/libpcre2-posix.pc" >/dev/null \
   || { echo "zig-pcre2: libpcre2-posix.pc does not require libpcre2-8" >&2; cat "$z/lib/pkgconfig/libpcre2-posix.pc" >&2; exit 1; }
 install -Dm644 LICENCE.md "$z/licenses/pcre2/LICENCE.md"
+# sljit (slice13 D437), the stack-less JIT compiler (Zoltan Herczeg,
+# BSD-2-Clause), compiled into libpcre2-8.a, libpcre2-16.a and
+# libpcre2-32.a through pcre2_jit_compile.c (-DPCRE2_SUPPORT_JIT=ON):
+# LICENCE.md says deps/sljit has its own LICENSE file
+install -Dm644 deps/sljit/LICENSE "$z/licenses/pcre2/sljit-LICENSE"
+# Unicode License V3 (slice13 D437, D441): src/pcre2_ucd.c, the
+# property tables maint/GenerateUcd.py generates from Unicode Character
+# Database files, is compiled into libpcre2-8.a, libpcre2-16.a and
+# libpcre2-32.a. The tarball holds no Unicode licence text; the recipe's
+# unicode-LICENSE-v3.txt is the "UNICODE LICENSE V3" section of ICU 78.3's
+# LICENSE (lines 1-41, verbatim except the copyright sign, written (c) as the repo's
+# text is ASCII; ICU's sha256
+# 68af68845f9302fdc7f4d903cbdb6f1d376cd97e9c753bff087c35917e7d8831;
+# this file's sha256 044e163f533588434d9f9eb0500beff4718f284a86ece0b982e961990f33690f) from
+# https://github.com/unicode-org/icu/releases/download/release-78.3/icu4c-78.3-sources.tgz
+# (sha256 3a2e7a47604ba702f345878308e6fefeca612ee895cf4a5f222e7955fabfe0c0,
+# zig-icu's source)
+install -Dm644 "${RECIPE_DIR}/unicode-LICENSE-v3.txt" "$z/licenses/pcre2/unicode-LICENSE"
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

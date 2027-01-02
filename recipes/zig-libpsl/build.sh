@@ -94,6 +94,31 @@ grep -E '^Cflags:.* -DPSL_STATIC( |$)' "$pcf" >/dev/null \
   || { echo "zig-libpsl: -DPSL_STATIC missing from libpsl.pc:" >&2; cat "$pcf" >&2; exit 1; }
 install -Dm644 LICENSE "$z/licenses/libpsl/LICENSE"
 install -Dm644 src/LICENSE.chromium "$z/licenses/libpsl/LICENSE.chromium"
+# The built-in list (slice13 D437): list/public_suffix_list.dat, compiled
+# into libpsl.a as the DAFSA (-Dbuiltin=true above), is MPL-2.0. The
+# tarball carries only the list's Exhibit A notice (lines 1-3), not the
+# licence text: the recipe's MPL-2.0, Mozilla's MPL 2.0 plain text from
+# https://www.mozilla.org/media/MPL/2.0/index.815ca599c9df.txt (sha256
+# fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85).
+# public_suffix_list-NOTICE holds that notice and where the list's Source
+# Code Form is (MPL-2.0 section 3.2(a)).
+dat=list/public_suffix_list.dat
+[ "$(sed -n '1p' "$dat")" = '// This Source Code Form is subject to the terms of the Mozilla Public' ] \
+  && [ "$(sed -n '3p' "$dat")" = '// file, You can obtain one at https://mozilla.org/MPL/2.0/.' ] \
+  || { echo "zig-libpsl: $dat lines 1-3 are not the MPL-2.0 notice" >&2; exit 1; }
+mkdir -p _lic
+{
+  sed -n '1,3p' "$dat"
+  echo
+  echo "libpsl.a holds the Public Suffix List above (list/public_suffix_list.dat"
+  echo "of libpsl-${PKG_VERSION}.tar.gz, compiled in as a DAFSA), under the"
+  echo "Mozilla Public License 2.0 (MPL-2.0 in this directory). Its Source Code"
+  echo "Form is that file in the libpsl release:"
+  echo "https://github.com/rockdaboot/libpsl/releases/download/${PKG_VERSION}/libpsl-${PKG_VERSION}.tar.gz"
+  echo "The list's upstream: https://publicsuffix.org/list/public_suffix_list.dat"
+} > _lic/public_suffix_list-NOTICE
+install -Dm644 _lic/public_suffix_list-NOTICE "$z/licenses/libpsl/public_suffix_list-NOTICE"
+install -Dm644 "${RECIPE_DIR}/MPL-2.0" "$z/licenses/libpsl/MPL-2.0"
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

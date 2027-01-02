@@ -33,7 +33,9 @@ source:
 
 build:
   # 0: zstd 1.6.0, a security release (variants.yaml, slice12)
-  number: 0
+  # 0 -> 1 (slice13 D437): libdivsufsort-lite's MIT notice in
+  # licenses/zstd/
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -71,6 +73,7 @@ tests:
           - ${{ sub }}/lib/pkgconfig/libzstd.pc
           - ${{ sub }}/licenses/zstd/LICENSE
           - ${{ sub }}/licenses/zstd/COPYING
+          - ${{ sub }}/licenses/zstd/divsufsort-LICENSE
         # static only (D3): no DLL, no import library, no MSVC-named
         # library (zstd_static.lib), no shared object or dylib, no programs,
         # no man pages

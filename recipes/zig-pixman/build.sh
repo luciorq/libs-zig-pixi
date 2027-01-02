@@ -55,6 +55,68 @@ meson install -C _build --destdir "${ZIG_LIBS_DESTDIR}"
 # TLS fallback in pixman-compiler.h is not compiled.
 zig-toolchain close-pc "${ZIG_LIBS_PREFIX}/lib/pkgconfig/pixman-1.pc"
 install -Dm644 COPYING "${ZIG_LIBS_PREFIX}/licenses/pixman/COPYING"
+# the file notices COPYING does not carry (slice13 D437): COPYING has the
+# MIT text only, while most compiled files (and the installed pixman.h)
+# are under HPND (sell variant, or the X11 variant for The Open Group),
+# whose per-holder name clauses differ: The Open Group and Digital (the
+# region code every pixman-region*.c includes, pixman.h), Keith Packard,
+# SuSE, Red Hat, Lars Knoll & Zack Rusin/Trolltech, Aaron Plattner/NVIDIA,
+# Soren Sandmann, Filip Wasil/Samsung; MIT notices of holders not in
+# COPYING's list (Soren Sandmann Pedersen, pixman-ssse3.c; Filip
+# Wasil/Samsung, pixman-combine-float.h). x86_64 adds the MMX/SSE2 notices
+# (Nicholas Miell, Trolltech; Rodrigo Kumpera, Andre Tupinamba), aarch64
+# the NEON ones (ARM Ltd and Movial, HPND; SCore Corporation, MIT), the
+# code each target compiles (simd above). A header notice is taken by its
+# line range, and the build fails when the range does not start with the
+# expected line, end with ' */' or name the expected holder.
+notice() { # <file> <first line> <last line> <expected first line> <expected holder>
+  [ "$(sed -n "${2}p" "$1")" = "$4" ] \
+    || { echo "zig-pixman: $1 line $2 is not '$4'" >&2; exit 1; }
+  [ "$(sed -n "${3}p" "$1")" = ' */' ] \
+    || { echo "zig-pixman: $1 line $3 is not ' */'" >&2; exit 1; }
+  sed -n "${2},${3}p" "$1" | grep -F "$5" >/dev/null \
+    || { echo "zig-pixman: $1 lines $2-$3 do not name '$5'" >&2; exit 1; }
+  sed -n "${2},${3}p" "$1"
+}
+notices=(
+  "pixman-region.c 1 64 The Open Group"
+  "pixman.c 2 24 SuSE, Inc."
+  "pixman-access.c 1 25 Aaron Plattner, NVIDIA Corporation"
+  "pixman-bits-image.c 1 27 Lars Knoll & Zack Rusin, Trolltech"
+  "pixman-combine32.c 1 23 Lars Knoll & Zack Rusin, Trolltech"
+  "pixman-general.c 1 27 the name of Red Hat not be used"
+  "pixman-edge.c 1 21 2004 Keith Packard"
+  "pixman-trap.c 1 22 member of The XFree86 Project"
+  "pixman-matrix.c 1 21 2008 Keith Packard"
+  "pixman-implementation.c 1 22 2009 Red Hat, Inc."
+  "pixman-region16.c 1 24 Soren Sandmann"
+  "pixman-timer.c 1 20 2007 Red Hat, Inc."
+  "pixman-solid-fill.c 1 22 2009 Soren Sandmann"
+  "pixman-riscv.c 1 22 Filip Wasil, Samsung Electronics"
+  "pixman-combine-float.h 2 27 Filip Wasil, Samsung Electronics"
+)
+case "${ZIG_TOOLCHAIN_TARGET}" in
+  x86_64-*)
+    notices+=(
+      "pixman-mmx.c 1 30 Nicholas Miell"
+      "pixman-sse2.c 1 28 Rodrigo Kumpera"
+      "pixman-ssse3.c 1 25 Soren Sandmann Pedersen"
+    ) ;;
+  aarch64-*)
+    notices+=(
+      "pixman-arm-neon.c 1 27 ARM Ltd, Movial Creative Technologies Oy"
+      "pixman-arma64-neon-asm-bilinear.S 1 25 SCore Corporation"
+    ) ;;
+esac
+mkdir -p _lic
+for e in "${notices[@]}"; do
+  read -r f a b holder <<<"$e"
+  notice "pixman/$f" "$a" "$b" '/*' "$holder" > "_lic/${f}-NOTICE"
+  install -Dm644 "_lic/${f}-NOTICE" "${ZIG_LIBS_PREFIX}/licenses/pixman/${f}-NOTICE"
+done
+# pixman.h: The Open Group/Digital block, then Keith Packard's (lines 46-67)
+notice pixman/pixman.h 1 67 '/***********************************************************' 'Keith Packard' > _lic/pixman.h-NOTICE
+install -Dm644 _lic/pixman.h-NOTICE "${ZIG_LIBS_PREFIX}/licenses/pixman/pixman.h-NOTICE"
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

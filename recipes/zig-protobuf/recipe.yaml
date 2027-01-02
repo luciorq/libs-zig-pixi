@@ -49,7 +49,11 @@ build:
   # 2: the Windows executables linked with -s too (no PDB record; slice8 D233)
   # 4 -> 5 (slice12): rebuilt against zig-abseil 20250127.2 (published
   # _4 pins 20250127.0); protoc carries the fixes
-  number: 5
+  # 5 -> 6 (slice13 D437): licenses/protobuf/abseil-LICENSE for the abseil
+  # code linked into the programs, zig-LICENSE (zig's compiler_rt in the
+  # programs, D442) and, on Windows, mingw-w64-COPYING (the mingw-w64
+  # runtime linked into the .exe files, D442) (build.sh)
+  number: 6
   string: zig_${{ hash }}_${{ build_number }}
   # the executables need no relinking: they load only the C library (no
   # run path, build.sh), and rattler-build's Mach-O relinking needs
@@ -116,6 +120,13 @@ tests:
           - ${{ sub }}/bin/protoc-gen-upb_minitable${{ exe }}
           - ${{ sub }}/licenses/protobuf/LICENSE
           - ${{ sub }}/licenses/protobuf/utf8_range-LICENSE
+          - ${{ sub }}/licenses/protobuf/abseil-LICENSE
+          # zig's runtime notices (slice13 D442, build.sh): zig's LICENSE
+          # everywhere, the mingw-w64 runtime's on Windows
+          - ${{ sub }}/licenses/protobuf/zig-LICENSE
+          - if: win
+            then:
+              - ${{ sub }}/licenses/protobuf/mingw-w64-COPYING
         # static only (D3): no DLL, shared object or dylib, no import
         # library, no MSVC-named library; no versioned executable name
         # (build.sh), nothing in Library/bin or bin (r-zig puts <sub>/bin

@@ -40,7 +40,8 @@ source:
 build:
   # 0 -> 1 (slice12): win-64 nasm objects without a COFF time stamp,
   # through zig-toolchain 0.4.0 _6 (S12-F10)
-  number: 1
+  # 1 -> 2 (slice13 D437): x86inc.asm's ISC notice in licenses/x265/
+  number: 2
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -78,6 +79,7 @@ tests:
           - ${{ sub }}/include/x265_config.h
           - ${{ sub }}/lib/pkgconfig/x265.pc
           - ${{ sub }}/licenses/x265/COPYING
+          - ${{ sub }}/licenses/x265/x86inc-LICENSE
         # static only (D3): no DLL, shared object or dylib, no import
         # library, no MSVC-named library, no programs (the x265 CLI)
         not_exists:

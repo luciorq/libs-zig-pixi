@@ -92,4 +92,93 @@ esac
 zig-toolchain close-pc "$pcf"
 echo "zig-librsvg: librsvg-2.0.pc:"; cat "$pcf"
 install -Dm644 COPYING.LIB "$z/licenses/librsvg/COPYING.LIB"
+
+# The notices of the code in librsvg-2.a besides librsvg's own (slice13
+# D437). The crates: librsvg-c's normal dependency graph for the target
+# (cargo tree; no dev, build or proc-macro crates), on linux-64 and win-64
+# the same set as librsvg-2.a's member crates (129 and 132), under MIT,
+# Apache-2.0, MPL-2.0, Unicode-3.0, BSD-3-Clause, Zlib, 0BSD, Unlicense
+# and their OR groups (licenses/librsvg/crates.txt lists each with its
+# Cargo.toml licence). Each crate's top-level LICENSE*, COPYING*,
+# COPYRIGHT*, NOTICE* and UNLICENSE* files go to
+# licenses/librsvg/crates/<crate>-<version>/; a crate without one fails
+# the build unless listed here: selectors 0.40.0 (MPL-2.0, ships no text)
+# gets cssparser 0.37.0's MPL-2.0 text (the same Servo project), and the
+# macOS-only objc helpers block, malloc_buf, objc-foundation and objc_id
+# (MIT, Steven Sheldon, ship no text) get objc 0.2.7's LICENSE.txt (same
+# author). Also in a crate's directory: regex-syntax's Unicode data
+# licence (src/unicode_tables/LICENSE-UNICODE) and three notices found
+# only in source comments: NeuQuant (Anthony Dekker 1994, permissive,
+# the notice to be kept intact) in color_quant, RapidJSON's Grisu (THL
+# A29 Limited/Tencent and Milo Yip, MIT) ported in dtoa, and Dmitry
+# Vyukov's MPSC queue (BSD-2-Clause) in futures-channel. Rust's standard
+# library (std, core, alloc, compiler_builtins and their crates: MIT OR
+# Apache-2.0, compiler_builtins' compiler-rt Apache-2.0 WITH
+# LLVM-exception): rust's COPYRIGHT-library.html and licence texts from
+# the build env as rust-std-*, and on the gnullvm targets the rust-std
+# tarball's COPYRIGHT, LICENSE-APACHE and LICENSE-MIT.
+lic="$z/licenses/librsvg"
+cargo tree --offline --locked -p librsvg-c --features capi -e normal,no-proc-macro \
+  --target "$rt" --prefix none --format '{p}|{l}' > _crates.raw
+sed 's/ (\*)$//' _crates.raw | LC_ALL=C sort -u > _crates.txt
+printf '# crate\tversion\tlicence (Cargo.toml)\tnote\n' > _crates.list
+nc=0
+while IFS='|' read -r p l; do
+  case "$p" in
+    # librsvg's own packages (COPYING.LIB), printed with their path
+    "librsvg v${PKG_VERSION} ("*|"librsvg-c v${PKG_VERSION} ("*) continue ;;
+    *" ("*) echo "zig-librsvg: cargo tree: $p is not a vendored crate" >&2; exit 1 ;;
+  esac
+  c=${p%% *}; ver=${p#"$c" v}; d="$vendor/$c-$ver"; out="$lic/crates/$c-$ver"
+  [ -d "$d" ] || { echo "zig-librsvg: cargo tree names $c $ver, not in $vendor" >&2; exit 1; }
+  n=0; note=
+  while IFS= read -r f; do
+    install -Dm644 "$f" "$out/${f##*/}"; n=$((n + 1))
+  done < <(find "$d" -maxdepth 1 -type f \( -iname 'licen[cs]e*' -o -iname 'copying*' \
+    -o -iname 'copyright*' -o -iname 'notice*' -o -iname 'unlicense*' \) | LC_ALL=C sort)
+  if [ "$n" = 0 ]; then
+    case "$c-$ver" in
+      selectors-0.40.0) donor=cssparser-0.37.0/LICENSE; want='license = "MPL-2.0"'; first='Mozilla Public License Version 2.0' ;;
+      block-0.1.6|malloc_buf-0.0.6|objc-foundation-0.1.1|objc_id-0.1.1)
+        donor=objc-0.2.7/LICENSE.txt; want='license = "MIT"'; first='Copyright (c) Steven Sheldon'
+        grep -qxF 'authors = ["Steven Sheldon"]' "$d/Cargo.toml" || { echo "zig-librsvg: $c $ver: authors are not Steven Sheldon" >&2; exit 1; } ;;
+      *) echo "zig-librsvg: $c $ver has no licence file" >&2; exit 1 ;;
+    esac
+    grep -qxF "$want" "$d/Cargo.toml" || { echo "zig-librsvg: $c $ver: Cargo.toml has no '$want'" >&2; exit 1; }
+    grep -qF "$first" "$vendor/$donor" || { echo "zig-librsvg: $donor has no '$first'" >&2; exit 1; }
+    install -Dm644 "$vendor/$donor" "$out/${donor##*/}"; note="text from $donor (the crate ships none)"
+  fi
+  printf '%s\t%s\t%s\t%s\n' "$c" "$ver" "$l" "$note" >> _crates.list
+  nc=$((nc + 1))
+done < _crates.txt
+[ "$nc" -gt 0 ] || { echo "zig-librsvg: cargo tree listed no crate" >&2; exit 1; }
+install -Dm644 _crates.list "$lic/crates.txt"
+echo "zig-librsvg: $nc crates' licence files in $lic/crates"
+# nt <file> <first> <last> <text in first> <text in last>: lines
+# first-last of a vendored file after a "==> file (lines a-b) <==" line;
+# fails unless the two boundary lines hold the given texts
+nt() {
+  case "$(sed -n "${2}p" "$1")" in *"$4"*) ;; *) echo "zig-librsvg: $1:$2 does not hold '$4'" >&2; exit 1 ;; esac
+  case "$(sed -n "${3}p" "$1")" in *"$5"*) ;; *) echo "zig-librsvg: $1:$3 does not hold '$5'" >&2; exit 1 ;; esac
+  printf '==> %s (lines %s-%s) <==\n' "${1#"$vendor"/}" "$2" "$3"; sed -n "${2},${3}p" "$1"
+}
+mkdir -p _lic
+nt "$vendor/color_quant-1.1.0/src/lib.rs" 31 49 'NeuQuant Neural-Net Quantization Algorithm' 'that this copyright notice remain intact.' > _lic/NeuQuant-NOTICE
+nt "$vendor/dtoa-1.0.11/src/diyfp.rs" 9 27 'The C++ implementation preserved here in comments is licensed as follows:' '// the License.' > _lic/RapidJSON-NOTICE
+nt "$vendor/futures-channel-0.3.34/src/mpsc/queue.rs" 1 26 'Copyright (c) 2010-2011 Dmitry Vyukov' ' */' > _lic/mpsc-queue-NOTICE
+install -Dm644 _lic/NeuQuant-NOTICE "$lic/crates/color_quant-1.1.0/NeuQuant-NOTICE"
+install -Dm644 _lic/RapidJSON-NOTICE "$lic/crates/dtoa-1.0.11/RapidJSON-NOTICE"
+install -Dm644 _lic/mpsc-queue-NOTICE "$lic/crates/futures-channel-0.3.34/mpsc-queue-NOTICE"
+install -Dm644 "$vendor/regex-syntax-0.8.12/src/unicode_tables/LICENSE-UNICODE" \
+  "$lic/crates/regex-syntax-0.8.12/src-unicode_tables-LICENSE-UNICODE"
+# Rust's standard library
+rdoc="$sysroot/share/doc/rust"
+install -Dm644 "$rdoc/COPYRIGHT-library.html" "$lic/rust-std-COPYRIGHT-library.html"
+for f in "$rdoc"/licenses/*.txt; do install -Dm644 "$f" "$lic/rust-std-licenses/${f##*/}"; done
+for f in Apache-2.0 MIT LLVM-exception; do
+  [ -f "$lic/rust-std-licenses/$f.txt" ] || { echo "zig-librsvg: no $f.txt in $rdoc/licenses" >&2; exit 1; }
+done
+if [ -d rust-std ]; then
+  for f in COPYRIGHT LICENSE-APACHE LICENSE-MIT; do install -Dm644 "rust-std/$f" "$lic/rust-std-$f"; done
+fi
 zig-toolchain provenance

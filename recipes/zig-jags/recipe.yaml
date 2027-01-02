@@ -1,0 +1,288 @@
+# zig-jags: JAGS (Just Another Gibbs Sampler), the library rjags and
+# runjags link, static, for Windows (win-64, win-arm64), linux (linux-64,
+# linux-aarch64) and macOS (osx-64, osx-arm64), cross-built on linux with
+# zig-toolchain through JAGS's own autotools configure (D1), run by
+# `zig-toolchain configure` (slice2 D104), on zig-lapack (BLAS and LAPACK,
+# slice11 D328) (slice13 JAGS-D1 to JAGS-D7). JAGS 5.0.3, the release
+# rjags 5-6 requires (JAGS >= 5.0.0); Rtools45 ships no JAGS. No Fortran
+# compiler (patches 0001, 0002: the BLAS and LAPACK wrappers in C++,
+# JAGS-D3), no OpenMP. The jags terminal program too, which runjags'
+# run.jags() looks for (JAGS-D4, JAGS-F6).
+#
+# One libjags.a (JAGS-D1): libjags, the eight modules (basemod, bugs, diag,
+# dic, glm, lecuyer, mix, msm) and libjrmath in one archive; patch 0003
+# makes a program that uses the Console link every module, whose static
+# module objects register it at start-up, so Console::loadModule() finds
+# it without loading a shared object. rjags links the archive into its own
+# shared object, one JAGS and one libc++ in it (a shared libjags with
+# zig's static libc++ in every DSO crashes rjags, slice8 S8-F8). rjags
+# still dyn.loads <moddir>/<module>.so before it asks for a module: the
+# package installs a stub shared object (no code) under each name
+# (JAGS-D2), an exception to CONTRACT 2's "static archives only" next to
+# zig-openblas's and zig-onetbb's. A package that builds its own JAGS
+# module (runjags, RoBMA, ...) links its own copy of libjags, where rjags
+# does not see the module (JAGS-F5).
+#
+# Installed under the private sub-prefix zig-libs/<dir>/ (D2;
+# Library/zig-libs/ on Windows, slice7 D168):
+# - linux and macOS, JAGS's own layout: include/JAGS/ (Console.h,
+#   version.h, JRmath.h and the library's headers), lib/libjags.a,
+#   lib/libjrmath.a, lib/JAGS/modules-5/<module>.so (stubs),
+#   lib/pkgconfig/jags.pc, bin/jags (the terminal program);
+# - Windows, the JAGS installer's layout under JAGS/ (rjags' JAGS_ROOT and
+#   JAGS_HOME, JAGS-D6): JAGS/include/ (flat), JAGS/<r_arch>/bin/libjags-5.a
+#   and libjrmath-0.a, JAGS/<r_arch>/bin/libjags-5.dll and
+#   JAGS/<r_arch>/modules/<module>.dll (stubs),
+#   JAGS/<r_arch>/bin/jags-terminal.exe and jags.bat (the terminal
+#   program), where <r_arch> is x64/ on win-64 and empty on win-arm64 (R's
+#   .Platform$r_arch);
+#   lib/pkgconfig/jags.pc names those files;
+# jags.pc closed and relocatable (Requires: lapack; -lc++), licenses/jags/.
+context:
+  version: ${{ jags_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # the Windows JAGS root's architecture directory (JAGS-D6): R's
+  # .Platform$r_arch, x64 on x86_64 Windows, empty on aarch64
+  wroot: ${{ "JAGS/x64" if target_platform == "win-64" else "JAGS" }}
+  # the archive jags.pc names: -ljags on linux and macOS, -ljags-5 (the
+  # name rjags' Makevars.win links) on Windows
+  jagslib: ${{ "jags-5" if target_platform in ["win-64", "win-arm64"] else "jags" }}
+
+package:
+  name: zig-jags
+  version: ${{ version }}
+
+source:
+  # the release tarball (configure generated); sha256 as computed on
+  # download, whose sha1 and md5 are the ones SourceForge's file list
+  # gives
+  - url: https://downloads.sourceforge.net/project/mcmc-jags/JAGS/5.x/Source/JAGS-${{ version }}.tar.gz
+    sha256: 008af6ef47bc0e4407fc038f25f77dcb8c2fc561f93cd566f0a7411eab5f00a2
+    patches:
+      # the BLAS and LAPACK wrappers in C++ (JAGS-D3), with the Windows
+      # -defaultlib:liblapack.a directive (JAGS-D5)
+      - patches/0001-blas-lapack-wrappers-in-cxx.patch
+      # AMD without its unused Fortran sources (JAGS-D3)
+      - patches/0002-amd-without-fortran.patch
+      # the modules of a static libjags (JAGS-D1)
+      - patches/0003-static-modules.patch
+      # the jags terminal program on the static modules (JAGS-D4)
+      - patches/0004-terminal-static-modules.patch
+  # the package test (tests/pkgtest2.zig, tests/smoke/jags.cpp), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  # the module stubs (JAGS-D2) need no prefix patching (no run path,
+  # @rpath install names), and rattler-build would run install_name_tool
+  # on them, which the linux build host lacks (as zig-onetbb)
+  dynamic_linking:
+    binary_relocation: false
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11, slice8 D250): the default leg sets ZIG_BIN to
+      # upstream zig (the ziglang.org archive, D242); empty (the
+      # conda-forge-zig leg) means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # configure and make; exact: puts make and llvm_tools in the hash
+    # (variants.yaml). llvm-nm is libtool's NM (zig-toolchain configure)
+    # and checks libjags.a's modules
+    - make ==${{ make }}
+    - llvm-tools ==${{ llvm_tools }}
+    # configure's PKG_PROG_PKG_CONFIG stops without pkg-config (it
+    # looks for cppunit, the test suite's, which is not built)
+    - pkgconf ==${{ pkgconf }}
+  host:
+    # BLAS and LAPACK (liblapack.a, slice11 D328)
+    - zig-lapack
+  run_exports:
+    weak:
+      # libjags.so.<major> upstream (-version-info <major>:<minor>:0), and
+      # rjags checks only the major version
+      - ${{ pin_subpackage("zig-jags", upper_bound="x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/pkgconfig/jags.pc
+          - ${{ sub }}/licenses/jags/COPYING
+          - ${{ sub }}/licenses/jags/CHOLMOD-Core-License.txt
+          - ${{ sub }}/licenses/jags/COLAMD-colamd.h
+          - ${{ sub }}/licenses/jags/AUTHORS
+          - ${{ sub }}/licenses/jags/AMD-README.txt
+          - ${{ sub }}/licenses/jags/CAMD-README.txt
+          - ${{ sub }}/licenses/jags/CCOLAMD-README.txt
+          - ${{ sub }}/licenses/jags/COLAMD-colamd.c-LICENSE
+          - ${{ sub }}/licenses/jags/MersenneTwister-LICENSE
+          - ${{ sub }}/licenses/jags/RngStream-LICENSE
+          - ${{ sub }}/licenses/jags/matexp-NOTICE
+          - ${{ sub }}/licenses/jags/jrmath-RSS-NOTICES
+          - ${{ sub }}/licenses/jags/EllipticalSlice-NOTICE
+          - ${{ sub }}/licenses/jags/libltdl-COPYING.LIB
+          - ${{ sub }}/licenses/jags/libltdl-LICENSE
+          - ${{ sub }}/licenses/jags/lapack-LICENSE
+          - ${{ sub }}/licenses/jags/lapack-LICENSE-OpenBLAS
+          - ${{ sub }}/licenses/jags/zig-LICENSE
+          - if: win
+            then:
+              - ${{ sub }}/licenses/jags/mingw-w64-COPYING
+              - ${{ sub }}/JAGS/include/Console.h
+              - ${{ sub }}/JAGS/include/version.h
+              - ${{ sub }}/JAGS/include/module/Module.h
+              - ${{ sub }}/${{ wroot }}/bin/libjags-5.a
+              - ${{ sub }}/${{ wroot }}/bin/libjrmath-0.a
+              - ${{ sub }}/${{ wroot }}/bin/libjags-5.dll
+              - ${{ sub }}/${{ wroot }}/modules/basemod.dll
+              - ${{ sub }}/${{ wroot }}/modules/bugs.dll
+              - ${{ sub }}/${{ wroot }}/modules/diag.dll
+              - ${{ sub }}/${{ wroot }}/modules/dic.dll
+              - ${{ sub }}/${{ wroot }}/modules/glm.dll
+              - ${{ sub }}/${{ wroot }}/modules/lecuyer.dll
+              - ${{ sub }}/${{ wroot }}/modules/mix.dll
+              - ${{ sub }}/${{ wroot }}/modules/msm.dll
+              - ${{ sub }}/${{ wroot }}/bin/jags-terminal.exe
+              - ${{ sub }}/${{ wroot }}/bin/jags.bat
+            else:
+              - ${{ sub }}/include/JAGS/Console.h
+              - ${{ sub }}/include/JAGS/version.h
+              - ${{ sub }}/include/JAGS/module/Module.h
+              - ${{ sub }}/lib/libjags.a
+              - ${{ sub }}/lib/libjrmath.a
+              - ${{ sub }}/lib/JAGS/modules-5/basemod.so
+              - ${{ sub }}/lib/JAGS/modules-5/bugs.so
+              - ${{ sub }}/lib/JAGS/modules-5/diag.so
+              - ${{ sub }}/lib/JAGS/modules-5/dic.so
+              - ${{ sub }}/lib/JAGS/modules-5/glm.so
+              - ${{ sub }}/lib/JAGS/modules-5/lecuyer.so
+              - ${{ sub }}/lib/JAGS/modules-5/mix.so
+              - ${{ sub }}/lib/JAGS/modules-5/msm.so
+              - ${{ sub }}/bin/jags
+        # static only (D3) but for the stubs above (JAGS-D2): no import
+        # library, no MSVC-named library, no libtool archive, no shared
+        # libjags or libjrmath (so -ljags finds the archive; exact names:
+        # a glob's * also matches lib/JAGS/modules-5/), no static module
+        # archives, no programs but the terminal (JAGS-D4; not upstream's
+        # jags shell script or libexec/), no manuals
+        not_exists:
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.la"
+          - "**/*.dylib"
+          - "**/libjags*.so*"
+          - "**/libjrmath*.so*"
+          - "**/libjrmath*.dll"
+          - ${{ sub }}/lib/JAGS/modules-5/*.a
+          - ${{ sub }}/libexec/**
+          - ${{ sub }}/share/**
+          - if: win
+            then:
+              - ${{ sub }}/bin/**
+  # tests/pkgtest2.zig (its header says what it checks): jags.pc gives
+  # -ljags (-ljags-5 on Windows) and, through Requires, zig-lapack's
+  # -llapack; the relocated .pc resolves to existing paths, no absolute
+  # prefix in it, no build path in the archives of lib/ (linux and macOS;
+  # Windows has its archives under JAGS/), libc++ symbols only, no C
+  # symbol defined in two archives of the closure (libjags.a and
+  # liblapack.a), no dllexport directive, and tests/smoke/jags.cpp links
+  # with `zig c++` (and runs where the host has the target's OS and arch:
+  # the eight modules found without loading a shared object, a normal
+  # model, a glm logistic regression, dmnorm and dmt, the deviance
+  # monitor, two errors reported through the Console's error stream, and
+  # the stubs loaded by path; on linux it also links into a shared object,
+  # as rjags does). One plain command for bash (linux) and cmd.exe
+  # (Windows).
+  - script:
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -l${{ jagslib }} --require -llapack ${{ zt }} jags zig-libs-tests/smoke/jags.cpp
+      # the zig that built the package, for the smoke links (slice8
+      # D250): rattler-build test passes no other caller variable
+      secrets:
+        - ZIG_BIN
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/jags.cpp
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+  # tests/jags-program.zig (its header says what it checks): the jags
+  # program (JAGS-D4), bin/jags on linux and macOS, jags.bat and
+  # jags-terminal.exe on Windows, with no build path in it or (Windows) in
+  # the archives under JAGS/<r_arch>/bin, which pkgtest2's check of lib/
+  # does not see; run as runjags runs it, on a command file that loads the
+  # glm module (registered in the program, no shared object), compiles a
+  # model from a data file, samples and writes CODA files, where the host
+  # has the subdir's OS and arch (the test runners of all six subdirs;
+  # linked-only elsewhere: the package test above links the same library).
+  # A Zig program, not a bash script: the Windows runner has no bash, and
+  # macOS's BSD wc pads its count (JAGS-F14). One plain command for bash
+  # (linux, macOS) and cmd.exe (Windows).
+  - script:
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/jags-program.zig -- ${{ zt }} ${{ version }}
+    files:
+      source:
+        - zig-libs-tests/jags-program.zig
+    requirements:
+      build:
+        - zig ==${{ zig }}
+
+about:
+  homepage: https://mcmc-jags.sourceforge.io/
+  # JAGS: GPL version 2 (COPYING); its copies of R's nmath (libjrmath) and
+  # CHOLMOD's MatrixOps, Modify and Supernodal modules GPL-2.0-or-later,
+  # CHOLMOD's Core, Check and Cholesky modules (their License.txt), AMD,
+  # CAMD, CCOLAMD (their README.txt, vendored: not in the JAGS tarball)
+  # and COLAMD (colamd.c; colamd.h carries an older permissive notice)
+  # LGPL-2.1-or-later, AMD also BSD-3-Clause (its Doc/License.txt). The
+  # jags program also links JAGS's bundled libltdl (LGPL-2.1-or-later with
+  # libtool's exception) and zig-lapack statically (BSD-3-Clause: LAPACK,
+  # OpenBLAS), whose notices are installed under licenses/jags/ but whose
+  # licence is left out of this expression, as zig-protobuf leaves out
+  # zig-abseil's for protoc (slice13 D437)
+  license: GPL-2.0-only AND GPL-2.0-or-later AND LGPL-2.1-or-later
+  license_file:
+    - COPYING
+    - AUTHORS
+    - libltdl/COPYING.LIB
+    # the AMD, CAMD and CCOLAMD README.txt files of SuiteSparse 4.5.1, in
+    # the recipe dir (build.sh)
+    - AMD-README.txt
+    - CAMD-README.txt
+    - CCOLAMD-README.txt
+    # CHOLMOD's modules (their License.txt) and the LGPL and GPL texts
+    # they name; COLAMD's older notice is in its header
+    - src/lib/SSparse/CHOLMOD/Check/License.txt
+    - src/lib/SSparse/CHOLMOD/Cholesky/License.txt
+    - src/lib/SSparse/CHOLMOD/Core/License.txt
+    - src/lib/SSparse/CHOLMOD/MatrixOps/License.txt
+    - src/lib/SSparse/CHOLMOD/Modify/License.txt
+    - src/lib/SSparse/CHOLMOD/Supernodal/License.txt
+    - src/lib/SSparse/CHOLMOD/Core/lesser.txt
+    - src/lib/SSparse/CHOLMOD/Supernodal/gpl.txt
+    - src/lib/SSparse/COLAMD/Include/colamd.h
+  summary: JAGS (Just Another Gibbs Sampler) with its modules, static library built with zig (private zig-libs sub-prefix)
+  repository: https://sourceforge.net/projects/mcmc-jags/

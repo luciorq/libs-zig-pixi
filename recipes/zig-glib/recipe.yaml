@@ -58,7 +58,12 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  # 0 -> 1 (slice13 D437): .reuse/dep5 (the CMPH, gnulib and libcharset
+  # attributions), under D441 unicode-LICENSE (the recipe's
+  # unicode-LICENSE-v3.txt) and, on linux and macOS, the
+  # xdg-user-dir-lookup notice under licenses/glib/; also (same build
+  # number, not yet published) glib/valgrind.h's notice
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -126,6 +131,12 @@ tests:
           - ${{ sub }}/bin/glib-mkenums
           - ${{ sub }}/bin/glib-genmarshal
           - ${{ sub }}/licenses/glib/COPYING
+          - ${{ sub }}/licenses/glib/reuse-dep5
+          - ${{ sub }}/licenses/glib/unicode-LICENSE
+          - ${{ sub }}/licenses/glib/valgrind.h-NOTICE
+          - if: not win
+            then:
+              - ${{ sub }}/licenses/glib/gutilsprivate.c-NOTICE
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no shared object or dylib; no target programs, no data
         not_exists:

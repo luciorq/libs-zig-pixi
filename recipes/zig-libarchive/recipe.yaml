@@ -53,7 +53,11 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  # 0 -> 1 (slice13 D437): licenses/libarchive/ adds compress-NOTICE,
+  # archive_entry-fflags-NOTICE, archive_umask-NOTICE, arc4random-NOTICE,
+  # xxhash-NOTICE, netbsd-NOTICE and archive_windows-postgresql-NOTICE
+  # (build.sh)
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -102,6 +106,13 @@ tests:
           - ${{ sub }}/include/archive_entry.h
           - ${{ sub }}/lib/pkgconfig/libarchive.pc
           - ${{ sub }}/licenses/libarchive/COPYING
+          - ${{ sub }}/licenses/libarchive/compress-NOTICE
+          - ${{ sub }}/licenses/libarchive/archive_entry-fflags-NOTICE
+          - ${{ sub }}/licenses/libarchive/archive_umask-NOTICE
+          - ${{ sub }}/licenses/libarchive/arc4random-NOTICE
+          - ${{ sub }}/licenses/libarchive/xxhash-NOTICE
+          - ${{ sub }}/licenses/libarchive/netbsd-NOTICE
+          - ${{ sub }}/licenses/libarchive/archive_windows-postgresql-NOTICE
         # static only (D3): no DLL, no import library, no MSVC-named
         # library; no bsdtar/bsdcpio/bsdcat, no man pages, no CMake config
         not_exists:

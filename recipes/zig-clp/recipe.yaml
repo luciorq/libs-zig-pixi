@@ -1,0 +1,147 @@
+# zig-clp: COIN-OR Clp (the simplex LP solver, its C interface and its
+# Osi interface OsiClp), static only, for Windows (win-64, win-arm64),
+# linux (linux-64, linux-aarch64) and macOS (osx-64, osx-arm64),
+# cross-built on linux with zig-toolchain through Clp's own autotools
+# configure (D1), run by `zig-toolchain configure` (slice2 D104), on
+# zig-coinutils and zig-osi (found through their .pc files). 1.17.12, not
+# Rtools45's 1.17.0 (COINOR-D1): the last release of the 1.17 series
+# (2027-01-01; wrong solutions, crashes and leaks in the mini branch and
+# bound, memory errors in simplex, OsiClp, presolve and Idiot; 1.17.11's
+# buffer overflow fix in ClpSimplexOther, Clp PR 279). No AMD, CHOLMOD,
+# MUMPS, WSMP, GLPK, ASL, BLAS or readline, no Aboca (COINOR-D3): Clp's own
+# Cholesky for the barrier method. libc++ as zig links it (slice7 D170 on
+# linux). Installed under the private sub-prefix zig-libs/<dir>/ (D2;
+# Library/zig-libs/ on Windows, slice7 D168): lib/libClp.a,
+# lib/libClpSolver.a, lib/libOsiClp.a, include/coin/Clp*.hpp,
+# include/coin/Clp_C_Interface.h, include/coin/ClpConfig.h,
+# include/coin/OsiClpSolverInterface.hpp, lib/pkgconfig/clp.pc and
+# osi-clp.pc (closed, relocatable: Requires coinutils (clp.pc), clp and osi
+# (osi-clp.pc), -lc++; Cflags -I include/coin and -I include, COINOR-D5),
+# licenses/clp/. Not the clp program (COINOR-D7).
+context:
+  version: ${{ clp_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+
+package:
+  name: zig-clp
+  version: ${{ version }}
+
+source:
+  # GitHub's tag archive (the release assets are binaries only); the
+  # repository commits the generated configure scripts
+  - url: https://github.com/coin-or/Clp/archive/refs/tags/releases/${{ version }}.tar.gz
+    sha256: a518e72619d547ec201939605abf07a6161fcb8b942c9420475d097f32fe90e7
+  # the package test (tests/pkgtest2.zig, tests/smoke/clp.c,
+  # tests/smoke/clp.cpp), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11, slice8 D250): the default leg sets ZIG_BIN to
+      # upstream zig (the ziglang.org archive, D242); empty (the
+      # conda-forge-zig leg) means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # configure and make; exact: puts make, llvm_tools and pkgconf in the
+    # hash (variants.yaml). llvm-nm is libtool's NM (zig-toolchain
+    # configure); pkgconf is configure's PKG_CONFIG (COIN-OR's package
+    # checks find zig-coinutils and zig-osi through their .pc files)
+    - make ==${{ make }}
+    - llvm-tools ==${{ llvm_tools }}
+    - pkgconf ==${{ pkgconf }}
+  host:
+    - zig-coinutils
+    - zig-osi
+  run_exports:
+    weak:
+      # COIN-OR keeps the ABI within a release series (libtool
+      # -version-info 15:12:14, soname libClp.so.1 across 1.17.x)
+      - ${{ pin_subpackage("zig-clp", upper_bound="x.x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libClp.a
+          - ${{ sub }}/lib/libClpSolver.a
+          - ${{ sub }}/lib/libOsiClp.a
+          - ${{ sub }}/include/coin/ClpConfig.h
+          - ${{ sub }}/include/coin/ClpSimplex.hpp
+          - ${{ sub }}/include/coin/Clp_C_Interface.h
+          - ${{ sub }}/include/coin/OsiClpSolverInterface.hpp
+          - ${{ sub }}/lib/pkgconfig/clp.pc
+          - ${{ sub }}/lib/pkgconfig/osi-clp.pc
+          - ${{ sub }}/licenses/clp/LICENSE
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library, no shared object or dylib; no libtool archive, no
+        # programs (clp, COINOR-D7), no docs; no zig-coinutils or zig-osi
+        # file
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
+          - "**/*.la"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+          - ${{ sub }}/lib/libCoinUtils.a
+          - ${{ sub }}/lib/pkgconfig/coinutils.pc
+          - ${{ sub }}/lib/libOsi.a
+          - ${{ sub }}/lib/pkgconfig/osi.pc
+  # tests/pkgtest2.zig (its header says what it checks): clp.pc and
+  # osi-clp.pc name -lClpSolver, -lClp, -lOsiClp and -lc++ and, through
+  # Requires, zig-osi's -lOsi and zig-coinutils' -lCoinUtils; the relocated
+  # .pc files resolve to existing paths, no absolute prefix in them, no
+  # build path in the archives, libc++ only, no C symbol defined in two
+  # archives, no dllexport directive, and tests/smoke/clp.c (Clp's C
+  # interface from C, as CRAN's pcaL1) and tests/smoke/clp.cpp (ClpSimplex
+  # and OsiClpSolverInterface) link (and run where the host has the
+  # target's OS and arch: small LPs with known optima; on linux they also
+  # link into a shared object). One plain command for bash (linux) and
+  # cmd.exe (Windows).
+  - script:
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -lClpSolver --require -lClp --require -lOsiClp --require -lOsi --require -lCoinUtils --require -lc++ --forbid -lstdc++ ${{ zt }} clp,osi-clp zig-libs-tests/smoke/clp.c zig-libs-tests/smoke/clp.cpp
+      # the zig that built the package, for the smoke links (slice8
+      # D250): rattler-build test passes no other caller variable
+      secrets:
+        - ZIG_BIN
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/clp.c
+        - zig-libs-tests/smoke/clp.cpp
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://github.com/coin-or/Clp
+  license: EPL-2.0
+  license_file: LICENSE
+  summary: COIN-OR Clp (simplex LP solver, with its C and Osi interfaces), static libraries built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/coin-or/Clp

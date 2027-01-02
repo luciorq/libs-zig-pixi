@@ -1,0 +1,70 @@
+Raptor 2.0.16's Turtle and TriG parser fails on the second document it
+parses: raptor_turtle_parse_start frees the chunk buffer but keeps the
+`consumed` offset of the previous document, so the next chunk is copied
+after that many uninitialised bytes and the lexer reports a syntax error
+at a garbage character; the error count and the last good line number
+also carry over. librdf keeps one raptor parser per librdf_parser, so a
+second parse with the same parser (CRAN redland's parseFileIntoModel
+with one Parser object) fails. The offsets, line, error count and
+default graph state are reset for each document. The @prefix
+declarations are reset too (the namespace stack is cleared and
+initialised again, as upstream does by moving raptor_namespaces_init
+into parse_start), so a prefix of one document is not defined in the
+next one and a document that uses an undeclared prefix fails
+(REDLAND-D11). Upstream fixed the reuse in commit
+1c7f96759e7b763cf4a0f7921de72d13f665c51c
+(https://github.com/dajobe/raptor/commit/1c7f96759e7b), after 2.0.16, on
+a parser rewritten since; this patch is a reset written for 2.0.16's
+parser, not a backport of that commit; librdf's 1.0.18 release notes
+name the bug. The function is in the grammar's epilogue, which bison
+copies unchanged, so the generated turtle_parser.c gets the same lines
+and bison does not have to run.
+
+--- a/src/turtle_parser.y
++++ b/src/turtle_parser.y
+@@ -1811,6 +1811,21 @@
+     turtle_parser->buffer_length = 0;
+   }
+   
++  /* A previous document leaves its chunk offsets, last good line, error
++   * count and default graph state behind */
++  turtle_parser->consumed = 0U;
++  turtle_parser->processed = 0U;
++  turtle_parser->consumable = 0U;
++  turtle_parser->end_of_buffer = 0U;
++  turtle_parser->lineno_last_good = 0;
++  turtle_parser->error_count = 0;
++  rdf_parser->emitted_default_graph = 0;
++
++  /* and its @prefix declarations: each document starts with none */
++  raptor_namespaces_clear(&turtle_parser->namespaces);
++  if(raptor_namespaces_init(rdf_parser->world, &turtle_parser->namespaces, 0))
++    return 1;
++
+   turtle_parser->lineno = 1;
+ 
+   return 0;
+--- a/src/turtle_parser.c
++++ b/src/turtle_parser.c
+@@ -3720,6 +3720,21 @@
+     turtle_parser->buffer_length = 0;
+   }
+   
++  /* A previous document leaves its chunk offsets, last good line, error
++   * count and default graph state behind */
++  turtle_parser->consumed = 0U;
++  turtle_parser->processed = 0U;
++  turtle_parser->consumable = 0U;
++  turtle_parser->end_of_buffer = 0U;
++  turtle_parser->lineno_last_good = 0;
++  turtle_parser->error_count = 0;
++  rdf_parser->emitted_default_graph = 0;
++
++  /* and its @prefix declarations: each document starts with none */
++  raptor_namespaces_clear(&turtle_parser->namespaces);
++  if(raptor_namespaces_init(rdf_parser->world, &turtle_parser->namespaces, 0))
++    return 1;
++
+   turtle_parser->lineno = 1;
+ 
+   return 0;

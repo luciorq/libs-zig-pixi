@@ -53,7 +53,11 @@ source:
 build:
   # 1 -> 2 (slice12): openblas.pc and openblas_zig.pc without
   # -defaultlib:advapi32 on Windows (S12-F11)
-  number: 2
+  # 2 -> 3 (slice13 D437): the GotoBLAS2, Koehler, Arm and Qualcomm notices
+  # (D443) under licenses/openblas/, zig-LICENSE (zig's compiler_rt in
+  # the shared libopenblas_zig, D442) and, on Windows, mingw-w64-COPYING
+  # (the mingw-w64 runtime start-up code in the DLL, D442) (build.sh)
+  number: 3
   string: zig_${{ hash }}_${{ build_number }}
   # the shared library needs system libraries only: no RPATH (rattler-build
   # would add $ORIGIN/../../../lib) and no prefix in a binary to replace
@@ -101,6 +105,16 @@ tests:
           - ${{ sub }}/lib/pkgconfig/openblas.pc
           - ${{ sub }}/lib/pkgconfig/openblas_zig.pc
           - ${{ sub }}/licenses/openblas/LICENSE
+          - ${{ sub }}/licenses/openblas/GotoBLAS_00License.txt
+          - ${{ sub }}/licenses/openblas/openblas_get_parallel-LICENSE
+          - ${{ sub }}/licenses/openblas/arm64-dot-LICENSE
+          - ${{ sub }}/licenses/openblas/qualcomm-sme-LICENSE
+          # zig's runtime notices (slice13 D442, build.sh): zig's LICENSE
+          # everywhere, the mingw-w64 runtime's on Windows
+          - ${{ sub }}/licenses/openblas/zig-LICENSE
+          - if: win
+            then:
+              - ${{ sub }}/licenses/openblas/mingw-w64-COPYING
         # one shared library by design (CONTRACT); no LAPACK (D297), no
         # MSVC-named library, no debug database, no programs
         not_exists:

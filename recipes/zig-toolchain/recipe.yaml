@@ -84,7 +84,11 @@ build:
   # TimeDateStamp in nasm's COFF objects: win-64 libaom.a and libx265.a
   # differed per build, slice11 S11-F6). A build number: ELF and Mach-O
   # objects are unchanged, and only zig-aom and zig-x265 run nasm.
-  number: 6
+  # 0.4.0 _7 (slice13 D437, D442): share/licenses/zig-toolchain/zig-LICENSE,
+  # Zig's MIT licence (its standard library and compiler_rt are compiled
+  # into bin/zig-toolchain), from the building zig or the recipe's
+  # zig-LICENSE (build.sh), which is also in about.license_file.
+  number: 7
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -129,6 +133,7 @@ tests:
         - lib/zig-toolchain/aarch64-linux-gnu/dso_fini.o
         - lib/zig-toolchain/nasm/nasm
         - share/zig-toolchain/provenance.txt
+        - share/licenses/zig-toolchain/zig-LICENSE
   - script:
       # both triples compile and link a C and a C++ program into PE images
       # of the right machine (checked by the PE header's machine field)
@@ -358,5 +363,8 @@ tests:
 about:
   homepage: https://github.com/luciorq/libs-zig-pixi
   license: MIT
-  license_file: LICENSE
+  license_file:
+    - LICENSE
+    # Zig's licence (slice13 D442), the recipe directory's copy
+    - zig-LICENSE
   summary: Cross toolchain (zig cc wrappers, CMake/meson files) for building Windows, linux and macOS static libraries with zig

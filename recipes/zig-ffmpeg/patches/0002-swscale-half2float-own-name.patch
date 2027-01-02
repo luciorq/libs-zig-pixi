@@ -1,0 +1,32 @@
+zig-libs (slice13 FFMPEG-D11): libswscale's half2float table init under
+its own name. FFmpeg 7.1 compiles libavutil/half2float.c into libavcodec
+(EXR and PHM decoders) and into libswscale (libswscale/half2float.c),
+both defining ff_init_half2float_tables. In the shared libraries the
+symbol is hidden in each; in the static archives it is a global symbol
+defined in two archives of libavfilter.pc's closure (pkgtest2
+--unique-c-symbols), which a link that pulls both members (whole-archive,
+or another symbol added to one of them) rejects as a duplicate.
+libswscale's copy and its one caller (slice.c, through
+swscale_internal.h) become ff_sws_init_half2float_tables; libavcodec is
+unchanged, and so is the code.
+
+--- a/libswscale/half2float.c
++++ b/libswscale/half2float.c
+@@ -16,4 +16,6 @@
+  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
+  */
+ 
++/* zig-libs (FFMPEG-D11): libswscale's copy under its own name */
++#define ff_init_half2float_tables ff_sws_init_half2float_tables
+ #include "libavutil/half2float.c"
+--- a/libswscale/swscale_internal.h
++++ b/libswscale/swscale_internal.h
+@@ -37,6 +37,8 @@
+ #if HAVE_ALTIVEC
+ #include "libavutil/ppc/util_altivec.h"
+ #endif
++/* zig-libs (FFMPEG-D11): libswscale's copy under its own name */
++#define ff_init_half2float_tables ff_sws_init_half2float_tables
+ #include "libavutil/half2float.h"
+ 
+ #define STR(s) AV_TOSTRING(s) // AV_STRINGIFY is too long

@@ -1,0 +1,39 @@
+zig-libs (slice13 COINOR-D16): bzip2 files and the format sniff opened in
+binary mode. CoinFileIO.cpp opens the FILE that BZ2_bzReadOpen and
+BZ2_bzWriteOpen use with "r" and "w"; on Windows that is text mode, so
+writing turns every 0x0a byte of the compressed stream into 0x0d 0x0a
+and reading stops at a 0x1a byte, and a .mps.bz2 written and read back
+fails ("Coin6004E EOF on file", win-arm64 native, 2027-01-01). The
+header sniff in CoinFileInput::create reads the magic bytes in binary
+mode too. POSIX makes "b" a no-op, so linux and macOS are unchanged;
+plain and gzip files are unchanged (gzopen does its own binary I/O).
+
+--- a/CoinUtils/src/CoinFileIO.cpp
++++ b/CoinUtils/src/CoinFileIO.cpp
+@@ -256,7 +256,7 @@
+     int bzError = BZ_OK;
+     readType_ = "bzlib";
+ 
+-    f_ = fopen(fileName.c_str(), "r");
++    f_ = fopen(fileName.c_str(), "rb");
+ 
+     if (f_ != 0)
+       bzf_ = BZ2_bzReadOpen(&bzError, f_, 0, 0, 0, 0);
+@@ -325,7 +325,7 @@
+   unsigned char header[4];
+   size_t count; // So stdin will be plain file
+   if (fileName != "stdin") {
+-    FILE *f = fopen(fileName.c_str(), "r");
++    FILE *f = fopen(fileName.c_str(), "rb");
+ 
+     if (f == 0)
+       throw CoinError("Could not open file for reading!",
+@@ -476,7 +476,7 @@
+   {
+     int bzError = BZ_OK;
+ 
+-    f_ = fopen(fileName.c_str(), "w");
++    f_ = fopen(fileName.c_str(), "wb");
+ 
+     if (f_ != 0)
+       bzf_ = BZ2_bzWriteOpen(&bzError, f_,

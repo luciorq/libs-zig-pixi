@@ -1,0 +1,115 @@
+# zig-libogg: libogg (the Ogg container's bitstream library; C), static
+# only, for Windows (win-64, win-arm64), linux (linux-64, linux-aarch64)
+# and macOS (osx-64, osx-arm64), cross-built on linux with zig-toolchain
+# through libogg's own CMake build (D1; FFMPEG-D4: not its autotools
+# build, as zig-libvorbis). Rtools45's version (MXE ogg.mk 1.3.6). No
+# dependencies. For zig-libvorbis, which zig-ffmpeg's libvorbis encoder
+# uses (CRAN av: Vorbis audio in Matroska, WebM and Ogg; FFMPEG-D2).
+# Installed under the private sub-prefix zig-libs/<dir>/ (D2;
+# Library/zig-libs/ on Windows, slice7 D168): lib/libogg.a,
+# include/ogg/{ogg,os_types,config_types}.h, lib/pkgconfig/ogg.pc (closed,
+# relocatable), lib/cmake/Ogg/ (OggConfig.cmake, relocatable),
+# licenses/libogg/.
+context:
+  version: ${{ libogg_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+
+package:
+  name: zig-libogg
+  version: ${{ version }}
+
+source:
+  # Xiph.Org's release tarball (the sha256 in its SHA256SUMS)
+  - url: https://downloads.xiph.org/releases/ogg/libogg-${{ version }}.tar.xz
+    sha256: 5c8253428e181840cd20d41f3ca16557a9cc04bad4a3d04cce84808677fa1061
+  # the package test (tests/pkgtest2.zig, tests/smoke/libogg.c), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11, slice8 D250): the default leg sets ZIG_BIN to
+      # upstream zig (the ziglang.org archive, D242); empty (the
+      # conda-forge-zig leg) means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # exact: puts cmake and ninja in the hash (variants.yaml)
+    - cmake ==${{ cmake }}
+    - ninja ==${{ ninja }}
+  run_exports:
+    weak:
+      # libogg keeps one ABI (soname libogg.so.0)
+      - ${{ pin_subpackage("zig-libogg", upper_bound="x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libogg.a
+          - ${{ sub }}/include/ogg/ogg.h
+          - ${{ sub }}/include/ogg/os_types.h
+          - ${{ sub }}/include/ogg/config_types.h
+          - ${{ sub }}/lib/pkgconfig/ogg.pc
+          - ${{ sub }}/lib/cmake/Ogg/OggConfig.cmake
+          - ${{ sub }}/licenses/libogg/COPYING
+        # static only (D3): no DLL, shared object or dylib, no import
+        # library, no MSVC-named library, no programs, no docs
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+  # tests/pkgtest2.zig (its header says what it checks): ogg.pc gives
+  # -logg; the relocated .pc resolves to existing paths, no absolute prefix
+  # in it, no build path in the archive, no C symbol defined twice, no
+  # dllexport directive, and tests/smoke/libogg.c links (and runs where the
+  # host has the target's OS and arch: writes three packets into Ogg pages
+  # and reads them back through ogg_sync and the page CRC; on linux it also
+  # links into a shared object). One plain command for bash (linux) and
+  # cmd.exe (Windows).
+  - script:
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -logg ${{ zt }} ogg zig-libs-tests/smoke/libogg.c
+      # the zig that built the package, for the smoke links (slice8
+      # D250): rattler-build test passes no other caller variable
+      secrets:
+        - ZIG_BIN
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/libogg.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://xiph.org/ogg/
+  license: BSD-3-Clause
+  license_file: COPYING
+  summary: libogg (Ogg bitstream library), static library built with zig (private zig-libs sub-prefix)
+  repository: https://gitlab.xiph.org/xiph/ogg

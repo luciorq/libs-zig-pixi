@@ -1,0 +1,194 @@
+# zig-quantlib: QuantLib (the C++ library for quantitative finance), static
+# only, for Windows (win-64, win-arm64), linux (linux-64, linux-aarch64)
+# and macOS (osx-64, osx-arm64), cross-built on linux with zig-toolchain
+# through QuantLib's own CMake build (D1), libc++ as zig links it on every
+# OS (slice7 D170), against zig-boost's headers (QUANTLIB-D8). For CRAN's
+# RQuantLib: its unix configure runs `quantlib-config --cflags --libs
+# --version`, its Makevars.win asks `pkg-config --cflags --libs quantlib`.
+# The library only: no test suite, benchmark, examples or fuzzers
+# (QUANTLIB-D9); QuantLib's CMake defaults otherwise, as Rtools45's MXE
+# quantlib.mk builds it, less OpenMP (zig-libs never provides OpenMP;
+# QUANTLIB-D10). Installed under the private sub-prefix zig-libs/<dir>/
+# (D2; Library/zig-libs/ on Windows, slice7 D168): lib/libQuantLib.a,
+# include/ql/, lib/pkgconfig/quantlib.pc (upstream's, closed and
+# relocatable: -lQuantLib -lc++), bin/quantlib-config on linux and macOS
+# (a POSIX sh script written by the recipe, slice10 D285; QUANTLIB-D11),
+# licenses/quantlib/. No lib/cmake/QuantLib (QUANTLIB-D12).
+context:
+  # QuantLib 1.41, Rtools45 build 6768's (its MXE quantlib.mk; D9,
+  # QUANTLIB-D18): CRAN's Windows RQuantLib builds against it, and
+  # RQuantLib 0.4.29's configure accepts it (1.25 and later)
+  version: ${{ quantlib_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # the host (uname -s, -m) that runs this subdir's programs (the
+  # quantlib-config test links everywhere and runs only there)
+  native: '${{ {"win-64": "", "win-arm64": "", "linux-64": "Linux-x86_64", "linux-aarch64": "Linux-aarch64", "osx-64": "Darwin-x86_64", "osx-arm64": "Darwin-arm64"}[target_platform] }}'
+
+package:
+  name: zig-quantlib
+  version: ${{ version }}
+
+source:
+  # the release tarball (configure and CMake files), the GitHub release
+  # asset; sha256 as computed on download
+  - url: https://github.com/lballabio/QuantLib/releases/download/v${{ version }}/QuantLib-${{ version }}.tar.gz
+    sha256: c5e9a30fce129660932e643647eb9a14e19ec24344d6b813c57c054187b03bdd
+  # the package tests (tests/pkgtest2.zig, tests/smoke/quantlib.cpp), for
+  # tests.files below; the build does not use them
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11, slice8 D250): the default leg sets ZIG_BIN to
+      # upstream zig (the ziglang.org archive, D242); empty (the
+      # conda-forge-zig leg) means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # exact: puts cmake and ninja in the hash (variants.yaml)
+    - cmake ==${{ cmake }}
+    - ninja ==${{ ninja }}
+    # quantlib-config's flags from the closed quantlib.pc (slice10 D285;
+    # exact: in the hash), as zig-gsl's gsl-config
+    - pkgconf ==${{ pkgconf }}
+  host:
+    # QuantLib's headers include Boost (ql/time/date.hpp, boost::shared_ptr
+    # behind ext::shared_ptr): zig-boost's run_exports (x.x) puts the same
+    # Boost release into every env that holds zig-quantlib
+    - zig-boost
+  run_exports:
+    weak:
+      # QuantLib keeps no ABI between releases (each 1.x release changes
+      # classes; fix releases 1.x.y keep it): x.x (QUANTLIB-D14)
+      - ${{ pin_subpackage("zig-quantlib", upper_bound="x.x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libQuantLib.a
+          - ${{ sub }}/include/ql/quantlib.hpp
+          - ${{ sub }}/include/ql/version.hpp
+          - ${{ sub }}/include/ql/config.hpp
+          - ${{ sub }}/include/ql/qldefines.hpp
+          - ${{ sub }}/include/ql/time/calendars/target.hpp
+          - ${{ sub }}/lib/pkgconfig/quantlib.pc
+          - ${{ sub }}/licenses/quantlib/LICENSE.TXT
+          # the notices of the third-party code in the archive (slice13 D437)
+          - ${{ sub }}/licenses/quantlib/jaeckel-NOTICE
+          - ${{ sub }}/licenses/quantlib/minpack-LICENSE
+          - ${{ sub }}/licenses/quantlib/errorfunction-SunPro-NOTICE
+          - ${{ sub }}/licenses/quantlib/mt19937-LICENSE
+          - ${{ sub }}/licenses/quantlib/joe-kuo-LICENSE
+          - ${{ sub }}/licenses/quantlib/boost-multi_index-SGI-HP-NOTICE
+          - ${{ sub }}/licenses/quantlib/boost-LICENSE_1_0.txt
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library, no shared object or dylib; no test suite, benchmark or
+        # example programs, no CMake package config (QUANTLIB-D12), no
+        # docs; bin/ holds only quantlib-config on linux and macOS
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
+          - "**/*.exe"
+          - ${{ sub }}/bin/quantlib-test-suite
+          - ${{ sub }}/bin/quantlib-benchmark
+          - ${{ sub }}/lib/QuantLib/**
+          - ${{ sub }}/lib/cmake/**
+          - ${{ sub }}/share/**
+  # tests/pkgtest2.zig (its header says what it checks): quantlib.pc names
+  # -lQuantLib and the C++ runtime as -lc++; the relocated .pc resolves to
+  # existing paths (zig-boost's headers in the same include/), no absolute
+  # prefix in it, no build path in the archive, the archive uses libc++
+  # (--libcxx) and carries no dllexport directives, and
+  # tests/smoke/quantlib.cpp links through `pkgconf --cflags --libs
+  # quantlib` alone (and runs where the host has the target's OS and arch:
+  # TARGET calendar, Black-Scholes European put against the closed form
+  # and QuantLib's EquityOption value; on linux it also links into a
+  # shared object). One plain command for bash (linux) and cmd.exe
+  # (Windows).
+  - script:
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --no-dllexport --require -lQuantLib --require -lc++ --forbid -lstdc++ ${{ zt }} quantlib zig-libs-tests/smoke/quantlib.cpp
+      # the zig that built the package, for the smoke links (slice8
+      # D250): rattler-build test passes no other caller variable
+      secrets:
+        - ZIG_BIN
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/quantlib.cpp
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+  # bin/quantlib-config (QUANTLIB-D11; linux and macOS), as CRAN's
+  # RQuantLib's configure calls it: --version is the package version,
+  # --prefix the installed sub-prefix, --cflags and --libs name existing
+  # paths under it (no build path), and tests/smoke/quantlib.cpp links
+  # with exactly those flags and runs (the test runs on the subdir's own
+  # OS and arch).
+  - if: not win
+    then:
+      script:
+        interpreter: bash
+        content: |
+          set -euo pipefail
+          c="$PREFIX/${{ sub }}/bin/quantlib-config"
+          for o in --version --prefix --exec-prefix --cflags --libs; do echo "quantlib-config $o: $("$c" $o)"; done
+          [ "$("$c" --version)" = "${{ version }}" ]
+          [ "$("$c" --prefix)" = "$(cd "$PREFIX/${{ sub }}" && pwd -P)" ]
+          for w in $("$c" --cflags) $("$c" --libs); do
+            case "$w" in -I*|-L*) [ -d "${w:2}" ] || { echo "missing: $w"; exit 1; } ;; esac
+          done
+          case " $("$c" --libs) " in *" -lQuantLib "*) ;; *) echo "--libs lacks -lQuantLib"; exit 1 ;; esac
+          if "$c" --bogus 2>/dev/null; then echo "--bogus accepted"; exit 1; fi
+          "${ZIG_BIN:-zig}" c++ -target ${{ zt }} -O2 zig-libs-tests/smoke/quantlib.cpp $("$c" --cflags) $("$c" --libs) -o quantlib-config-smoke
+          if [ "$(uname -s)-$(uname -m)" = "${{ native }}" ]; then
+            ./quantlib-config-smoke | tee out.txt
+            grep -qx OK out.txt
+          else
+            echo "quantlib-config-smoke: linked; not run on $(uname -s)-$(uname -m)"
+          fi
+        secrets:
+          - ZIG_BIN
+      files:
+        source:
+          - zig-libs-tests/smoke/quantlib.cpp
+      requirements:
+        build:
+          - zig ==${{ zig }}
+
+about:
+  homepage: https://www.quantlib.org/
+  # QuantLib's modified BSD licence. LICENSE.TXT names the code QuantLib
+  # includes (Peter Jaeckel's book, Argonne's MINPACK, Joe and Kuo's Sobol
+  # direction numbers) in one line each; their notices, and those of
+  # fdlibm's erf, MT19937, Boost.MultiIndex's SGI/HP red-black tree and
+  # Boost's BSL-1.0, are separate files in licenses/quantlib/ (build.sh,
+  # slice13 D437)
+  license: BSD-3-Clause
+  license_file: LICENSE.TXT
+  summary: QuantLib, static C++ library for quantitative finance built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/lballabio/QuantLib

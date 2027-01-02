@@ -39,7 +39,9 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  # 0 -> 1 (slice13 D437): licenses/c-ares/ adds ares_sortaddrinfo-NOTICE,
+  # inet_ntop-NOTICE and inet_net_pton-NOTICE (build.sh)
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -78,6 +80,9 @@ tests:
           - ${{ sub }}/lib/pkgconfig/libcares.pc
           - ${{ sub }}/lib/cmake/c-ares/c-ares-config.cmake
           - ${{ sub }}/licenses/c-ares/LICENSE.md
+          - ${{ sub }}/licenses/c-ares/ares_sortaddrinfo-NOTICE
+          - ${{ sub }}/licenses/c-ares/inet_ntop-NOTICE
+          - ${{ sub }}/licenses/c-ares/inet_net_pton-NOTICE
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no shared object or dylib, no programs, no docs
         not_exists:

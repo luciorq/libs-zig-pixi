@@ -1,0 +1,20 @@
+librdfa (the RDFa parser compiled into libraptor2) marks its API
+__declspec(dllexport) whenever WIN32 is defined, which clang also
+defines for MinGW targets, so a static libraptor2.a carried -export:
+directives in three objects: a consumer DLL that links it would
+re-export rdfa_* and MinGW's automatic export of the DLL's own symbols
+stops (pkgtest2 --no-dllexport). Not for a static build
+(RAPTOR_STATIC, which build.sh defines on Windows): raptor2.h's own
+RAPTOR_API already does the same.
+
+--- a/librdfa/rdfa.h
++++ b/librdfa/rdfa.h
+@@ -77,7 +77,7 @@
+ #include <libxml/SAX2.h>
+ 
+ /* Activate the stupid Windows DLL exporting mechanism if we're building for Windows */
+-#ifdef WIN32
++#if defined(WIN32) && !defined(RAPTOR_STATIC)
+ #define DLLEXPORT __declspec(dllexport)
+ #else
+ #define DLLEXPORT

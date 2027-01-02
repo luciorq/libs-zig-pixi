@@ -114,6 +114,17 @@ done
 for f in COPYING COPYRIGHT; do
   install -Dm644 "$f" "$z/licenses/fftw/$f"
 done
+# kernel/cycle.h (the cycle counter kernel/timer.c includes, in timer.o
+# of every libfftw3*.a) carries its own MIT notice (Matteo Frigo and MIT),
+# which asks to be kept with copies (slice13 D437): lines 2-22 of its header
+# comment, after checking lines 2 and 22 (a moved header stops the build)
+c=kernel/cycle.h
+[ "$(sed -n 2p "$c")" = ' * Copyright (c) 2003, 2007-14 Matteo Frigo' ] \
+  && [ "$(sed -n 22p "$c")" = ' * WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.' ] \
+  || { echo "zig-fftw: $c lines 2-22 are not its MIT notice" >&2; exit 1; }
+mkdir -p _lic
+{ printf '%s, lines 2-22:\n' "$c"; sed -n '2,22p' "$c"; } > _lic/cycle.h-LICENSE
+install -Dm644 _lic/cycle.h-LICENSE "$z/licenses/fftw/cycle.h-LICENSE"
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

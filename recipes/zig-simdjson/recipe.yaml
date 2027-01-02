@@ -43,7 +43,10 @@ source:
 build:
   # 0: 4.6.11; patch 0002 (SIMDJSON_DEVELOPMENT_CHECKS for Debug only)
   # dropped, upstream since 4.6.8
-  number: 0
+  # 0 -> 1 (slice13 D437): licenses/simdjson/ adds isadetection-NOTICE,
+  # to_chars-NOTICE and string-view-lite-LICENSE_1_0.txt (build.sh; the
+  # BSL-1.0 text is the recipe's LICENSE_1_0.txt)
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -82,6 +85,9 @@ tests:
           - ${{ sub }}/lib/cmake/simdjson/simdjsonTargets.cmake
           - ${{ sub }}/licenses/simdjson/LICENSE
           - ${{ sub }}/licenses/simdjson/LICENSE-MIT
+          - ${{ sub }}/licenses/simdjson/isadetection-NOTICE
+          - ${{ sub }}/licenses/simdjson/to_chars-NOTICE
+          - ${{ sub }}/licenses/simdjson/string-view-lite-LICENSE_1_0.txt
         # static only (D3): no DLL, shared object or dylib, no import
         # library, no MSVC-named library, no programs (tools, tests,
         # benchmarks)

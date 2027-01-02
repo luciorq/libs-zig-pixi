@@ -36,6 +36,15 @@ grep -E '^Requires: absl_absl_check .*absl_synchronization *$' "$pcf" >/dev/null
   || { echo "zig-re2: re2.pc does not require abseil:" >&2; cat "$pcf" >&2; exit 1; }
 zig-toolchain close-pc "$pcf"
 install -Dm644 LICENSE "$z/licenses/re2/LICENSE"
+# util/rune.cc in libre2.a is Rob Pike's and Ken Thompson's Plan 9 UTF
+# code (Lucent Technologies, an MIT-style notice that asks to be included
+# in all copies), which LICENSE does not carry; the notice exists only in
+# the source file's header comment (lines 1-13) (slice13 D437)
+[ "$(sed -n '2p' util/rune.cc)" = ' * The authors of this software are Rob Pike and Ken Thompson.' ] && [ "$(sed -n '13p' util/rune.cc)" = ' */' ] \
+  || { echo "zig-re2: util/rune.cc lines 1-13 are not the Lucent notice" >&2; exit 1; }
+mkdir -p _lic
+sed -n '1,13p' util/rune.cc > _lic/util-rune-NOTICE
+install -Dm644 _lic/util-rune-NOTICE "$z/licenses/re2/util-rune-NOTICE"
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

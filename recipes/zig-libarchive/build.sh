@@ -210,6 +210,48 @@ wantreq="bzip2 iconv libcrypto liblz4 liblzma libxml-2.0 libzstd zlib "
 [ "$req" = "$wantreq" ] \
   || { echo "zig-libarchive: unexpected Requires in libarchive.pc ($req):" >&2; cat "$pcf" >&2; exit 1; }
 install -Dm644 COPYING "$z/licenses/libarchive/COPYING"
+# Notices of code in libarchive.a that COPYING names without its text or
+# does not name, which exist only in the source files' header comments
+# (slice13 D437): the compress(1) LZW code in
+# archive_read_support_filter_compress.c and
+# archive_write_add_filter_compress.c, the BSD file-flags code in
+# archive_entry.c and archive_umask.c (The Regents of the University of
+# California, BSD-3-Clause); OpenBSD arc4random in archive_random.c
+# (David Mazieres, Damien Miller, ISC; compiled where the C library has no
+# arc4random_buf, as glibc 2.17); xxhash.c (Yann Collet, BSD-2-Clause;
+# compiled with lz4); archive_rb.c and archive_pack_dev.c (The NetBSD
+# Foundation, BSD-2-Clause); the PostgreSQL-derived error mapping in
+# archive_windows.c (PostgreSQL Global Development Group and The Regents
+# of the University of California, PostgreSQL licence; Windows only).
+# Every notice is installed on every subdir.
+# notice <file> <a> <b> <line a> <line b>: lines a-b of <file>, headed by
+# the file name, after checking lines a and b (a moved header stops the
+# build)
+notice() {
+  [ "$(sed -n "$2p" "$1")" = "$4" ] && [ "$(sed -n "$3p" "$1")" = "$5" ] \
+    || { echo "zig-libarchive: $1 lines $2-$3 are not the expected notice" >&2; exit 1; }
+  printf '%s, lines %s-%s:\n' "$1" "$2" "$3"
+  sed -n "$2,$3p" "$1"
+}
+mkdir -p _lic
+{
+  notice libarchive/archive_read_support_filter_compress.c 33 62 ' * Copyright (c) 1985, 1986, 1992, 1993' ' * SUCH DAMAGE.'
+  echo
+  notice libarchive/archive_write_add_filter_compress.c 27 56 ' * Copyright (c) 1985, 1986, 1992, 1993' ' * SUCH DAMAGE.'
+} > _lic/compress-NOTICE
+notice libarchive/archive_entry.c 1843 1868 ' * Copyright (c) 1993' ' * SUCH DAMAGE.' > _lic/archive_entry-fflags-NOTICE
+notice libarchive/archive_umask.c 4 32 ' * Copyright (c) 1989, 1993, 1994' ' * SUCH DAMAGE.' > _lic/archive_umask-NOTICE
+notice libarchive/archive_random.c 111 124 ' * Copyright (c) 1996, David Mazieres <dm@uun.org>' ' * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.' > _lic/arc4random-NOTICE
+notice libarchive/xxhash.c 2 27 'xxHash - Fast Hash algorithm' 'OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.' > _lic/xxhash-NOTICE
+{
+  notice libarchive/archive_rb.c 2 27 ' * Copyright (c) 2001 The NetBSD Foundation, Inc.' ' * POSSIBILITY OF SUCH DAMAGE.'
+  echo
+  notice libarchive/archive_pack_dev.c 4 29 ' * Copyright (c) 1998, 2001 The NetBSD Foundation, Inc.' ' * POSSIBILITY OF SUCH DAMAGE.'
+} > _lic/netbsd-NOTICE
+notice libarchive/archive_windows.c 916 954 ' * The following function was modified from PostgreSQL sources and is' 'PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.' > _lic/archive_windows-postgresql-NOTICE
+for n in compress archive_entry-fflags archive_umask arc4random xxhash netbsd archive_windows-postgresql; do
+  install -Dm644 "_lic/${n}-NOTICE" "$z/licenses/libarchive/${n}-NOTICE"
+done
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

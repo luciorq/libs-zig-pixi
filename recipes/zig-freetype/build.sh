@@ -42,6 +42,22 @@ rmdir "$z/lib/cmake" 2>/dev/null || true
 # relocatable and checks no absolute path is left.
 zig-toolchain close-pc "$z/lib/pkgconfig/freetype2.pc"
 install -Dm644 -t "$z/licenses/freetype" LICENSE.TXT docs/FTL.TXT docs/GPLv2.TXT
+# the notices LICENSE.TXT names as differently licensed (slice13 D437), for
+# code in libfreetype.a: the BDF driver (bdf.c: Francesco Zappa Nardelli;
+# Computing Research Labs, New Mexico State University) and the PCF driver
+# (pcf.c: Francesco Zappa Nardelli), MIT (X11-style), in their READMEs'
+# License sections; fthash.c (in ftbase.c; Computing Research Labs,
+# Francesco Zappa Nardelli 2001-2015), the same MIT text, its header
+# comment (lines 9-31). The build fails when that range does not start
+# with '/*', end with ' */' or name Computing Research Labs.
+install -Dm644 src/bdf/README "$z/licenses/freetype/bdf-README"
+install -Dm644 src/pcf/README "$z/licenses/freetype/pcf-README"
+[ "$(sed -n '9p' src/base/fthash.c)" = '/*' ] && [ "$(sed -n '31p' src/base/fthash.c)" = ' */' ] \
+  && sed -n '9,31p' src/base/fthash.c | grep -F 'Computing Research Labs, New Mexico State University' >/dev/null \
+  || { echo "zig-freetype: src/base/fthash.c lines 9-31 are not the expected notice" >&2; exit 1; }
+mkdir -p _lic
+sed -n '9,31p' src/base/fthash.c > _lic/fthash.c-NOTICE
+install -Dm644 _lic/fthash.c-NOTICE "$z/licenses/freetype/fthash.c-NOTICE"
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

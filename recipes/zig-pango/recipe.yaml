@@ -53,7 +53,12 @@ source:
 build:
   # 2 -> 3 (slice12): rebuilt against zig-freetype 2.15, zig-fontconfig
   # 2.18 and zig-harfbuzz 15 (published _2 pins the older series)
-  number: 3
+  # 3 -> 4 (slice13 D437): the notices of the Chromium emoji scanner (with
+  # the Apache-2.0 text), pango-emoji.c's Chromium attribution (with the
+  # recipe's chromium-LICENSE), the ICU script iterator and Tk's colour
+  # parser and, under D441, unicode-LICENSE (the recipe's
+  # unicode-LICENSE-v3.txt) under licenses/pango/
+  number: 4
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -112,6 +117,13 @@ tests:
           - ${{ sub }}/lib/pkgconfig/pangoot.pc
           - ${{ sub }}/lib/pkgconfig/pangocairo.pc
           - ${{ sub }}/licenses/pango/COPYING
+          - ${{ sub }}/licenses/pango/emoji_presentation_scanner-NOTICE
+          - ${{ sub }}/licenses/pango/Apache-2.0.txt
+          - ${{ sub }}/licenses/pango/pango-emoji.c-Chromium-NOTICE
+          - ${{ sub }}/licenses/pango/pango-emoji.c-Chromium-LICENSE
+          - ${{ sub }}/licenses/pango/pango-script.c-ICU-NOTICE
+          - ${{ sub }}/licenses/pango/pango-color.c-Tk-NOTICE
+          - ${{ sub }}/licenses/pango/unicode-LICENSE
           - if: win
             then:
               - ${{ sub }}/lib/libpangowin32-1.0.a

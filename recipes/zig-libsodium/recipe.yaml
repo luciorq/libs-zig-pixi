@@ -34,7 +34,9 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 3
+  # 3 -> 4 (slice13 D437): licenses/libsodium/ adds sha2-pbkdf2-NOTICE
+  # and scrypt-NOTICE (build.sh)
+  number: 4
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -73,6 +75,8 @@ tests:
           - ${{ sub }}/include/sodium/version.h
           - ${{ sub }}/lib/pkgconfig/libsodium.pc
           - ${{ sub }}/licenses/libsodium/LICENSE
+          - ${{ sub }}/licenses/libsodium/sha2-pbkdf2-NOTICE
+          - ${{ sub }}/licenses/libsodium/scrypt-NOTICE
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no libtool archive, no programs
         not_exists:

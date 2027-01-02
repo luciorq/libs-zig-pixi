@@ -1,0 +1,157 @@
+# zig-opencl-icd-loader: the Khronos OpenCL ICD loader (libOpenCL: the
+# OpenCL API that dispatches to the vendor drivers, ICDs, found at run
+# time) with the Khronos OpenCL headers of the same release, static only,
+# for Windows (win-64, win-arm64), linux (linux-64, linux-aarch64) and
+# macOS (osx-64, osx-arm64), cross-built on linux with zig-toolchain
+# through the two projects' own CMake builds. For CRAN's OpenCL and
+# GeneralizedUmatrixGPU (-lOpenCL and <CL/opencl.h> or <CL/cl.h> on linux;
+# on Windows OCL, OCLINC and OCL64LIB name the SDK). One package for
+# headers and loader (SMALL-D1): OpenCL.pc requires OpenCL-Headers, the
+# two repositories release under one tag, and every R consumer of the
+# headers links the loader. macOS gets it too (SMALL-D2): CRAN's packages
+# compile against the SDK's OpenCL framework headers there (<OpenCL/...>)
+# and link the framework (-framework OpenCL), so they use nothing from
+# this package; upstream's include/OpenCL link to CL is not installed,
+# as it would put the Khronos headers before the framework's for
+# <OpenCL/...> (zig-libs is searched first; SMALL-D13). The loader
+# serves ICDs registered under /etc/OpenCL/vendors or OCL_ICD_VENDORS
+# (PoCL, conda-forge's wrapper of Apple's OpenCL) through <CL/...>. On
+# Windows the archive imports from cfgmgr32 and ole32, which zig does not
+# link by default, and advapi32: a link needs -lcfgmgr32 -lole32
+# (OpenCL.pc names them; SMALL-F3, SMALL-F15). zig ships no OpenCL header
+# and no OpenCL import library for any target (SMALL-F1). Installed under
+# the private sub-prefix zig-libs/<dir>/ (D2; Library/zig-libs/ on
+# Windows, slice7 D168): lib/libOpenCL.a, include/CL/*.h,
+# lib/pkgconfig/OpenCL.pc and OpenCL-Headers.pc (closed, relocatable),
+# licenses/opencl-icd-loader/ and licenses/opencl-headers/.
+context:
+  version: ${{ opencl_icd_loader_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # OpenCL.pc's system libraries: -lcfgmgr32, -ladvapi32 and -lole32 on
+  # Windows (build.sh), -ldl (dlopen) and -lpthread (pthread_once) on linux (glibc
+  # 2.17 has both in their own libraries)
+  sysreq: ${{ "--require -lcfgmgr32 --require -ladvapi32 --require -lole32 " if target_platform in ["win-64", "win-arm64"] else ("--require -ldl --require -lpthread " if target_platform in ["linux-64", "linux-aarch64"] else "") }}
+
+package:
+  name: zig-opencl-icd-loader
+  version: ${{ version }}
+
+source:
+  # the release tags' archives (GitHub; the projects publish no other
+  # tarball); sha256 as computed on download, 2026-12-31
+  - url: https://github.com/KhronosGroup/OpenCL-ICD-Loader/archive/refs/tags/v${{ version }}.tar.gz
+    sha256: 0fa722b38637df38b38bb7298bdc3b23c24c78adcf7d0db2112f77d1675c84c1
+  - url: https://github.com/KhronosGroup/OpenCL-Headers/archive/refs/tags/v${{ version }}.tar.gz
+    sha256: b9772a73e67dec655af06ba7f19c6b34f6f6b67f379728b5a44cf07e39eb2184
+    target_directory: opencl-headers
+  # the package test (tests/pkgtest2.zig, tests/smoke/opencl-icd-loader.c),
+  # for tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11, slice8 D250): the default leg sets ZIG_BIN to
+      # upstream zig (the ziglang.org archive, D242); empty (the
+      # conda-forge-zig leg) means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # exact: puts cmake and ninja in the hash (variants.yaml)
+    - cmake ==${{ cmake }}
+    - ninja ==${{ ninja }}
+  run_exports:
+    weak:
+      # libOpenCL.so.1 since OpenCL 1.0; the loader's releases are dated
+      # (<year>.<month>.<day>) and keep that ABI (SMALL-D5). "x" (the
+      # year) keeps the bound every library has (CONTRACT.md 5): a yearly
+      # rebuild point by choice, not an ABI break; no zig-* package
+      # depends on this one
+      - ${{ pin_subpackage("zig-opencl-icd-loader", upper_bound="x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libOpenCL.a
+          - ${{ sub }}/include/CL/cl.h
+          - ${{ sub }}/include/CL/opencl.h
+          - ${{ sub }}/include/CL/cl_ext.h
+          - ${{ sub }}/include/CL/cl_icd.h
+          - ${{ sub }}/include/CL/cl_half.h
+          - ${{ sub }}/include/CL/cl_platform.h
+          - ${{ sub }}/lib/pkgconfig/OpenCL.pc
+          - ${{ sub }}/lib/pkgconfig/OpenCL-Headers.pc
+          - ${{ sub }}/licenses/opencl-icd-loader/LICENSE
+          - ${{ sub }}/licenses/opencl-icd-loader/adapter-NOTICE
+          - ${{ sub }}/licenses/opencl-headers/LICENSE
+        # static only (D3): no DLL, shared object or dylib, no import
+        # library, no MSVC-named library (MinGW's OpenCL.a is renamed), no
+        # programs (cllayerinfo), no CMake package files (SMALL-D4), no
+        # include/OpenCL (SMALL-D13), no share/
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
+          - "**/*.exe"
+          - ${{ sub }}/lib/OpenCL.a
+          - ${{ sub }}/include/OpenCL
+          - ${{ sub }}/include/OpenCL/**
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/lib/cmake/**
+          - ${{ sub }}/share/**
+  # tests/pkgtest2.zig (its header says what it checks): OpenCL.pc gives
+  # -lOpenCL and, through Requires OpenCL-Headers, the include directory;
+  # -lcfgmgr32, -ladvapi32 and -lole32 on Windows, -ldl and -lpthread on linux
+  # (`sysreq`); the
+  # relocated .pc files resolve to existing paths, no absolute prefix in
+  # them, no build path in the archive, no C symbol defined twice in the
+  # closure, no dllexport directive, and tests/smoke/opencl-icd-loader.c
+  # links (and runs where the host has the target's OS and arch: the
+  # headers at OpenCL 3.0, cl_half, the loader without an ICD; on linux it
+  # also links into a shared object). One plain command for bash (linux)
+  # and cmd.exe (Windows).
+  - script:
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --unique-c-symbols --no-dllexport --require -lOpenCL ${{ sysreq }}${{ zt }} OpenCL zig-libs-tests/smoke/opencl-icd-loader.c
+      # the zig that built the package, for the smoke links (slice8
+      # D250): rattler-build test passes no other caller variable
+      secrets:
+        - ZIG_BIN
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/opencl-icd-loader.c
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://github.com/KhronosGroup/OpenCL-ICD-Loader
+  license: Apache-2.0
+  license_file:
+    - LICENSE
+    - opencl-headers/LICENSE
+  summary: Khronos OpenCL ICD loader with the Khronos OpenCL headers, static library built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/KhronosGroup/OpenCL-ICD-Loader

@@ -34,7 +34,9 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 3
+  # 3 -> 4 (slice13 D437): ht_dec.c's notice and the contributors'
+  # copyright lines LICENSE lacks, under licenses/openjpeg/
+  number: 4
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -72,6 +74,8 @@ tests:
           - ${{ sub }}/include/openjpeg-2.5/opj_config.h
           - ${{ sub }}/lib/pkgconfig/libopenjp2.pc
           - ${{ sub }}/licenses/openjpeg/LICENSE
+          - ${{ sub }}/licenses/openjpeg/ht_dec.c-NOTICE
+          - ${{ sub }}/licenses/openjpeg/CONTRIBUTORS-NOTICE
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no shared object or dylib, no codec tools, no CMake
         # config, no man pages or docs

@@ -45,7 +45,9 @@ source:
 build:
   # 3 -> 4 (slice12): rebuilt against zig-zlib 1.4 (published _3 pins
   # zlib <1.4)
-  number: 4
+  # 4 -> 5 (slice13 D437): the notices of the bundled netCDF-2 (UCAR),
+  # Berkeley mpool/queue and Sun XDR code under licenses/hdf4/
+  number: 5
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -92,6 +94,10 @@ tests:
           - ${{ sub }}/lib/pkgconfig/mfhdf.pc
           - ${{ sub }}/licenses/hdf4/COPYING
           - ${{ sub }}/licenses/hdf4/xdr-LICENSE
+          - ${{ sub }}/licenses/hdf4/xdr-NOTICE.h
+          - ${{ sub }}/licenses/hdf4/mfhdf-COPYRIGHT
+          - ${{ sub }}/licenses/hdf4/hdf4_netcdf.h-NOTICE
+          - ${{ sub }}/licenses/hdf4/mcache-LICENSE
         # static only (D3): no DLL, no import library, no MSVC-named
         # library; no libhdf.a (renamed libdf.a), no netcdf.h (netCDF-2
         # API renamed: hdf4_netcdf.h), no private error.h/alloc.h (would

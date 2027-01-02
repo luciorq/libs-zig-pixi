@@ -211,6 +211,21 @@ req=$(sed -n -E 's/^Requires: *//p' "$pcf" | tr ', ' '\n\n' | sed '/^$/d' | sort
   || { echo "zig-libcurl: unexpected Requires in libcurl.pc ($req):" >&2; cat "$pcf" >&2; exit 1; }
 zig-toolchain close-pc "$pcf"
 install -Dm644 COPYING "$z/licenses/libcurl/COPYING"
+# The two BIND files in libcurl.a that are ISC only, not curl, and that
+# COPYING does not name (slice13 D437); their notices exist only in the
+# source files' header comments: lib/curlx/inet_ntop.c (Internet Software
+# Consortium 1996-2022, ISC; lines 1-18) and lib/curlx/inet_pton.c (BIND
+# 4.9.4, Internet Software Consortium, ISC; lines 1-19)
+mkdir -p _lic
+for e in 'inet_ntop:18:2: * Copyright (C) 1996-2022  Internet Software Consortium.' \
+         'inet_pton:19:1:/* This is from the BIND 4.9.4 release, modified to compile by itself */'; do
+  n=${e%%:*} r=${e#*:}; last=${r%%:*} r=${r#*:}; at=${r%%:*} want=${r#*:}
+  f="lib/curlx/${n}.c"
+  [ "$(sed -n "${at}p" "$f")" = "$want" ] && [ "$(sed -n "${last}p" "$f")" = ' */' ] \
+    || { echo "zig-libcurl: $f lines 1-${last} are not the expected ISC notice" >&2; exit 1; }
+  sed -n "1,${last}p" "$f" > "_lic/${n}-NOTICE"
+  install -Dm644 "_lic/${n}-NOTICE" "$z/licenses/libcurl/${n}-NOTICE"
+done
 
 # bin/curl-config on linux and macOS (slice10 D316, as gsl-config, D285):
 # CRAN's RCurl configures only through it (--cflags, --libs, --version).

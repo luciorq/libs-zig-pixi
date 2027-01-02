@@ -128,6 +128,57 @@ grep -E '^Requires:.*freetype2' "$pcf" >/dev/null && grep -E '^Requires:.*expat'
 zig-toolchain close-pc "$pcf"
 cat "$pcf"
 install -Dm644 COPYING "$p/licenses/fontconfig/COPYING"
+# the copyright lines COPYING's holder list lacks (slice13 D437), all under
+# COPYING's HPND text: fcmatrix.c's own notice (Tuomas J. Lukka, with his
+# name in the clause; lines 1-23), the "fontconfig Authors" SPDX headers
+# of fcconffile.c and fcgenericalias.c (lines 1-2), and the holder lines
+# of the fc-lang/*.orth files that fclang.h, compiled into fclang.c, is
+# generated from (Mike FABIAN, Akira TAGOH, Abel Cheung, Parag Nemade,
+# Pravin Satpute, Resat SABIQ, Neskie Manuel, Danis Jacquerye, ...). The
+# build fails when a range does not start with the expected line or a
+# holder is missing.
+notice() { # <file> <first line> <last line> <expected first line>
+  [ "$(sed -n "${2}p" "$1")" = "$4" ] \
+    || { echo "zig-fontconfig: $1 line $2 is not '$4'" >&2; exit 1; }
+  sed -n "${2},${3}p" "$1"
+}
+mkdir -p _lic
+notice src/fcmatrix.c 1 23 '/*' > _lic/fcmatrix.c-NOTICE
+grep -F 'Tuomas J. Lukka' _lic/fcmatrix.c-NOTICE >/dev/null && [ "$(tail -n 1 _lic/fcmatrix.c-NOTICE)" = ' */' ] \
+  || { echo "zig-fontconfig: src/fcmatrix.c lines 1-23 are not the expected notice" >&2; exit 1; }
+{
+  echo "Copyright lines of fontconfig sources under the HPND text in COPYING"
+  echo "that COPYING's holder list does not name."
+  echo
+  echo "src/fcconffile.c:"
+  notice src/fcconffile.c 1 2 '/* Copyright (C) 2025 fontconfig Authors */'
+  echo
+  echo "src/fcgenericalias.c:"
+  notice src/fcgenericalias.c 1 2 '/* Copyright (C) 2026 fontconfig Authors */'
+  echo
+  echo "fc-lang/*.orth (compiled into libfontconfig.a through fclang.h):"
+  grep -h '^# Copyright' fc-lang/*.orth | LC_ALL=C sort -u
+} > _lic/fc-lang-copyright
+for h in 'Mike FABIAN' 'Akira TAGOH' 'Abel Cheung' 'Parag Nemade' 'Pravin Satpute' 'Neskie Manuel' 'Danis Jacquerye' 'fontconfig Authors'; do
+  grep -F "$h" _lic/fc-lang-copyright >/dev/null \
+    || { echo "zig-fontconfig: no '$h' line in fc-lang/*.orth" >&2; exit 1; }
+done
+install -Dm644 _lic/fcmatrix.c-NOTICE "$p/licenses/fontconfig/fcmatrix.c-NOTICE"
+install -Dm644 _lic/fc-lang-copyright "$p/licenses/fontconfig/fc-lang-copyright"
+# Unicode License V3 (slice13 D437, D441): libfontconfig.a
+# compiles in fc-case/fccase.h (in fcstr.c), which fc-case.py generates
+# from the Unicode Character Database file fc-case/CaseFolding.txt
+# (Unicode 17.0.0). The tarball carries only that file's copyright line
+# and terms-of-use pointer (also in COPYING), no Unicode licence text; the
+# recipe's unicode-LICENSE-v3.txt is the "UNICODE LICENSE V3" section of
+# ICU 78.3's LICENSE (lines 1-41, verbatim except the copyright sign, written (c) as the repo's
+# text is ASCII; ICU's sha256
+# 68af68845f9302fdc7f4d903cbdb6f1d376cd97e9c753bff087c35917e7d8831;
+# this file's sha256 044e163f533588434d9f9eb0500beff4718f284a86ece0b982e961990f33690f) from
+# https://github.com/unicode-org/icu/releases/download/release-78.3/icu4c-78.3-sources.tgz
+# (sha256 3a2e7a47604ba702f345878308e6fefeca612ee895cf4a5f222e7955fabfe0c0,
+# zig-icu's source)
+install -Dm644 "${RECIPE_DIR}/unicode-LICENSE-v3.txt" "$p/licenses/fontconfig/unicode-LICENSE"
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

@@ -1,0 +1,40 @@
+zig-libs (slice13 FFMPEG-D14): the aarch64 AC-3 DSP code only in a GPL
+build. libavcodec/aarch64/ac3dsp_init_aarch64.c and ac3dsp_neon.S are
+GPL-2.0-or-later (their headers), but FFmpeg 7.1 builds them under
+CONFIG_AC3DSP and calls ff_ac3dsp_init_aarch64 whatever the licence, so
+an LGPL build for aarch64 contained GPL code. Built and called only when
+CONFIG_GPL (as libavfilter/x86/Makefile does for vf_removegrain.asm);
+an LGPL build keeps ac3dsp.c's C functions.
+
+--- a/libavcodec/aarch64/Makefile
++++ b/libavcodec/aarch64/Makefile
+@@ -1,5 +1,7 @@
+ # subsystems
++ifdef CONFIG_GPL
+ OBJS-$(CONFIG_AC3DSP)                   += aarch64/ac3dsp_init_aarch64.o
++endif
+ OBJS-$(CONFIG_FDCTDSP)                  += aarch64/fdctdsp_init_aarch64.o
+ OBJS-$(CONFIG_FMTCONVERT)               += aarch64/fmtconvert_init.o
+ OBJS-$(CONFIG_H264CHROMA)               += aarch64/h264chroma_init_aarch64.o
+@@ -38,7 +40,9 @@
+ 
+ # subsystems
+ NEON-OBJS-$(CONFIG_AAC_DECODER)         += aarch64/sbrdsp_neon.o
++ifdef CONFIG_GPL
+ NEON-OBJS-$(CONFIG_AC3DSP)              += aarch64/ac3dsp_neon.o
++endif
+ NEON-OBJS-$(CONFIG_FDCTDSP)             += aarch64/fdctdsp_neon.o
+ NEON-OBJS-$(CONFIG_FMTCONVERT)          += aarch64/fmtconvert_neon.o
+ NEON-OBJS-$(CONFIG_H264CHROMA)          += aarch64/h264cmc_neon.o
+--- a/libavcodec/ac3dsp.c
++++ b/libavcodec/ac3dsp.c
+@@ -389,7 +389,8 @@
+     c->downmix               = NULL;
+     c->downmix_fixed         = NULL;
+ 
+-#if ARCH_AARCH64
++#if ARCH_AARCH64 && CONFIG_GPL
++    /* zig-libs (slice13): aarch64/ac3dsp_*.{c,S} are GPL */
+     ff_ac3dsp_init_aarch64(c);
+ #elif ARCH_ARM
+     ff_ac3dsp_init_arm(c);

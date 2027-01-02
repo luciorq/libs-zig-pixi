@@ -4,11 +4,12 @@
 # xml2, and the data stack's hdf5r, ncdf4, RNetCDF; slice 3 protobuf's
 # protolite and RProtoBuf; slice 4 arrow, sodium, jqr, xslt, fftwtools and
 # fftw; slice 5 clustermq, rzmq, archive, RMariaDB, RMySQL, Cairo, unigd,
-# pdftools, and arrow's mimalloc pool): sf, terra, gdalraster, s2, gmp,
-# Rmpfr, igraph, nloptr, units, gsl, RPostgres, png, jpeg, tiff, webp,
-# systemfonts, textshaping, ragg, xml2, hdf5r, ncdf4, RNetCDF, protolite,
-# RProtoBuf, arrow, sodium, jqr, xslt, fftwtools, fftw, clustermq, rzmq,
-# archive, RMariaDB, RMySQL, Cairo, unigd, pdftools.
+# pdftools, and arrow's mimalloc pool; slice 13 QuantLib's RQuantLib and
+# Boost's impARI): sf, terra, gdalraster, s2, gmp, Rmpfr, igraph, nloptr,
+# units, gsl, RPostgres, png, jpeg, tiff, webp, systemfonts, textshaping,
+# ragg, xml2, hdf5r, ncdf4, RNetCDF, protolite, RProtoBuf, arrow, sodium,
+# jqr, xslt, fftwtools, fftw, clustermq, rzmq, archive, RMariaDB, RMySQL,
+# Cairo, unigd, pdftools, RQuantLib, impARI.
 # RPostgres' query checks need a server: R_SMOKE_PG names one as libpq
 # connection keywords (e.g. "host=127.0.0.1 port=5432 user=postgres
 # dbname=postgres"); without it they are left out. Run it with the R that
@@ -21,7 +22,8 @@ args <- commandArgs(trailingOnly = TRUE)
 pkgs <- if (length(args)) args else c("sf", "terra", "gdalraster", "s2", "gmp", "Rmpfr", "igraph", "nloptr", "units", "gsl", "RPostgres",
                                          "png", "jpeg", "tiff", "webp", "systemfonts", "textshaping", "ragg", "xml2", "hdf5r", "ncdf4", "RNetCDF",
                                          "protolite", "RProtoBuf", "arrow", "sodium", "jqr", "xslt", "fftwtools", "fftw",
-                                         "clustermq", "rzmq", "archive", "RMariaDB", "RMySQL", "Cairo", "unigd", "pdftools")
+                                         "clustermq", "rzmq", "archive", "RMariaDB", "RMySQL", "Cairo", "unigd", "pdftools",
+                                         "RQuantLib", "impARI")
 
 res <- character()
 chk <- function(name, expr) {
@@ -632,6 +634,33 @@ if ("pdftools" %in% pkgs) {
     img <- pdftools::pdf_render_page(f, dpi = 36)
     if (identical(cfg$version, "26.12.0") && isTRUE(cfg$can_render) && grepl("zig libs", txt) &&
         pdftools::pdf_info(f)$pages == 1L && all(dim(img)[2:3] == c(144L, 108L))) TRUE else c(cfg$version, txt, dim(img))
+  }))
+}
+if ("RQuantLib" %in% pkgs) {
+  # zig-quantlib 1.41 (slice13 QUANTLIB-D18): QuantLib's EquityOption
+  # example put (S 36, K 40, r 6%, vol 20%, one year; 3.844308) and the
+  # TARGET calendar (1 January a holiday, 4 January 1999 the next
+  # business day)
+  chk("RQuantLib: QuantLib 1.41, European put, TARGET calendar", local({
+    v <- RQuantLib::getQuantLibVersion()
+    o <- RQuantLib::EuropeanOption("put", underlying = 36, strike = 40, dividendYield = 0,
+                                   riskFreeRate = 0.06, maturity = 1, volatility = 0.2)
+    h <- RQuantLib::isHoliday("TARGET", as.Date(c("1999-01-01", "1999-01-04")))
+    a <- RQuantLib::adjust("TARGET", as.Date("1999-01-01"))
+    if (startsWith(v, "1.41") && abs(o$value - 3.844308) < 1e-3 && identical(unname(h), c(TRUE, FALSE)) &&
+        a == as.Date("1999-01-04")) TRUE else c(v, o$value, h, format(a))
+  }))
+}
+if ("impARI" %in% pkgs) {
+  # zig-boost (slice13 QUANTLIB-D1): impARI compiles Boost.Math's beta
+  # distribution in; its package example (simes family; the beta family
+  # stops with Boost's domain error from impARI's own lamC, QUANTLIB-F19):
+  # TD counts true discoveries among the 10 features, TDP is their share
+  chk("impARI: package example (simes) on 10 features", local({
+    set.seed(123)
+    pmat <- matrix(runif(10 * 100), nrow = 100, ncol = 10)
+    r <- impARI::impARI(pmat = pmat, set = 1:10, maxit = 10L, family = "simes", delta = 0, alpha = 0.05)
+    if (is.list(r) && r$TD >= 0 && r$TD <= 10 && r$TDP >= 0 && r$TDP <= 1) TRUE else unlist(r)
   }))
 }
 

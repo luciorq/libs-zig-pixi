@@ -74,6 +74,41 @@ else
   zig-toolchain close-pc "$pcf"
 fi
 install -Dm644 LICENSE "$z/licenses/libsodium/LICENSE"
+# Notices of code in libsodium.a that LICENSE (ISC, Frank Denis) does not
+# cover, which exist only in the source files' header comments (slice13
+# D437): SHA-256, SHA-512 and PBKDF2-SHA256 from Tarsnap
+# (hash_sha256_cp.c, hash_sha512_cp.c, pbkdf2-sha256.c; Colin Percival,
+# BSD-2-Clause) and scrypt (pwhash_scryptsalsa208sha256_nosse.c and
+# pwhash_scryptsalsa208sha256_sse.c; Colin Percival, Alexander Peslyak,
+# BSD-2-Clause).
+# notice <file> <a> <b> <line a> <line b>: lines a-b of <file>, headed by
+# the file name, after checking lines a and b (a moved header stops the
+# build)
+notice() {
+  [ "$(sed -n "$2p" "$1")" = "$4" ] && [ "$(sed -n "$3p" "$1")" = "$5" ] \
+    || { echo "zig-libsodium: $1 lines $2-$3 are not the expected notice" >&2; exit 1; }
+  printf '%s, lines %s-%s:\n' "$1" "$2" "$3"
+  sed -n "$2,$3p" "$1"
+}
+s=src/libsodium
+percival=' * Copyright 2005,2007,2009 Colin Percival'
+mkdir -p _lic
+{
+  notice "$s/crypto_hash/sha256/cp/hash_sha256_cp.c" 3 25 "$percival" ' * SUCH DAMAGE.'
+  echo
+  notice "$s/crypto_hash/sha512/cp/hash_sha512_cp.c" 3 25 "$percival" ' * SUCH DAMAGE.'
+  echo
+  notice "$s/crypto_pwhash/scryptsalsa208sha256/pbkdf2-sha256.c" 2 24 "$percival" ' * SUCH DAMAGE.'
+} > _lic/sha2-pbkdf2-NOTICE
+{
+  for v in nosse sse; do
+    notice "$s/crypto_pwhash/scryptsalsa208sha256/${v}/pwhash_scryptsalsa208sha256_${v}.c" 2 28 ' * Copyright 2009 Colin Percival' ' * online backup system.'
+    echo
+  done
+} > _lic/scrypt-NOTICE
+for n in sha2-pbkdf2 scrypt; do
+  install -Dm644 "_lic/${n}-NOTICE" "$z/licenses/libsodium/${n}-NOTICE"
+done
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

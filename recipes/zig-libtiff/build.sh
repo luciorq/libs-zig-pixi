@@ -91,6 +91,39 @@ v=$(sed -n 's/^Version: *//p' "$pc/libtiff-4.pc")
 zig-toolchain close-pc "$pc/libtiff-4.pc"
 zig-toolchain close-pc --libs "-lc++" "$pc/libtiffxx.pc"
 install -Dm644 LICENSE.md "$z/licenses/libtiff/LICENSE.md"
+# LICENSE.md names only Sam Leffler and Silicon Graphics (and the Berkeley
+# notice for tif_lzw.c); the files below, compiled into libtiff.a, carry
+# their own copyright holders under the same Leffler-style notice ("the
+# above copyright notices and this permission notice appear in all
+# copies"), or MIT for tif_hash_set.c (slice13 D437): tif_hash_set.c (MIT,
+# Even Rouault, from GDAL), tif_luv.c (Greg Ward Larson, SGI),
+# tif_pixarlog.c (Pixar), tif_lzma.c (Andrey Kiselev), tif_webp.c
+# (Mapbox), tif_zstd.c (Planet Labs), tif_ojpeg.c (Joris Van Damme, AWare
+# Systems; "the same as the rest of the LibTiff library") and tif_lzw.c's
+# 2022 rewrite (Even Rouault). Each notice exists only in the file's
+# header: <file> <first line> <last line> <text on the first line>, with
+# "OF THIS SOFTWARE." (or "DEALINGS IN THE SOFTWARE.") on the last; the
+# build fails if the lines are not those.
+while IFS='|' read -r n a b first last out; do
+  f="libtiff/$n"
+  sed -n "${a}p" "$f" | grep -qF -- "$first" \
+    && sed -n "${b}p" "$f" | grep -qF -- "$last" \
+    || { echo "zig-libtiff: $f lines $a-$b are not the expected notice" >&2; exit 1; }
+  sed -n "${a},${b}p" "$f" > "$out"
+  install -Dm644 "$out" "$z/licenses/libtiff/$out"
+done <<'EOF'
+tif_hash_set.c|3|26|Name:     tif_hash_set.c|DEALINGS IN THE SOFTWARE.|tif_hash_set-LICENSE
+tif_luv.c|2|22|Copyright (c) 1997 Greg Ward Larson|OF THIS SOFTWARE.|tif_luv-COPYRIGHT
+tif_pixarlog.c|2|22|Copyright (c) 1996-1997 Sam Leffler|OF THIS SOFTWARE.|tif_pixarlog-COPYRIGHT
+tif_lzma.c|2|21|Copyright (c) 2010, Andrey Kiselev|OF THIS SOFTWARE.|tif_lzma-COPYRIGHT
+tif_webp.c|2|22|Copyright (c) 2018, Mapbox|OF THIS SOFTWARE.|tif_webp-COPYRIGHT
+tif_zstd.c|2|22|Copyright (c) 2017, Planet Labs|OF THIS SOFTWARE.|tif_zstd-COPYRIGHT
+tif_ojpeg.c|26|37|Copyright (c) Joris Van Damme|OF THIS SOFTWARE.|tif_ojpeg-COPYRIGHT
+tif_lzw.c|2|23|Copyright (c) 1988-1997 Sam Leffler|OF THIS SOFTWARE.|tif_lzw-COPYRIGHT
+EOF
+grep -qF 'Copyright (c) 1996 Pixar' tif_pixarlog-COPYRIGHT \
+  && grep -qF 'Copyright (c) 2022 Even Rouault' tif_lzw-COPYRIGHT \
+  || { echo "zig-libtiff: the Pixar or the 2022 Even Rouault line is missing" >&2; exit 1; }
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

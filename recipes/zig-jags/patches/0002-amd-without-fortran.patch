@@ -1,0 +1,98 @@
+SuiteSparse AMD without its Fortran sources (zig-jags, JAGS-D3). JAGS's
+copy of AMD lists Source/amd.f and Source/amdbar.f, SuiteSparse's
+stand-alone Fortran versions of the ordering, which no C code calls
+(JAGS uses amd_order and friends from the C sources), and links amd.la with
+the Fortran 77 linker. This patch drops the two files and links with the C
+linker. Only Makefile.in changes, as in patch 0001.
+
+--- a/src/lib/SSparse/AMD/Makefile.in
++++ b/src/lib/SSparse/AMD/Makefile.in
+@@ -111,10 +111,10 @@
+ LTLIBRARIES = $(noinst_LTLIBRARIES)
+ amd_la_LIBADD =
+ am__dirstamp = $(am__leading_dot)dirstamp
+-am_amd_la_OBJECTS = Source/amd_la-amd_1.lo Source/amdbar.lo \
++am_amd_la_OBJECTS = Source/amd_la-amd_1.lo \
+ 	Source/amd_la-amd_dump.lo Source/amd_la-amd_info.lo \
+ 	Source/amd_la-amd_post_tree.lo Source/amd_la-amd_2.lo \
+-	Source/amd_la-amd_control.lo Source/amd.lo \
++	Source/amd_la-amd_control.lo \
+ 	Source/amd_la-amd_order.lo Source/amd_la-amd_preprocess.lo \
+ 	Source/amd_la-amd_aat.lo Source/amd_la-amd_defaults.lo \
+ 	Source/amd_la-amd_global.lo Source/amd_la-amd_postorder.lo \
+@@ -124,8 +124,8 @@
+ am__v_lt_ = $(am__v_lt_@AM_DEFAULT_V@)
+ am__v_lt_0 = --silent
+ am__v_lt_1 = 
+-amd_la_LINK = $(LIBTOOL) $(AM_V_lt) --tag=F77 $(AM_LIBTOOLFLAGS) \
+-	$(LIBTOOLFLAGS) --mode=link $(F77LD) $(AM_FFLAGS) $(FFLAGS) \
++amd_la_LINK = $(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) \
++	$(LIBTOOLFLAGS) --mode=link $(CCLD) $(AM_CFLAGS) $(CFLAGS) \
+ 	$(amd_la_LDFLAGS) $(LDFLAGS) -o $@
+ AM_V_P = $(am__v_P_@AM_V@)
+ am__v_P_ = $(am__v_P_@AM_DEFAULT_V@)
+@@ -390,13 +390,11 @@
+ noinst_LTLIBRARIES = amd.la
+ amd_la_SOURCES = \
+ Source/amd_1.c \
+-Source/amdbar.f \
+ Source/amd_dump.c \
+ Source/amd_info.c \
+ Source/amd_post_tree.c \
+ Source/amd_2.c \
+ Source/amd_control.c \
+-Source/amd.f \
+ Source/amd_order.c \
+ Source/amd_preprocess.c \
+ Source/amd_aat.c \
+@@ -417,7 +415,7 @@
+ all: all-am
+ 
+ .SUFFIXES:
+-.SUFFIXES: .c .f .lo .o .obj
++.SUFFIXES: .c .lo .o .obj
+ $(srcdir)/Makefile.in:  $(srcdir)/Makefile.am  $(am__configure_deps)
+ 	@for dep in $?; do \
+ 	  case '$(am__configure_deps)' in \
+@@ -464,8 +462,6 @@
+ 	@: >>Source/$(DEPDIR)/$(am__dirstamp)
+ Source/amd_la-amd_1.lo: Source/$(am__dirstamp) \
+ 	Source/$(DEPDIR)/$(am__dirstamp)
+-Source/amdbar.lo: Source/$(am__dirstamp) \
+-	Source/$(DEPDIR)/$(am__dirstamp)
+ Source/amd_la-amd_dump.lo: Source/$(am__dirstamp) \
+ 	Source/$(DEPDIR)/$(am__dirstamp)
+ Source/amd_la-amd_info.lo: Source/$(am__dirstamp) \
+@@ -476,7 +472,6 @@
+ 	Source/$(DEPDIR)/$(am__dirstamp)
+ Source/amd_la-amd_control.lo: Source/$(am__dirstamp) \
+ 	Source/$(DEPDIR)/$(am__dirstamp)
+-Source/amd.lo: Source/$(am__dirstamp) Source/$(DEPDIR)/$(am__dirstamp)
+ Source/amd_la-amd_order.lo: Source/$(am__dirstamp) \
+ 	Source/$(DEPDIR)/$(am__dirstamp)
+ Source/amd_la-amd_preprocess.lo: Source/$(am__dirstamp) \
+@@ -493,7 +488,7 @@
+ 	Source/$(DEPDIR)/$(am__dirstamp)
+ 
+ amd.la: $(amd_la_OBJECTS) $(amd_la_DEPENDENCIES) $(EXTRA_amd_la_DEPENDENCIES) 
+-	$(AM_V_F77LD)$(amd_la_LINK)  $(amd_la_OBJECTS) $(amd_la_LIBADD) $(LIBS)
++	$(AM_V_CCLD)$(amd_la_LINK)  $(amd_la_OBJECTS) $(amd_la_LIBADD) $(LIBS)
+ 
+ mostlyclean-compile:
+ 	-rm -f *.$(OBJEXT)
+@@ -638,15 +633,6 @@
+ @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+ @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(amd_la_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -c -o Source/amd_la-amd_valid.lo `test -f 'Source/amd_valid.c' || echo '$(srcdir)/'`Source/amd_valid.c
+ 
+-.f.o:
+-	$(AM_V_F77)$(F77COMPILE) -c -o $@ $<
+-
+-.f.obj:
+-	$(AM_V_F77)$(F77COMPILE) -c -o $@ `$(CYGPATH_W) '$<'`
+-
+-.f.lo:
+-	$(AM_V_F77)$(LTF77COMPILE) -c -o $@ $<
+-
+ mostlyclean-libtool:
+ 	-rm -f *.lo
+ 

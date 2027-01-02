@@ -46,7 +46,9 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  # 0 -> 1 (slice13 D437): the GotoBLAS2, Koehler, Arm and Qualcomm notices
+  # (D443) under licenses/lapack/ (build.sh)
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -86,6 +88,10 @@ tests:
           - ${{ sub }}/lib/pkgconfig/blas.pc
           - ${{ sub }}/licenses/lapack/LICENSE
           - ${{ sub }}/licenses/lapack/LICENSE-OpenBLAS
+          - ${{ sub }}/licenses/lapack/GotoBLAS_00License.txt
+          - ${{ sub }}/licenses/lapack/openblas_get_parallel-LICENSE
+          - ${{ sub }}/licenses/lapack/arm64-dot-LICENSE
+          - ${{ sub }}/licenses/lapack/qualcomm-sme-LICENSE
         # static only (D3), and no file zig-openblas ships (headers,
         # libopenblas*, its .pc files)
         not_exists:

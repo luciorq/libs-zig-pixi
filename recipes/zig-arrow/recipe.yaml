@@ -67,7 +67,9 @@ build:
   # 1: ARROW_MIMALLOC on, zig-mimalloc (slice5 D150)
   # 4 -> 5 (slice12): rebuilt against zig-zlib 1.4, zig-zstd 1.6.0 and
   # zig-abseil 20250127.2 (published _4 pins zlib <1.4, zstd <1.6)
-  number: 5
+  # 5 -> 6 (slice13 D437): licenses/arrow/ adds xsimd-LICENSE and
+  # crc32-NOTICE (build.sh)
+  number: 6
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -138,6 +140,8 @@ tests:
           - ${{ sub }}/lib/cmake/Arrow/ArrowOptions.cmake
           - ${{ sub }}/licenses/arrow/LICENSE.txt
           - ${{ sub }}/licenses/arrow/NOTICE.txt
+          - ${{ sub }}/licenses/arrow/xsimd-LICENSE
+          - ${{ sub }}/licenses/arrow/crc32-NOTICE
         # static only (D3): no DLL, shared object or dylib, no import
         # library, no MSVC-named library, no programs; every third-party
         # library is a zig-* package, so no libarrow_bundled_dependencies.a

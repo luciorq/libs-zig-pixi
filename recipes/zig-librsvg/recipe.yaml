@@ -5,7 +5,8 @@
 # D314, D319). Installed under the private sub-prefix zig-libs/<dir>/ (D2;
 # Library/zig-libs/ on Windows, slice7 D168): lib/librsvg-2.a,
 # include/librsvg-2.0/librsvg/, lib/pkgconfig/librsvg-2.0.pc (closed,
-# relocatable), licenses/librsvg/. No gdk-pixbuf (its API and loader off),
+# relocatable), licenses/librsvg/ (with the compiled crates' and Rust
+# std's licences, slice13 D437). No gdk-pixbuf (its API and loader off),
 # no rsvg-convert, no introspection; on macOS no Foundation framework
 # (patches: locale from LANG/LC_*). For CRAN's rsvg and an ImageMagick
 # rsvg delegate.
@@ -1461,7 +1462,11 @@ build:
   # 2.63.5 starts at 0 (slice12): reproducible .pc order (upstream) and
   # win-64 archive (S12-F7); built against zig-freetype 2.15,
   # zig-fontconfig 2.18, zig-harfbuzz 15 and zig-libxml2 2.15
-  number: 0
+  # 0 -> 1 (slice13 D437): licenses/librsvg/ adds crates/<crate>-<version>/
+  # (the licence files of every crate compiled in), crates.txt, the
+  # NeuQuant, RapidJSON and mpsc-queue notices, regex-syntax's Unicode
+  # licence and Rust's standard library texts rust-std-* (build.sh)
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -1510,6 +1515,19 @@ tests:
           - ${{ sub }}/include/librsvg-2.0/librsvg/rsvg.h
           - ${{ sub }}/lib/pkgconfig/librsvg-2.0.pc
           - ${{ sub }}/licenses/librsvg/COPYING.LIB
+          - ${{ sub }}/licenses/librsvg/crates.txt
+          - ${{ sub }}/licenses/librsvg/crates/cssparser-0.37.0/LICENSE
+          - ${{ sub }}/licenses/librsvg/crates/selectors-0.40.0/LICENSE
+          - ${{ sub }}/licenses/librsvg/crates/icu_properties_data-2.4.0/LICENSE
+          - ${{ sub }}/licenses/librsvg/crates/encoding_rs-0.8.44/LICENSE-WHATWG
+          - ${{ sub }}/licenses/librsvg/crates/moxcms-0.8.2/LICENSE.md
+          - ${{ sub }}/licenses/librsvg/crates/regex-syntax-0.8.12/src-unicode_tables-LICENSE-UNICODE
+          - ${{ sub }}/licenses/librsvg/crates/color_quant-1.1.0/NeuQuant-NOTICE
+          - ${{ sub }}/licenses/librsvg/crates/dtoa-1.0.11/RapidJSON-NOTICE
+          - ${{ sub }}/licenses/librsvg/crates/futures-channel-0.3.34/mpsc-queue-NOTICE
+          - ${{ sub }}/licenses/librsvg/rust-std-COPYRIGHT-library.html
+          - ${{ sub }}/licenses/librsvg/rust-std-licenses/Apache-2.0.txt
+          - ${{ sub }}/licenses/librsvg/rust-std-licenses/MIT.txt
         not_exists:
           - "**/*.dll"
           - "**/*.dll.a"

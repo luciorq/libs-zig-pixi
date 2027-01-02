@@ -191,6 +191,111 @@ if grep -l -e "${PREFIX}" -e "${BUILD_PREFIX}" -e "${SRC_DIR}" "$z/include/cpl_c
   echo "zig-gdal: installed headers name build paths" >&2; exit 1
 fi
 install -Dm644 LICENSE.TXT "$z/licenses/gdal/LICENSE.TXT"
+# Notices of code in libgdal.a that LICENSE.TXT does not carry (slice13
+# D437). Licence files shipped beside the internal copies: json-c (MIT,
+# Metaparadigm, Eric Haszlakiewicz), giflib (MIT), LERC (third_party/LercLib,
+# also the MRF LERC v1 codec: Apache-2.0 with Esri's patent NOTICE; its
+# LICENSE is also the Apache-2.0 text for MRF's Esri files and
+# ogr_recordbatch.h), flatbuffers (Google, Apache-2.0, header-only in the
+# FlatGeobuf driver), PMTiles (Protomaps, BSD-3-Clause), fast_float (MIT,
+# GDAL's choice per PROVENANCE.TXT), Qhull (its licence asks for this
+# file; LICENSE.TXT has an older variant of the text) and the README of
+# IJG libjpeg 6b, built as the internal 12-bit libjpeg (LEGAL ISSUES).
+# Notices that exist only in source header comments, cut by line range:
+# libtiff 4.7.2 (HPND-style: Sam Leffler and Silicon Graphics, Pixar, Greg
+# Ward Larson, Joris Van Damme and AWare Systems, Mapbox, Planet Labs,
+# Andrey Kiselev, Even Rouault; the fax3 decoder after Frank D. Cringle;
+# the AIG driver's copy of it in aigccitt.c), the Berkeley notice of
+# libtiff's LZW codec (old BSD, with its acknowledgement clause),
+# libgeotiff (Niles D. Ritter; the Warmerdam parts MIT), giflib's and
+# json-c's copyright holders (SPDX and header lines), argparse (Pranav
+# Srinivas Kumar, MIT), PostgreSQL code in the PG driver (PostgreSQL
+# licence), the L.A.S. Inc RPF TOC code and the 3i SWQ evaluator (HPND),
+# the Zarr driver's UCS-4 helpers after fontconfig (Keith Packard, HPND),
+# cpl_recode and its FLTK utf.c code (Bill Spitzak and others, ISC),
+# LRUCache11 (Saurav Mohapatra, ISC-style), ulib's SHA-256 (Zilong Tan,
+# MIT), GRASS's CRS.C (Michigan State University, MIT), and sse2neon
+# (MIT), compiled through gdalsse_priv.h on the arm64 targets only
+# (installed on every subdir, one file list).
+lic="$z/licenses/gdal"
+# nt <file> <first> <last> <text in first> <text in last>: lines
+# first-last of a source file after a "==> file (lines a-b) <==" line;
+# fails unless the two boundary lines hold the given texts
+nt() {
+  case "$(sed -n "${2}p" "$1")" in *"$4"*) ;; *) echo "zig-gdal: $1:$2 does not hold '$4'" >&2; exit 1 ;; esac
+  case "$(sed -n "${3}p" "$1")" in *"$5"*) ;; *) echo "zig-gdal: $1:$3 does not hold '$5'" >&2; exit 1 ;; esac
+  printf '==> %s (lines %s-%s) <==\n' "$1" "$2" "$3"; sed -n "${2},${3}p" "$1"; echo
+}
+t=frmts/gtiff/libtiff
+end_tiff=' * OF THIS SOFTWARE.'
+mkdir -p _lic
+{ nt "$t/tif_aux.c" 2 22 ' * Copyright (c) 1991-1997 Sam Leffler' "$end_tiff"
+  nt "$t/tif_lzw.c" 2 23 ' * Copyright (c) 1988-1997 Sam Leffler' "$end_tiff"
+  nt "$t/tif_pixarlog.c" 2 22 ' * Copyright (c) 1996-1997 Sam Leffler' "$end_tiff"
+  nt "$t/tif_luv.c" 2 22 ' * Copyright (c) 1997 Greg Ward Larson' "$end_tiff"
+  nt "$t/tif_ojpeg.c" 26 37 '   Copyright (c) Joris Van Damme' '   OF THIS SOFTWARE.'
+  nt "$t/tif_webp.c" 2 22 ' * Copyright (c) 2018, Mapbox' "$end_tiff"
+  nt "$t/tif_zstd.c" 2 22 ' * Copyright (c) 2017, Planet Labs' "$end_tiff"
+  nt "$t/tif_lzma.c" 2 21 ' * Copyright (c) 2010, Andrey Kiselev' "$end_tiff"
+  nt "$t/tif_lerc.c" 2 22 ' * Copyright (c) 2018, Even Rouault' "$end_tiff"
+  nt "$t/tif_fax3.c" 35 37 ' * Decoder support is derived, with permission,' 'Frank D. Cringle.'
+  nt frmts/aigrid/aigccitt.c 3 32 ' * Project:  Arc/Info Binary Grid Translator' "$end_tiff"; } > _lic/libtiff-COPYRIGHT
+{ nt "$t/tif_lzw.c" 29 36 ' * TIFF Library.' ' * The original Berkeley copyright notice appears below'
+  nt "$t/tif_lzw.c" 1463 1480 ' * Copyright (c) 1985, 1986 The Regents of the University of California.' ' * WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.'; } > _lic/libtiff-lzw-Berkeley-NOTICE
+{ nt frmts/gtiff/libgeotiff/geo_new.c 5 10 ' *    Written By: Niles D. Ritter.' ' *  notice accompanies any products derived therefrom.'
+  nt frmts/gtiff/libgeotiff/geo_normalize.c 3 11 ' * Project:  libgeotiff' ' * SPDX-License-Identifier: MIT'; } > _lic/libgeotiff-NOTICE
+j=ogr/ogrsf_frmts/geojson/libjson
+{ nt "$j/json_tokener.c" 11 13 ' * Copyright (c) 2008-2009 Yahoo! Inc.' 'mit-license.php)'
+  nt "$j/linkhash.c" 6 6 ' * Copyright (c) 2009 Hewlett-Packard' 'Hewlett-Packard'
+  nt "$j/json_object_iterator.c" 5 5 '* Copyright (c) 2009-2012 Hewlett-Packard' 'Hewlett-Packard'; } > _lic/json-c-NOTICE
+g=frmts/gif/giflib
+grep -H 'SPDX-File' "$g/dgif_lib.c" "$g/egif_lib.c" "$g/gifalloc.c" "$g/gif_err.c" "$g/gif_hash.c" "$g/openbsd-reallocarray.c" > _lic/giflib-NOTICE
+for k in 'Gershon Elber' 'Eric S. Raymond' 'Otto Moerbeek'; do
+  grep -q "$k" _lic/giflib-NOTICE || { echo "zig-gdal: no '$k' in the SPDX lines of $g" >&2; exit 1; }
+done
+nt apps/argparse/argparse.hpp 8 29 'Licensed under the MIT License' 'SOFTWARE.' > _lic/argparse-NOTICE
+nt ogr/ogrsf_frmts/pg/ogrpglayer.cpp 16 42 '/* Some functions have been extracted from PostgreSQL code base' '*/' > _lic/pg-PostgreSQL-NOTICE
+nt frmts/nitf/rpftocfile.cpp 14 28 '/* Portions of code are placed under the following copyright' ' */' > _lic/nitf-rpftocfile-NOTICE
+nt ogr/swq.cpp 8 19 ' * Copyright (C) 2001 Information Interoperability Institute (3i)' ' * It is provided "as is" without express or implied warranty.' > _lic/swq-3i-NOTICE
+{ nt frmts/zarr/ucs4_utf8.hpp 2 20 '2000 Keith Packard' ' * PERFORMANCE OF THIS SOFTWARE.'
+  nt frmts/zarr/ucs4_utf8.hpp 23 24 '// Adapted from FcUcs4ToUtf8' 'fontconfig/blob/master/src/fcstr.c'; } > _lic/zarr-ucs4_utf8-NOTICE
+{ nt port/cpl_recode_stub.cpp 10 29 ' * The bulk of this code is derived from the utf.c module from FLTK.' ' * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.'
+  nt port/cpl_recode.cpp 9 23 ' * Copyright (c) 2011, Andrey Kiselev' ' * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.'; } > _lic/port-cpl_recode-NOTICE
+nt port/cpl_mem_cache.h 2 29 ' * LRUCache11 - a templated C++11' ' * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.' > _lic/lrucache11-NOTICE
+nt port/cpl_sha256.cpp 1 33 '/* CPL_SHA256* functions derived from' ' *  Allan Saddi' > _lic/port-cpl_sha256-NOTICE
+nt alg/gdal_crs.cpp 12 51 '    CRS.C - Center for Remote Sensing rectification routines' '    DEALINGS IN THE SOFTWARE.' > _lic/alg-gdal_crs-NOTICE
+nt gcore/sse2neon.h 5 25 ' * sse2neon is freely redistributable under the MIT License.' ' * SOFTWARE.' > _lic/sse2neon-NOTICE
+for f in libtiff-COPYRIGHT libtiff-lzw-Berkeley-NOTICE libgeotiff-NOTICE json-c-NOTICE giflib-NOTICE \
+  argparse-NOTICE pg-PostgreSQL-NOTICE nitf-rpftocfile-NOTICE swq-3i-NOTICE zarr-ucs4_utf8-NOTICE \
+  port-cpl_recode-NOTICE lrucache11-NOTICE port-cpl_sha256-NOTICE alg-gdal_crs-NOTICE sse2neon-NOTICE; do
+  install -Dm644 "_lic/${f}" "${lic}/${f}"
+done
+install -Dm644 frmts/jpeg/libjpeg/README "${lic}/libjpeg12-README"
+install -Dm644 "$j/COPYING" "${lic}/json-c-COPYING"
+install -Dm644 "$g/COPYING" "${lic}/giflib-COPYING"
+install -Dm644 third_party/LercLib/LICENSE "${lic}/LercLib-LICENSE"
+install -Dm644 third_party/LercLib/NOTICE "${lic}/LercLib-NOTICE"
+install -Dm644 ogr/ogrsf_frmts/flatgeobuf/flatbuffers/LICENSE "${lic}/flatbuffers-LICENSE"
+install -Dm644 ogr/ogrsf_frmts/pmtiles/pmtiles/LICENSE "${lic}/pmtiles-LICENSE"
+install -Dm644 third_party/fast_float/LICENSE-MIT "${lic}/fast_float-LICENSE-MIT"
+install -Dm644 alg/internal_libqhull/COPYING.txt "${lic}/qhull-COPYING.txt"
+# libdivide (header-only, third_party/libdivide/libdivide.h, in the VRT
+# pixel functions and the NITF CADRG writer; Zlib OR BSL-1.0) (slice13
+# D437)
+install -Dm644 third_party/libdivide/LICENSE.txt "${lic}/libdivide-LICENSE.txt"
+# The IRIS driver's GeodesicCalculation, ported from Chris Veness's
+# Javascript under CC-BY 3.0, whose terms keep the copyright notice and
+# the link (the file head and the comment above the function) (slice13
+# D437). The tarball has no CC-BY 3.0 text: the recipe's CC-BY-3.0.txt is
+# the SPDX License List v3.29.0 text
+# (https://raw.githubusercontent.com/spdx/license-list-data/v3.29.0/text/CC-BY-3.0.txt,
+# sha256 e6bc9e9c474700b708f568bac9e5a8a9bcb2b1dad53442f5ba449fcb848b8e76).
+{ nt frmts/iris/irisdataset.cpp 6 7 ' *           Portions are adapted from code copyright (C) 2005-2012' ' *           Chris Veness under a CC-BY 3.0 licence'
+  nt frmts/iris/irisdataset.cpp 600 617 '/* The geotransform in Mercator projection must be calculated transforming' '/*       http://www.ngs.noaa.gov/PUBS_LIB/inverse.pdf */'; } > _lic/iris-Veness-NOTICE
+echo "e6bc9e9c474700b708f568bac9e5a8a9bcb2b1dad53442f5ba449fcb848b8e76  ${RECIPE_DIR}/CC-BY-3.0.txt" | sha256sum -c - \
+  || { echo "zig-gdal: the recipe's CC-BY-3.0.txt is not the SPDX v3.29.0 text" >&2; exit 1; }
+install -Dm644 _lic/iris-Veness-NOTICE "${lic}/iris-Veness-NOTICE"
+install -Dm644 "${RECIPE_DIR}/CC-BY-3.0.txt" "${lic}/CC-BY-3.0.txt"
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

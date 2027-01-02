@@ -31,7 +31,9 @@ source:
 
 build:
   # 3 -> 4 (slice12): no share/man (S12-F4)
-  number: 4
+  # 4 -> 5 (slice13 D437): the notices of the bundled algorithms and the
+  # LGPL-2.1 text under licenses/nlopt/
+  number: 5
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -69,6 +71,17 @@ tests:
           - ${{ sub }}/lib/cmake/nlopt/NLoptConfig.cmake
           - ${{ sub }}/licenses/nlopt/COPYING
           - ${{ sub }}/licenses/nlopt/COPYRIGHT
+          - ${{ sub }}/licenses/nlopt/COPYING.LGPL-2.1
+          - ${{ sub }}/licenses/nlopt/luksan-COPYRIGHT
+          - ${{ sub }}/licenses/nlopt/slsqp-COPYRIGHT
+          - ${{ sub }}/licenses/nlopt/direct-COPYING
+          - ${{ sub }}/licenses/nlopt/bobyqa-COPYRIGHT
+          - ${{ sub }}/licenses/nlopt/cobyla-COPYRIGHT
+          - ${{ sub }}/licenses/nlopt/newuoa-COPYRIGHT
+          - ${{ sub }}/licenses/nlopt/stogo-COPYRIGHT
+          - ${{ sub }}/licenses/nlopt/esch-COPYRIGHT
+          - ${{ sub }}/licenses/nlopt/ags-COPYRIGHT
+          - ${{ sub }}/licenses/nlopt/mt19937ar-LICENSE
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no shared object or dylib
         not_exists:
@@ -108,5 +121,9 @@ about:
   license_file:
     - COPYING
     - COPYRIGHT
+    # the LGPL-2.1 text of the Luksan subroutines, which the nlopt tarball
+    # lacks: the recipe directory's copy (slice13 D437; build.sh names its
+    # source and sha256)
+    - COPYING.LGPL-2.1
   summary: NLopt (nonlinear optimization), static library built with zig (private zig-libs sub-prefix)
   repository: https://github.com/stevengj/nlopt

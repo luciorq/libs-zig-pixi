@@ -37,7 +37,9 @@ source:
 
 build:
   # 4 (slice10 D320): bin/gsl-config on Windows too
-  number: 4
+  # 4 -> 5 (slice13 D437): licenses/gsl/lapack-LICENSE (LAPACK-derived
+  # eigen routines)
+  number: 5
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -79,6 +81,7 @@ tests:
           - ${{ sub }}/include/gsl/gsl_cblas.h
           - ${{ sub }}/lib/pkgconfig/gsl.pc
           - ${{ sub }}/licenses/gsl/COPYING
+          - ${{ sub }}/licenses/gsl/lapack-LICENSE
           - ${{ sub }}/bin/gsl-config
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no shared object or dylib; no libtool archive, no

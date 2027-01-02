@@ -1,0 +1,21 @@
+src/win32_rdf_config.h is the hard-coded configuration of the MSVC
+project build (Berkeley DB and MySQL storage on, MS names for snprintf,
+close, unlink, mktemp); every source includes it after rdf_config.h
+whenever WIN32 is defined, which clang also defines for MinGW targets, so
+in a configure build (HAVE_CONFIG_H) it would switch on storages this
+package does not build. It now applies only without config.h, as the
+Rtools40 build got by emptying it (rtools-packages mingw-w64-redland
+PKGBUILD) and Rtools45 by editing it (R-dev-web ucrt3 toolchain_libs
+redland-1-fixes.patch).
+
+--- a/src/win32_rdf_config.h.in
++++ b/src/win32_rdf_config.h.in
+@@ -21,7 +21,7 @@
+  *
+  */
+ 
+-#ifndef WIN32_RDF_CONFIG_H
++#if !defined(WIN32_RDF_CONFIG_H) && !defined(HAVE_CONFIG_H)
+ #define WIN32_RDF_CONFIG_H
+ 
+ 

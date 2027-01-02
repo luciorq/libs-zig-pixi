@@ -32,7 +32,9 @@ source:
 build:
   # 1 -> 2 (slice12): win-64 nasm objects without a COFF time stamp,
   # through zig-toolchain 0.4.0 _6 (S12-F10)
-  number: 2
+  # 2 -> 3 (slice13 D437): the notices of fastfeat, vector and x86inc.asm
+  # in licenses/aom/
+  number: 3
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -76,6 +78,10 @@ tests:
           - ${{ sub }}/lib/pkgconfig/aom.pc
           - ${{ sub }}/licenses/aom/LICENSE
           - ${{ sub }}/licenses/aom/PATENTS
+          - ${{ sub }}/licenses/aom/fastfeat-LICENSE
+          - ${{ sub }}/licenses/aom/vector-LICENSE
+          - ${{ sub }}/licenses/aom/x86inc-LICENSE
+          - ${{ sub }}/licenses/aom/x86inc-header
         # static only (D3): no DLL, shared object or dylib, no import
         # library, no MSVC-named library, no programs (aomenc, aomdec)
         not_exists:

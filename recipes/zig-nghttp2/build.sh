@@ -46,6 +46,23 @@ grep -E '^Cflags:.* -DNGHTTP2_STATICLIB$' "$pcf" >/dev/null \
   || { echo "zig-nghttp2: no -DNGHTTP2_STATICLIB in libnghttp2.pc:" >&2; cat "$pcf" >&2; exit 1; }
 zig-toolchain close-pc "$pcf"
 install -Dm644 COPYING "$z/licenses/nghttp2/COPYING"
+# MIT code in libnghttp2.a copied from sister projects, whose copyright
+# holders COPYING does not list (slice13 D437); the notices exist only in
+# the source files' header comments: lib/sfparse.c (sfparse, nghttp3 and
+# nghttp2 contributors; lines 1-26), lib/nghttp2_map.c (ngtcp2
+# contributors 2017; lines 1-25) and lib/nghttp2_extpri.c (nghttp3
+# contributors 2022; lines 1-25)
+mkdir -p _lic
+for e in 'sfparse:26:4: * Copyright (c) 2023 sfparse contributors' \
+         'nghttp2_map:25:4: * Copyright (c) 2017 ngtcp2 contributors' \
+         'nghttp2_extpri:25:4: * Copyright (c) 2022 nghttp3 contributors'; do
+  n=${e%%:*} r=${e#*:}; last=${r%%:*} r=${r#*:}; at=${r%%:*} want=${r#*:}
+  f="lib/${n}.c"
+  [ "$(sed -n "${at}p" "$f")" = "$want" ] && [ "$(sed -n "${last}p" "$f")" = ' */' ] \
+    || { echo "zig-nghttp2: $f lines 1-${last} are not the expected MIT notice" >&2; exit 1; }
+  sed -n "1,${last}p" "$f" > "_lic/${n}-NOTICE"
+  install -Dm644 "_lic/${n}-NOTICE" "$z/licenses/nghttp2/${n}-NOTICE"
+done
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

@@ -8,6 +8,9 @@
 # private sub-prefix zig-libs/<dir>/ (D2; Library/zig-libs/ on Windows,
 # slice7 D168): lib/libidn2.a, include/idn2.h, lib/pkgconfig/libidn2.pc
 # (closed, relocatable, Requires libunistring), licenses/libidn2/.
+# libidn2.a holds no gnulib progname.o (GPL-3.0-or-later) or
+# version-etc.o: upstream links them in through gl/libgnu.la, no library
+# object uses them, build.sh deletes them (slice13 D437, D440).
 context:
   version: ${{ libidn2_version }}
   # zig's -target (with the floor on linux and macOS, slice7 D171) and the
@@ -44,7 +47,12 @@ source:
 build:
   # 2: no strchrnul call (macOS has it only from 15.4; 0001 patch, slice8 D240)
   # 4 -> 5 (slice12): ASCII smoke comments (S12-F11, slice10 S10-F36)
-  number: 5
+  # 5 -> 6 (slice13 D437): licenses/libidn2/COPYING (GPL-3.0, build.sh;
+  # also in about.license_file); gnulib's progname.o and version-etc.o
+  # deleted from libidn2.a (D440, build.sh); under D441,
+  # licenses/libidn2/unicode-LICENSE (the recipe's
+  # unicode-LICENSE-v3.txt; build.sh)
+  number: 6
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -86,6 +94,8 @@ tests:
           - ${{ sub }}/licenses/libidn2/COPYING.LESSERv3
           - ${{ sub }}/licenses/libidn2/COPYINGv2
           - ${{ sub }}/licenses/libidn2/COPYING.unicode
+          - ${{ sub }}/licenses/libidn2/COPYING
+          - ${{ sub }}/licenses/libidn2/unicode-LICENSE
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no shared object or dylib; no libtool archive, no idn2 program, no translations,
         # no man or info pages
@@ -128,10 +138,17 @@ tests:
 about:
   homepage: https://www.gnu.org/software/libidn/#libidn2
   # the library is "GPLv2+ or LGPLv3+" (README.md); its Unicode data
-  # tables are under COPYING.unicode. COPYING (GPL-3.0) covers the idn2
-  # program and tests, not in this package.
+  # tables are under COPYING.unicode; the Unicode License V3 text goes
+  # with them as licenses/libidn2/unicode-LICENSE (slice13 D437, decision
+  # D441; not in license_file, about.license unchanged).
+  # COPYING (GPL-3.0, slice13 D437): the
+  # LGPL-3.0 builds on it. The gnulib objects left in libidn2.a are
+  # LGPL-2.1-or-later; progname.o (GPL-3.0-or-later) and version-etc.o
+  # (LGPL-3.0-or-later), which upstream links in through gl/libgnu.la and
+  # no library object uses, are deleted (D440, build.sh).
   license: (GPL-2.0-or-later OR LGPL-3.0-or-later) AND Unicode-TOU
   license_file:
+    - COPYING
     - COPYING.LESSERv3
     - COPYINGv2
     - COPYING.unicode

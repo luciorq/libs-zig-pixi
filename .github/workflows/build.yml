@@ -12,10 +12,10 @@ name: build
 #               the `full-ci` label builds all
 #   toolchain   zig-toolchain for linux-64 into a local channel, per leg
 #               (artifact channel-toolchain-<env>, with the noarch packages)
-#   cross       the selected library recipes, in build-libs order, for
-#               win-64 and win-arm64, and the selected recipes ported to
-#               linux and macOS (slice7 D179) also for linux-64,
-#               linux-aarch64, osx-64 and osx-arm64, all on linux (pixi run
+#   cross       the selected library recipes, in build-libs order, each
+#               for the subdirs it is built for (win-64, win-arm64,
+#               linux-64, linux-aarch64, osx-64, osx-arm64; slice7 D179,
+#               slice12 D426, slice13 SMALL-D8), all on linux (pixi run
 #               build; its recipe tests run there too); dependencies not
 #               built in the run come from universe. Two jobs per leg
 #               (slice7 D217): cross-a builds the first part of the list,
@@ -114,10 +114,8 @@ jobs:
       envs: ${{ steps.legs.outputs.envs }}
       recipes: ${{ steps.recipes.outputs.recipes }}
       recipes_unix: ${{ steps.recipes.outputs.recipes_unix }}
-      recipes_a: ${{ steps.recipes.outputs.recipes_a }}
-      recipes_b: ${{ steps.recipes.outputs.recipes_b }}
-      recipes_unix_a: ${{ steps.recipes.outputs.recipes_unix_a }}
-      recipes_unix_b: ${{ steps.recipes.outputs.recipes_unix_b }}
+      legs_a: ${{ steps.recipes.outputs.legs_a }}
+      legs_b: ${{ steps.recipes.outputs.legs_b }}
       any: ${{ steps.recipes.outputs.any }}
       win: ${{ steps.recipes.outputs.win }}
       unix: ${{ steps.recipes.outputs.unix }}
@@ -220,8 +218,8 @@ jobs:
           retention-days: 14
 
   # Two jobs per leg (slice7 D217): cross-a builds the first part of the
-  # selected recipes in build-libs order (plan's recipes_a /
-  # recipes_unix_a, split by estimated minutes), cross takes its channel
+  # selected recipes in build-libs order (plan's legs_a, one list per
+  # subdir, split by estimated minutes), cross takes its channel
   # and builds the rest, so a full rebuild (76 recipes, about 6 h on a
   # win-64 leg; S7-F48) fits the 240-minute job limit. The first part is
   # a prefix of the order, so it needs nothing from the second.
@@ -241,16 +239,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # the Windows pair, plus the four linux/macOS subdirs when plan
-        # selected a recipe ported to them (slice7 D179)
+        # every subdir some selected recipe is built for (plan's subdirs;
+        # slice7 D179, slice13 SMALL-D8)
         subdir: ${{ fromJSON(needs.plan.outputs.subdirs) }}
         env: ${{ fromJSON(needs.plan.outputs.envs) }}
     env:
       SUBDIR: ${{ matrix.subdir }}
       PIXI_ENV: ${{ matrix.env }}
-      # a Windows leg builds every selected recipe, a linux/macOS leg the
-      # ported ones
-      RECIPES: ${{ startsWith(matrix.subdir, 'win-') && needs.plan.outputs.recipes_a || needs.plan.outputs.recipes_unix_a }}
+      # the selected recipes built for this subdir (plan's legs_a; a
+      # subdir's own list, slice13 SMALL-D12)
+      RECIPES: ${{ fromJSON(needs.plan.outputs.legs_a)[matrix.subdir] }}
       # one zig global cache for every recipe of the job (the target's C
       # runtime and libc++, built once; slice2 D115), passed to the build
       # scripts by each recipe's LIBS_ZIG_CACHE env.get
@@ -357,16 +355,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # the Windows pair, plus the four linux/macOS subdirs when plan
-        # selected a recipe ported to them (slice7 D179)
+        # every subdir some selected recipe is built for (plan's subdirs;
+        # slice7 D179, slice13 SMALL-D8)
         subdir: ${{ fromJSON(needs.plan.outputs.subdirs) }}
         env: ${{ fromJSON(needs.plan.outputs.envs) }}
     env:
       SUBDIR: ${{ matrix.subdir }}
       PIXI_ENV: ${{ matrix.env }}
-      # a Windows leg builds every selected recipe, a linux/macOS leg the
-      # ported ones
-      RECIPES: ${{ startsWith(matrix.subdir, 'win-') && needs.plan.outputs.recipes_b || needs.plan.outputs.recipes_unix_b }}
+      # the selected recipes built for this subdir (plan's legs_b; a
+      # subdir's own list, slice13 SMALL-D12)
+      RECIPES: ${{ fromJSON(needs.plan.outputs.legs_b)[matrix.subdir] }}
       # one zig global cache for every recipe of the job (the target's C
       # runtime and libc++, built once; slice2 D115), passed to the build
       # scripts by each recipe's LIBS_ZIG_CACHE env.get
@@ -667,20 +665,18 @@ jobs:
   # Pinned *_18 since 2026-12-17: r-zig deletes builds 15 to 17 from
   # universe (r-zig-pixi, run 50145071517; slice10 D289).
   #
-  # Report-only since slice12 (slice12 PLAN.md D434, S12-F28): r-zig
-  # builds 18 to 20 carry this repo's x.x run_exports (zig-zlib <1.4,
-  # zig-zstd <1.6, zig-harfbuzz <13, zig-pcre2 10.47.*, ...), so they do
-  # not solve with slice12's libraries, and r-zig can only build against
-  # them once they are on universe. When an r-zig built against them is
-  # published: pin it, drop continue-on-error here and the 'failure'
-  # alternative in the publish job's condition.
+  # Report-only from slice12 D434 (r-zig builds 18 to 20 carry the x.x
+  # run_exports of the libraries before slice12, zig-zstd <1.6 among them,
+  # and do not solve with slice12's) until slice13 D452: r-zig build 21,
+  # built against slice12's libraries, is on universe since 2027-01-01
+  # (r-zig-pixi run 53206280684), so the job is pinned *_21 and required
+  # again, and the publish job waits for its success.
   r-consumer:
     name: r-consumer ${{ matrix.subdir }}
     needs: [plan, cross]
     # the Windows legs' packages: none when plan selected only linux and
     # macOS recipes (zig-unixodbc, slice12 D426)
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.win == 'true' }}
-    continue-on-error: true
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     strategy:
@@ -697,12 +693,12 @@ jobs:
           - subdir: win-64
             runner: windows-latest
             sysdeps: cmake libboost-headers
-            packages: sf terra gdalraster s2 gmp Rmpfr igraph nloptr units gsl RPostgres png jpeg tiff webp systemfonts textshaping ragg xml2 hdf5r ncdf4 RNetCDF protolite RProtoBuf arrow sodium jqr xslt fftwtools fftw callr clustermq rzmq archive RMariaDB RMySQL Cairo unigd pdftools
+            packages: sf terra gdalraster s2 gmp Rmpfr igraph nloptr units gsl RPostgres png jpeg tiff webp systemfonts textshaping ragg xml2 hdf5r ncdf4 RNetCDF protolite RProtoBuf arrow sodium jqr xslt fftwtools fftw callr clustermq rzmq archive RMariaDB RMySQL Cairo unigd pdftools RQuantLib impARI
             pgserver: "16.*"
           - subdir: win-arm64
             runner: windows-11-arm
             sysdeps: cmake libboost-headers
-            packages: sf terra gdalraster s2 gmp Rmpfr igraph nloptr units gsl RPostgres png jpeg tiff webp systemfonts textshaping ragg xml2 hdf5r ncdf4 RNetCDF protolite RProtoBuf arrow sodium jqr xslt fftwtools fftw callr clustermq rzmq archive RMariaDB RMySQL Cairo unigd pdftools
+            packages: sf terra gdalraster s2 gmp Rmpfr igraph nloptr units gsl RPostgres png jpeg tiff webp systemfonts textshaping ragg xml2 hdf5r ncdf4 RNetCDF protolite RProtoBuf arrow sodium jqr xslt fftwtools fftw callr clustermq rzmq archive RMariaDB RMySQL Cairo unigd pdftools RQuantLib impARI
             pgserver: ""
     env:
       SUBDIR: ${{ matrix.subdir }}
@@ -725,8 +721,9 @@ jobs:
       # unigd: cairo, which brings pixman and fontconfig, and libtiff's
       # libtiffxx (D155); pdftools: poppler, poppler-data, which bring lcms2
       # and openjpeg; arrow brings mimalloc, D150; callr is clustermq's
-      # multiprocess scheduler, pure R)
-      ZIG_LIBS: zig-gdal zig-geos zig-proj zig-onetbb zig-abseil zig-openssl zig-gmp zig-mpfr zig-glpk zig-nlopt zig-udunits2 zig-expat zig-gsl zig-libpq zig-libpng zig-libjpeg zig-libtiff zig-libwebp zig-freetype zig-harfbuzz zig-fribidi zig-libxml2 zig-hdf5 zig-netcdf zig-protobuf zig-arrow zig-libsodium zig-jq zig-libxslt zig-fftw zig-libzmq zig-libarchive zig-mariadb-connector-c zig-cairo zig-poppler zig-poppler-data
+      # multiprocess scheduler, pure R; slice13: RQuantLib: quantlib, which
+      # brings boost; impARI: boost, QUANTLIB-D19)
+      ZIG_LIBS: zig-gdal zig-geos zig-proj zig-onetbb zig-abseil zig-openssl zig-gmp zig-mpfr zig-glpk zig-nlopt zig-udunits2 zig-expat zig-gsl zig-libpq zig-libpng zig-libjpeg zig-libtiff zig-libwebp zig-freetype zig-harfbuzz zig-fribidi zig-libxml2 zig-hdf5 zig-netcdf zig-protobuf zig-arrow zig-libsodium zig-jq zig-libxslt zig-fftw zig-libzmq zig-libarchive zig-mariadb-connector-c zig-cairo zig-poppler zig-poppler-data zig-quantlib zig-boost
     steps:
       - name: Defender exclusions
         shell: pwsh
@@ -762,7 +759,7 @@ jobs:
             # build 14 and later: zig-libs in R_TOOLS_SOFT and LOCAL_SOFT, its
             # bin/ on R CMD's PATH (CONTRACT 6); build 15: SEC-1 (D216);
             # build 17: the setjmp link shim (slice8 D251); build 18: 15-17 deleted
-            for p in r-zig-slim r-zig-toolchain; do echo "$p = { version = \"==4.6.2\", build = \"*_18\" }"; done
+            for p in r-zig-slim r-zig-toolchain; do echo "$p = { version = \"==4.6.2\", build = \"*_21\" }"; done
             for p in pkg-config $ZIG_LIBS $SYSDEPS; do echo "$p = \"*\""; done
           } > "$ws/pixi.toml"
           cat "$ws/pixi.toml"
@@ -832,6 +829,16 @@ jobs:
                 && ! grep -F 'ArrowOptions.cmake not found' "$out" \
                 || { echo "::error::arrow did not build on zig-arrow through pkg-config"; exit 1; } ;;
           esac
+          # RQuantLib's Makevars.win runs tools/winlibs.R (rwinlib's
+          # QuantLib download) when `pkg-config --libs quantlib` is empty;
+          # zig-quantlib's quantlib.pc links -lQuantLib -lc++
+          # (slice13 QUANTLIB-D19)
+          case " $PACKAGES " in
+            *" RQuantLib "*)
+              out="$(cygpath -u "$R_INSTALL_LOGS")/RQuantLib.out"
+              grep -F -- '-lQuantLib -lc++' "$out" && ! grep -F 'winlibs.R' "$out" \
+                || { echo "::error::RQuantLib did not build on zig-quantlib through pkg-config"; exit 1; } ;;
+          esac
       - name: Smoke
         timeout-minutes: 10
         run: |
@@ -896,17 +903,19 @@ jobs:
         with:
           pattern: channel-*-default
           path: channels
-      # one group per OS family this run built for (slice7 D179; slice12
-      # D426): a package in any Windows subdir is in both, a package in any
-      # linux/macOS subdir is in all four
+      # one group per OS this run built for (slice7 D179; slice12 D426;
+      # slice13 SMALL-D8): a package in either subdir of the Windows, the
+      # linux or the macOS pair is in both, so a linux-only package
+      # (zig-libapparmor) is not expected on macOS; one build number across
+      # every subdir is rule 1 either way
       - name: zig-toolchain check-alignment
         env:
-          WIN: ${{ needs.plan.outputs.win }}
-          UNIX: ${{ needs.plan.outputs.unix }}
+          SUBDIRS: ${{ needs.plan.outputs.subdirs }}
         run: |
           expect=""
-          [ "$WIN" = true ] && expect="--expect=win-64,win-arm64"
-          [ "$UNIX" = true ] && expect="${expect:+$expect }--expect=linux-64,linux-aarch64,osx-64,osx-arm64"
+          for g in win-64,win-arm64 linux-64,linux-aarch64 osx-64,osx-arm64; do
+            case "$SUBDIRS" in *"\"${g%%,*}\""*) expect="${expect:+$expect }--expect=$g" ;; esac
+          done
           pixi run --locked check-alignment "$(echo channels/channel-*-default)" https://prefix.dev/universe "$expect"
 
   # Uploads the default leg's packages (zig-toolchain for linux-64, the
@@ -937,7 +946,7 @@ jobs:
       needs.plan.result == 'success' && needs.toolchain.result == 'success' &&
       ((needs.plan.outputs.any == 'true' &&
         needs.cross.result == 'success' && needs.test.result == 'success' &&
-        (needs.r-consumer.result == 'success' || needs.r-consumer.result == 'failure' ||
+        (needs.r-consumer.result == 'success' ||
          (needs.plan.outputs.win != 'true' && needs.r-consumer.result == 'skipped')) &&
         needs.alignment.result == 'success') ||
        (needs.plan.outputs.any != 'true' &&
@@ -986,13 +995,15 @@ jobs:
         with:
           name: channel-linux-aarch64-default
           path: channels/linux-aarch64
+      # the macOS legs only when a selected recipe is built for macOS (not
+      # for linux-only recipes alone, slice13 SMALL-D8)
       - uses: actions/download-artifact@v8.0.2
-        if: needs.plan.outputs.unix == 'true'
+        if: contains(fromJSON(needs.plan.outputs.subdirs), 'osx-64')
         with:
           name: channel-osx-64-default
           path: channels/osx-64
       - uses: actions/download-artifact@v8.0.2
-        if: needs.plan.outputs.unix == 'true'
+        if: contains(fromJSON(needs.plan.outputs.subdirs), 'osx-arm64')
         with:
           name: channel-osx-arm64-default
           path: channels/osx-arm64
@@ -1009,15 +1020,15 @@ jobs:
       # linux-64 and only the noarch recipes' packages (zig-font-ttf-*,
       # slice6 D164), at least one of each; at least one library per
       # Windows subdir when plan selected a recipe built for Windows, and
-      # per linux/macOS subdir when it selected one built for linux and
-      # macOS (none otherwise, D129, slice7 D179, slice12 D426);
+      # per linux/macOS subdir that a selected recipe is built for (plan's
+      # subdirs; none otherwise, D129, slice7 D179, slice12 D426, slice13
+      # SMALL-D8);
       # index.json's subdir matches the directory. The
       # linux-64 leg's artifact carries the toolchain job's zig-toolchain
       # too (its channel's start); that copy is skipped here.
       - name: Guard (default leg only, D29)
         env:
-          WIN: ${{ needs.plan.outputs.win }}
-          UNIX: ${{ needs.plan.outputs.unix }}
+          SUBDIRS: ${{ needs.plan.outputs.subdirs }}
         run: |
           : > publish.txt
           bad=0
@@ -1077,8 +1088,10 @@ jobs:
               fi
             done
             echo "$sd: $n package(s)"
-            case "$sd:$WIN:$UNIX" in
-              toolchain:*|noarch:*|win-*:true:*|linux-*:*:true|osx-*:*:true) [ "$n" -gt 0 ] || { echo "::error::no packages for $sd"; bad=1; } ;;
+            planned=no
+            case "$SUBDIRS" in *"\"$sd\""*) planned=yes ;; esac
+            case "$sd:$planned" in
+              toolchain:*|noarch:*|*:yes) [ "$n" -gt 0 ] || { echo "::error::no packages for $sd"; bad=1; } ;;
               *) [ "$n" -eq 0 ] || { echo "::error::$sd packages although plan selected none"; bad=1; } ;;
             esac
           done

@@ -29,6 +29,15 @@ rm -rf "${ZIG_LIBS_PREFIX}/bin" "${ZIG_LIBS_PREFIX}/share"
 
 zig-toolchain close-pc "${ZIG_LIBS_PREFIX}/lib/pkgconfig/liblz4.pc"
 install -Dm644 lib/LICENSE "${ZIG_LIBS_PREFIX}/licenses/lz4/LICENSE"
+# lib/lz4file.c in liblz4.a and the installed lz4file.h are Xiaomi Inc.'s
+# LZ4 file library (BSD-2-Clause under its own copyright), which
+# lib/LICENSE (Yann Collet only) does not name; the notice exists only in
+# the source file's header comment (lines 1-33) (slice13 D437)
+[ "$(sed -n '3p' lib/lz4file.c)" = ' * Copyright (C) 2022, Xiaomi Inc.' ] && [ "$(sed -n '33p' lib/lz4file.c)" = ' */' ] \
+  || { echo "zig-lz4: lib/lz4file.c lines 1-33 are not Xiaomi's notice" >&2; exit 1; }
+mkdir -p _lic
+sed -n '1,33p' lib/lz4file.c > _lic/lz4file-NOTICE
+install -Dm644 _lic/lz4file-NOTICE "${ZIG_LIBS_PREFIX}/licenses/lz4/lz4file-NOTICE"
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

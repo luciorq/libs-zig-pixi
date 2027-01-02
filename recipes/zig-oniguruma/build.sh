@@ -45,6 +45,35 @@ grep -E '^Cflags: -I\$\{includedir\} *$' "$pcf" >/dev/null \
 sed -i -E 's/^Cflags: .*$/Cflags: -I${includedir} -DONIG_STATIC/' "$pcf"
 zig-toolchain close-pc "$pcf"
 install -Dm644 COPYING "$z/licenses/oniguruma/COPYING"
+# The two encodings in libonig.a with other copyright holders than
+# COPYING's (slice13 D437), whose notices exist only in the source files'
+# header comments: src/cp1251.c (Byte 2006-2020 and K.Kosako,
+# BSD-2-Clause; lines 1-29) and src/gb18030.c (KUBO Takehiro 2005-2020 and
+# K.Kosako, BSD-2-Clause; lines 1-29)
+mkdir -p _lic
+for e in 'cp1251:29:5: * Copyright (c) 2006-2020  Byte      <byte AT mail DOT kna DOT ru>' \
+         'gb18030:29:5: * Copyright (c) 2005-2020  KUBO Takehiro <kubo AT jiubao DOT org>'; do
+  n=${e%%:*} r=${e#*:}; last=${r%%:*} r=${r#*:}; at=${r%%:*} want=${r#*:}
+  f="src/${n}.c"
+  [ "$(sed -n "${at}p" "$f")" = "$want" ] && [ "$(sed -n "${last}p" "$f")" = ' */' ] \
+    || { echo "zig-oniguruma: $f lines 1-${last} are not the expected notice" >&2; exit 1; }
+  sed -n "1,${last}p" "$f" > "_lic/${n}-NOTICE"
+  install -Dm644 "_lic/${n}-NOTICE" "$z/licenses/oniguruma/${n}-NOTICE"
+done
+# Unicode License V3 (slice13 D437, D441): the tables generated
+# from Unicode Character Database files, src/unicode_fold_data.c,
+# unicode_property_data.c, unicode_property_data_posix.c,
+# unicode_wb_data.c and unicode_egcb_data.c, are included by src/unicode.c
+# (unicode.o in libonig.a). The tarball holds no Unicode licence text; the
+# recipe's unicode-LICENSE-v3.txt is the "UNICODE LICENSE V3" section of
+# ICU 78.3's LICENSE (lines 1-41, verbatim except the copyright sign, written (c) as the repo's
+# text is ASCII; ICU's sha256
+# 68af68845f9302fdc7f4d903cbdb6f1d376cd97e9c753bff087c35917e7d8831;
+# this file's sha256 044e163f533588434d9f9eb0500beff4718f284a86ece0b982e961990f33690f) from
+# https://github.com/unicode-org/icu/releases/download/release-78.3/icu4c-78.3-sources.tgz
+# (sha256 3a2e7a47604ba702f345878308e6fefeca612ee895cf4a5f222e7955fabfe0c0,
+# zig-icu's source)
+install -Dm644 "${RECIPE_DIR}/unicode-LICENSE-v3.txt" "$z/licenses/oniguruma/unicode-LICENSE"
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

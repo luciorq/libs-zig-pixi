@@ -40,7 +40,13 @@ build:
   # 2 -> 3 (slice12): bin/cmake links curl, nghttp2, openssl, zlib,
   # zstd, xz, expat, libarchive and libxml2 statically: rebuilt to carry
   # their slice12 security releases (4.4.5 kept)
-  number: 3
+  # 3 -> 4 (slice13 D437): licenses/cmake/ adds CONTRIBUTORS.rst (named by
+  # LICENSE.rst's copyright line), cmsys/RegularExpression-NOTICE (the
+  # Texas Instruments and Henry Spencer notices from KWSys'
+  # RegularExpression.cxx), zig-LICENSE (zig's compiler_rt in bin/cmake,
+  # D442) and, on Windows, mingw-w64-COPYING (the mingw-w64 runtime
+  # linked into cmake.exe, D442) (build.sh)
+  number: 4
   string: zig_${{ hash }}_${{ build_number }}
   # bin/cmake links no library of the env (static libc++ and zig-*
   # libraries; system libraries only), so nothing to relocate, and the
@@ -99,13 +105,21 @@ tests:
           - ${{ sub }}/share/cmake-4.4/Modules/FindZLIB.cmake
           - ${{ sub }}/share/cmake-4.4/Templates/**
           - ${{ sub }}/licenses/cmake/LICENSE.rst
+          - ${{ sub }}/licenses/cmake/CONTRIBUTORS.rst
           - ${{ sub }}/licenses/cmake/cmsys/Copyright.txt
+          - ${{ sub }}/licenses/cmake/cmsys/RegularExpression-NOTICE
           - ${{ sub }}/licenses/cmake/KWIML/Copyright.txt
           - ${{ sub }}/licenses/cmake/cmjsoncpp/LICENSE
           - ${{ sub }}/licenses/cmake/cmlibrhash/COPYING
           - ${{ sub }}/licenses/cmake/cmcppdap/LICENSE
           - ${{ sub }}/licenses/cmake/cmcppdap/NOTICE
           - ${{ sub }}/licenses/cmake/cmelf/LICENSE
+          # zig's runtime notices (slice13 D442, build.sh): zig's LICENSE
+          # everywhere, the mingw-w64 runtime's on Windows
+          - ${{ sub }}/licenses/cmake/zig-LICENSE
+          - if: win
+            then:
+              - ${{ sub }}/licenses/cmake/mingw-w64-COPYING
           - ${{ sub }}/licenses/cmake/LINKED
           - ${{ sub }}/licenses/cmake/linked-licenses/zig-zlib/**
           - ${{ sub }}/licenses/cmake/linked-licenses/zig-libcurl/**

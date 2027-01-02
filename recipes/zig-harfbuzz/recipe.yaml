@@ -35,7 +35,10 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  # 0 -> 1 (slice13 D437): the Microsoft USE data and fasthash notices
+  # and, under D441, unicode-LICENSE (the recipe's
+  # unicode-LICENSE-v3.txt) under licenses/harfbuzz/
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -82,6 +85,9 @@ tests:
           - ${{ sub }}/lib/pkgconfig/harfbuzz.pc
           - ${{ sub }}/lib/pkgconfig/harfbuzz-subset.pc
           - ${{ sub }}/licenses/harfbuzz/COPYING
+          - ${{ sub }}/licenses/harfbuzz/ms-use-COPYING
+          - ${{ sub }}/licenses/harfbuzz/hb-algs.hh-fasthash-NOTICE
+          - ${{ sub }}/licenses/harfbuzz/unicode-LICENSE
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no shared object or dylib, no programs; none of the
         # optional libraries (harfbuzz-icu, -gobject, -cairo, -raster,

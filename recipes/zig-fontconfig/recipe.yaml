@@ -69,7 +69,11 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  # 0 -> 1 (slice13 D437): fcmatrix.c's notice, the holder lines COPYING
+  # lacks (fc-lang/*.orth, fontconfig Authors) and, under D441,
+  # unicode-LICENSE (the recipe's unicode-LICENSE-v3.txt) under
+  # licenses/fontconfig/
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -119,6 +123,9 @@ tests:
           - ${{ sub }}/include/fontconfig/fcprivate.h
           - ${{ sub }}/lib/pkgconfig/fontconfig.pc
           - ${{ sub }}/licenses/fontconfig/COPYING
+          - ${{ sub }}/licenses/fontconfig/fcmatrix.c-NOTICE
+          - ${{ sub }}/licenses/fontconfig/fc-lang-copyright
+          - ${{ sub }}/licenses/fontconfig/unicode-LICENSE
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no shared object or dylib, no tools, no config files (etc/fonts, conf.d), no
         # share/ (conf.avail, fonts.dtd, gettext ITS files)

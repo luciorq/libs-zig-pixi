@@ -39,7 +39,9 @@ source:
     target_directory: zig-libs-tests
 
 build:
-  number: 0
+  # 0 -> 1 (slice13 D437): the BDF, PCF and fthash notices LICENSE.TXT
+  # points to, under licenses/freetype/
+  number: 1
   string: zig_${{ hash }}_${{ build_number }}
   script:
     file: build.sh
@@ -88,6 +90,9 @@ tests:
           - ${{ sub }}/licenses/freetype/LICENSE.TXT
           - ${{ sub }}/licenses/freetype/FTL.TXT
           - ${{ sub }}/licenses/freetype/GPLv2.TXT
+          - ${{ sub }}/licenses/freetype/bdf-README
+          - ${{ sub }}/licenses/freetype/pcf-README
+          - ${{ sub }}/licenses/freetype/fthash.c-NOTICE
         # static only (D3): no DLL, no import library, no MSVC-named
         # library, no shared object or dylib, no programs; no CMake
         # package (build.sh says why)

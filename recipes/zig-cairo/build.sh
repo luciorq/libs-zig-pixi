@@ -107,6 +107,41 @@ for f in "${pcs[@]}"; do echo "== $(basename "$f")"; cat "$f"; done
 for f in COPYING COPYING-LGPL-2.1 COPYING-MPL-1.1; do
   install -Dm644 "$f" "$p/licenses/cairo/$f"
 done
+# the notices of the libcairo.a sources that carry only an MIT or HPND
+# header, not cairo's LGPL-2.1/MPL-1.1 choice (slice13 D437); both ask for
+# the notice in all copies or in the documentation: MIT, the glitter-paths
+# scan converters (M Joonas Pihlaja, David Turner; cairo-tor-, cairo-tor22-
+# and cairo-clip-tor-scan-converter.c, one text, lines 2-27), cairo-spans.c
+# (M Joonas Pihlaja) and cairo-mono-scan-converter.c (Intel); HPND
+# (sell variant), cairo-freelist.c (Joonas Pihlaja), cairo-pattern.c
+# (David Reveman, Red Hat) and cairo-time.c (Netlabs, Mozilla, Red Hat,
+# Andrea Canciani). A header notice is taken by its line range, and the
+# build fails when the range does not start with the expected line, end
+# with ' */' or name the expected holder.
+notice() { # <file> <first line> <last line> <expected first line> <expected holder>
+  [ "$(sed -n "${2}p" "$1")" = "$4" ] \
+    || { echo "zig-cairo: $1 line $2 is not '$4'" >&2; exit 1; }
+  [ "$(sed -n "${3}p" "$1")" = ' */' ] \
+    || { echo "zig-cairo: $1 line $3 is not ' */'" >&2; exit 1; }
+  sed -n "${2},${3}p" "$1" | grep -F "$5" >/dev/null \
+    || { echo "zig-cairo: $1 lines $2-$3 do not name '$5'" >&2; exit 1; }
+  sed -n "${2},${3}p" "$1"
+}
+mkdir -p _lic
+notice src/cairo-tor-scan-converter.c 2 27 '/* glitter-paths - polygon scan converter' 'David Turner' > _lic/cairo-tor-scan-converter.c-NOTICE
+for f in src/cairo-tor22-scan-converter.c src/cairo-clip-tor-scan-converter.c; do
+  sed -n '2,27p' "$f" | cmp -s - _lic/cairo-tor-scan-converter.c-NOTICE \
+    || { echo "zig-cairo: $f lines 2-27 differ from cairo-tor-scan-converter.c's notice" >&2; exit 1; }
+done
+notice src/cairo-spans.c 2 26 '/* cairo - a vector graphics library with display and print output' 'M Joonas Pihlaja' > _lic/cairo-spans.c-NOTICE
+notice src/cairo-mono-scan-converter.c 2 25 '/*' 'Intel Corporation' > _lic/cairo-mono-scan-converter.c-NOTICE
+notice src/cairo-freelist.c 1 21 '/*' 'Joonas Pihlaja' > _lic/cairo-freelist.c-NOTICE
+notice src/cairo-pattern.c 2 29 '/* cairo - a vector graphics library with display and print output' 'David Reveman' > _lic/cairo-pattern.c-NOTICE
+notice src/cairo-time.c 1 31 '/* cairo - a vector graphics library with display and print output' 'Netlabs' > _lic/cairo-time.c-NOTICE
+for f in cairo-tor-scan-converter.c cairo-spans.c cairo-mono-scan-converter.c \
+    cairo-freelist.c cairo-pattern.c cairo-time.c; do
+  install -Dm644 "_lic/${f}-NOTICE" "$p/licenses/cairo/${f}-NOTICE"
+done
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

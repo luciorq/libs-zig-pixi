@@ -1,0 +1,257 @@
+# zig-opencv: OpenCV (C++) with the opencv_contrib modules xfeatures2d
+# and wechat_qrcode, static only, for Windows (win-64, win-arm64), linux
+# (linux-64, linux-aarch64) and macOS (osx-64, osx-arm64), cross-built on
+# linux with zig-toolchain (libc++ on every OS, slice7 D170) through
+# OpenCV's own CMake build, for CRAN's opencv and rip.opencv (OPENCV-D1).
+# Modules (OPENCV-D2): core, imgproc, imgcodecs, videoio, highgui,
+# objdetect, photo, features2d, flann, calib3d, dnn (no protobuf,
+# OPENCV-D5), video, ml, stitching, and from opencv_contrib xfeatures2d and
+# wechat_qrcode: the set CRAN's opencv links on Windows. Image codecs from
+# zig-zlib, zig-libpng, zig-libjpeg, zig-libtiff, zig-libwebp and
+# zig-openjpeg (OPENCV-D4); OpenCV's bundled quirc for QR decoding. No GUI
+# or video backend but V4L2 on linux (OPENCV-D6), pthreads (GCD on macOS,
+# OPENCV-D7), no OpenCL, no IPP, no network during the build (OPENCV-D3).
+# Installed under the private sub-prefix zig-libs/<dir>/ (D2;
+# Library/zig-libs/ on Windows, slice7 D168): lib/libopencv_<module>.a
+# (Windows lib/libopencv_<module>4120.a, upstream's MinGW names, as
+# Rtools45's), lib/libquirc.a (OpenCV's bundled quirc, in lib/ as
+# CONTRACT 2's layout, OPENCV-D17), include/opencv4/opencv2/,
+# lib/pkgconfig/opencv4.pc
+# (closed, relocatable, Requires: the codec modules),
+# share/opencv4/haarcascades/ and lbpcascades/ (opencv's face detection
+# data; CRAN opencv finds it through the .pc prefix on macOS and Windows
+# only, OPENCV-F17), licenses/opencv/. opencv4.pc is written by OpenCV
+# (OPENCV_GENERATE_PKGCONFIG) and rewritten by build.sh.
+context:
+  version: ${{ opencv_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+  # the library name suffix OpenCV's CMake adds on Windows (4.12.0 ->
+  # 4120, OPENCV_DLLVERSION), none elsewhere
+  cvsfx: ${{ version | replace(".", "") if target_platform in ["win-64", "win-arm64"] else "" }}
+
+package:
+  name: zig-opencv
+  version: ${{ version }}
+
+source:
+  # the GitHub tag archive, Rtools45's source (MXE opencv.mk, same sha256)
+  - url: https://github.com/opencv/opencv/archive/refs/tags/${{ version }}.tar.gz
+    sha256: 44c106d5bb47efec04e531fd93008b3fcd1d27138985c5baf4eafac0e1ec9e9d
+    patches:
+      # macOS without Apple's SDK: highgui without Cocoa, imgcodecs without
+      # its CoreGraphics/AppKit conversions (the patch says why)
+      - patches/0001-macos-without-cocoa-option.patch
+      # no install prefix or build directory compiled into
+      # libopencv_core.a (the patch says why)
+      - patches/0002-core-no-build-paths-in-data-config.patch
+      # win-arm64 with clang: <arm_neon.h>, not MSVC's <Intrin.h>
+      # (Rtools45's MXE patch; the patch says why)
+      - patches/0003-windows-arm64-clang-neon-headers.patch
+  # opencv_contrib of the same version (MXE opencv-contrib.mk, same
+  # sha256); build.sh builds only xfeatures2d and wechat_qrcode from it
+  - url: https://github.com/opencv/opencv_contrib/archive/refs/tags/${{ version }}.tar.gz
+    sha256: 4197722b4c5ed42b476d42e29beb29a52b6b25c34ec7b4d589c3ae5145fee98e
+    target_directory: opencv_contrib
+  # the package test (tests/pkgtest2.zig, tests/smoke/opencv.cpp), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11, slice8 D250): the default leg sets ZIG_BIN to
+      # upstream zig (the ziglang.org archive, D242); empty (the
+      # conda-forge-zig leg) means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # exact: puts cmake and ninja in the hash (variants.yaml)
+    - cmake ==${{ cmake }}
+    - ninja ==${{ ninja }}
+  host:
+    - zig-zlib
+    - zig-libpng
+    - zig-libjpeg
+    - zig-libtiff
+    - zig-libwebp
+    - zig-openjpeg
+  run_exports:
+    weak:
+      # OpenCV's shared libraries carry <major><minor> as their soname
+      # (libopencv_core.so.412): the ABI changes with each minor release
+      - ${{ pin_subpackage("zig-opencv", upper_bound="x.x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libopencv_core${{ cvsfx }}.a
+          - ${{ sub }}/lib/libopencv_imgproc${{ cvsfx }}.a
+          - ${{ sub }}/lib/libopencv_imgcodecs${{ cvsfx }}.a
+          - ${{ sub }}/lib/libopencv_videoio${{ cvsfx }}.a
+          - ${{ sub }}/lib/libopencv_highgui${{ cvsfx }}.a
+          - ${{ sub }}/lib/libopencv_objdetect${{ cvsfx }}.a
+          - ${{ sub }}/lib/libopencv_photo${{ cvsfx }}.a
+          - ${{ sub }}/lib/libopencv_features2d${{ cvsfx }}.a
+          - ${{ sub }}/lib/libopencv_flann${{ cvsfx }}.a
+          - ${{ sub }}/lib/libopencv_calib3d${{ cvsfx }}.a
+          - ${{ sub }}/lib/libopencv_dnn${{ cvsfx }}.a
+          - ${{ sub }}/lib/libopencv_video${{ cvsfx }}.a
+          - ${{ sub }}/lib/libopencv_ml${{ cvsfx }}.a
+          - ${{ sub }}/lib/libopencv_stitching${{ cvsfx }}.a
+          - ${{ sub }}/lib/libopencv_xfeatures2d${{ cvsfx }}.a
+          - ${{ sub }}/lib/libopencv_wechat_qrcode${{ cvsfx }}.a
+          - ${{ sub }}/lib/libquirc.a
+          - ${{ sub }}/include/opencv4/opencv2/opencv.hpp
+          - ${{ sub }}/include/opencv4/opencv2/opencv_modules.hpp
+          - ${{ sub }}/include/opencv4/opencv2/xfeatures2d.hpp
+          - ${{ sub }}/include/opencv4/opencv2/wechat_qrcode.hpp
+          - ${{ sub }}/lib/pkgconfig/opencv4.pc
+          - ${{ sub }}/share/opencv4/haarcascades/haarcascade_frontalface_alt.xml
+          - ${{ sub }}/share/opencv4/haarcascades/haarcascade_eye_tree_eyeglasses.xml
+          - ${{ sub }}/share/opencv4/lbpcascades/lbpcascade_frontalface.xml
+          - ${{ sub }}/licenses/opencv/LICENSE
+          - ${{ sub }}/licenses/opencv/opencv_contrib-LICENSE
+          - ${{ sub }}/licenses/opencv/quirc-LICENSE
+          - ${{ sub }}/licenses/opencv/flatbuffers-LICENSE.txt
+          - ${{ sub }}/licenses/opencv/SoftFloat-COPYING.txt
+          - ${{ sub }}/licenses/opencv/mscr-chi_table_LICENSE.txt
+          - ${{ sub }}/licenses/opencv/LICENSE_CHANGE_NOTICE.txt
+          - ${{ sub }}/licenses/opencv/COPYRIGHT
+          - ${{ sub }}/licenses/opencv/intel-LICENSE
+          - ${{ sub }}/licenses/opencv/LICENSE_CHANGE_NOTICE-additional-holders.txt
+          - ${{ sub }}/licenses/opencv/wechat_qrcode-LICENSE
+          - ${{ sub }}/licenses/opencv/torch-COPYRIGHT.txt
+          - ${{ sub }}/licenses/opencv/flann-LICENSE
+          - ${{ sub }}/licenses/opencv/flann-any-LICENSE
+          - ${{ sub }}/licenses/opencv/fdlibm-LICENSE
+          - ${{ sub }}/licenses/opencv/mt19937-LICENSE
+          - ${{ sub }}/licenses/opencv/bsd-qsort-LICENSE
+          - ${{ sub }}/licenses/opencv/turkowski-LICENSE
+          - ${{ sub }}/licenses/opencv/intrin_math-LICENSE
+          - ${{ sub }}/licenses/opencv/apng-LICENSE
+          - ${{ sub }}/licenses/opencv/colormap-LICENSE
+          - ${{ sub }}/licenses/opencv/cuda-simd_functions-LICENSE
+          - ${{ sub }}/licenses/opencv/opencl_svm_hsa_extension-LICENSE
+          - ${{ sub }}/licenses/opencv/darknet-LICENSE
+          - ${{ sub }}/licenses/opencv/stackblur-LICENSE
+          - ${{ sub }}/licenses/opencv/logos-LICENSE
+          - ${{ sub }}/licenses/opencv/binomial_nfa-LICENSE
+          - ${{ sub }}/licenses/opencv/onnxruntime-LICENSE
+          - ${{ sub }}/licenses/opencv/sift-LICENSE
+          - ${{ sub }}/licenses/opencv/fast-LICENSE
+          - ${{ sub }}/licenses/opencv/agast-LICENSE
+          - ${{ sub }}/licenses/opencv/brisk-LICENSE
+          - ${{ sub }}/licenses/opencv/orb-LICENSE
+          - ${{ sub }}/licenses/opencv/affine_feature-LICENSE
+          - ${{ sub }}/licenses/opencv/mser-LICENSE
+          - ${{ sub }}/licenses/opencv/kaze-LICENSE
+          - ${{ sub }}/licenses/opencv/akaze-LICENSE
+          - ${{ sub }}/licenses/opencv/five-point-LICENSE
+          - ${{ sub }}/licenses/opencv/ippe-LICENSE
+          - ${{ sub }}/licenses/opencv/levmarq-LICENSE
+          - ${{ sub }}/licenses/opencv/rho-LICENSE
+          - ${{ sub }}/licenses/opencv/sqpnp-LICENSE
+          - ${{ sub }}/licenses/opencv/usac-bundle-LICENSE
+          - ${{ sub }}/licenses/opencv/usac-dls_solver-LICENSE
+          - ${{ sub }}/licenses/opencv/demosaicing-LICENSE
+          - ${{ sub }}/licenses/opencv/phasecorr-LICENSE
+          - ${{ sub }}/licenses/opencv/geometry-NOTICE
+          - ${{ sub }}/licenses/opencv/libsvm-LICENSE
+          - ${{ sub }}/licenses/opencv/daisy-LICENSE
+          - ${{ sub }}/licenses/opencv/freak-LICENSE
+        # static only (D3): no DLL, shared object or dylib, no import
+        # library, no MSVC-named library, no programs or scripts, no CMake
+        # config (build.sh says why), no OpenCV samples or Python/Java
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/LICENSE
+          - ${{ sub }}/lib/cmake/**
+          - ${{ sub }}/lib/opencv4/**
+          - ${{ sub }}/share/opencv4/samples/**
+          - ${{ sub }}/share/licenses/**
+          - ${{ sub }}/lib/python*/**
+          - ${{ sub }}/share/java/**
+  # tests/pkgtest2.zig (its header says what it checks): opencv4.pc pulls
+  # the codec modules through Requires (--require -l<n> for each) and
+  # names quirc (lib/libquirc.a); the relocated .pc resolves to
+  # existing paths, no absolute prefix in it, no build path in the
+  # archives, libc++ symbols only (--libcxx), no C symbol defined twice in
+  # the closure (OpenCV, quirc, the codecs), no dllexport directive, and
+  # tests/smoke/opencv.cpp links (and runs where the host has the target's
+  # OS and arch: every codec round trip, imgproc, photo, xfeatures2d
+  # keypoints, a QR code encoded and decoded by QRCodeDetector and by
+  # WeChatQRCode, ml, the parallel framework; on linux it also links into
+  # a shared object). One plain command for bash (linux) and cmd.exe
+  # (Windows).
+  - script:
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -lopencv_core${{ cvsfx }} --require -lopencv_wechat_qrcode${{ cvsfx }} --require -lopencv_xfeatures2d${{ cvsfx }} --require -lquirc --require -lpng16 --require -ljpeg --require -ltiff --require -lwebp --require -lopenjp2 --require -lz --require -lc++ ${{ zt }} opencv4 zig-libs-tests/smoke/opencv.cpp
+      # the zig that built the package, for the smoke links (slice8
+      # D250): rattler-build test passes no other caller variable
+      secrets:
+        - ZIG_BIN
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/opencv.cpp
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://opencv.org/
+  # OpenCV, opencv_contrib, WeChat QRCode (with its ZXing code) and the
+  # bundled flatbuffers headers Apache-2.0; Berkeley SoftFloat, the MSCR
+  # chi table, the pre-4.5 OpenCV BSD header, Torch7, MT19937, SIFT,
+  # FAST, AGAST, BRISK, ORB, ASIFT, MSER, KAZE, AKAZE, five-point, IPPE,
+  # RHO, SQPnP, USAC, demosaicing, phasecorr, LIBSVM, DAISY, FREAK,
+  # colormap/LDA and NVIDIA's simd_functions.hpp BSD-3-Clause; FLANN and
+  # levmarq BSD-2-Clause; quirc ISC; darknet_io, StackBlur, LOGOS, LSD's
+  # NFA and the onnxruntime einsum logic MIT; Khronos' cl_ext.h extract
+  # MIT-Khronos-old; sse_mathfun (intrin_math.hpp) and the APNG code Zlib;
+  # flann/any.h BSL-1.0; fdlibm (softfloat.cpp) SunPro; the BSD qsort in
+  # datastructs.cpp BSD-4-Clause-UC (clause 3 rescinded by UC in 1999);
+  # Ken Turkowski's cubic solver and Joseph O'Rourke's convex intersection
+  # custom notices (LicenseRef). Every notice is in licenses/opencv/
+  # (build.sh says where each comes from); license_file lists those that
+  # are whole files in the sources.
+  license: Apache-2.0 AND BSD-3-Clause AND BSD-2-Clause AND ISC AND MIT AND MIT-Khronos-old AND Zlib AND BSL-1.0 AND SunPro AND BSD-4-Clause-UC AND LicenseRef-Turkowski AND LicenseRef-ORourke
+  license_file:
+    - LICENSE
+    - opencv_contrib/LICENSE
+    - 3rdparty/quirc/LICENSE
+    - 3rdparty/flatbuffers/LICENSE.txt
+    - modules/core/3rdparty/SoftFloat/COPYING.txt
+    - modules/features2d/3rdparty/mscr/chi_table_LICENSE.txt
+    - doc/LICENSE_CHANGE_NOTICE.txt
+    - COPYRIGHT
+    - opencv_contrib/modules/wechat_qrcode/LICENSE
+    - modules/dnn/src/torch/COPYRIGHT.txt
+  summary: OpenCV computer vision library with opencv_contrib's xfeatures2d and wechat_qrcode, static libraries built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/opencv/opencv

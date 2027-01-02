@@ -55,7 +55,11 @@ build:
   # 5 (slice10 D312): tbbmalloc, and the shared libraries under lib/shared/;
   # 6 (D323, S10-F32): linked with zig-toolchain 0.4.0 _3 (dso_fini: the
   # linux libraries' C++ destructors run at dlclose)
-  number: 6
+  # 6 -> 7 (slice13 D437): licenses/onetbb/zig-LICENSE (zig's compiler_rt
+  # in the shared tbb and tbbmalloc, D442) and, on Windows,
+  # mingw-w64-COPYING (the mingw-w64 runtime start-up code linked into
+  # tbb.dll and tbbmalloc.dll, D442) (build.sh)
+  number: 7
   string: zig_${{ hash }}_${{ build_number }}
   # the shared libraries (D312) need no prefix patching (no RPATH, @rpath
   # install names), and rattler-build would run install_name_tool on the
@@ -102,6 +106,12 @@ tests:
           - ${{ sub }}/include/oneapi/tbb/parallel_for.h
           - ${{ sub }}/lib/pkgconfig/tbb.pc
           - ${{ sub }}/licenses/onetbb/LICENSE.txt
+          # zig's runtime notices (slice13 D442, build.sh): zig's LICENSE
+          # everywhere, the mingw-w64 runtime's on Windows
+          - ${{ sub }}/licenses/onetbb/zig-LICENSE
+          - if: win
+            then:
+              - ${{ sub }}/licenses/onetbb/mingw-w64-COPYING
         # shared libraries only in lib/shared/ (D312), so -ltbb in lib/
         # finds the static archive (exact names: a glob's * also matches
         # lib/shared/); no MSVC-named library, no tbbmalloc_proxy library

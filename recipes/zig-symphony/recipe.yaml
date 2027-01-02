@@ -1,0 +1,155 @@
+# zig-symphony: COIN-OR SYMPHONY (a branch, cut and price solver for
+# mixed-integer linear programs, with its C API and its Osi interface
+# OsiSym), static only, for Windows (win-64, win-arm64), linux (linux-64,
+# linux-aarch64) and macOS (osx-64, osx-arm64), cross-built on linux with
+# zig-toolchain through SYMPHONY's own autotools configure (D1), run by
+# `zig-toolchain configure` (slice2 D104), on zig-coinutils, zig-osi,
+# zig-clp (its LP solver) and zig-cgl (its cut generators), found through
+# their .pc files. For CRAN's Rsymphony. 5.6.19, not Rtools45's 5.6.17
+# (COINOR-D1): the last release of the 5.6 series. Sequential: no OpenMP,
+# no PVM, no GMPL reader, no readline, no application library
+# (COINOR-D9). config.sub and config.guess from conda-forge's gnuconfig
+# (COINOR-D8). SYMPHONY compiles its C sources with the C++ compiler, in
+# C++14 as Rtools45 does (COINOR-D10); libc++ as zig links it (slice7 D170
+# on linux). Installed under the private sub-prefix zig-libs/<dir>/ (D2;
+# Library/zig-libs/ on Windows, slice7 D168): lib/libSym.a,
+# lib/libOsiSym.a, include/coin/symphony.h, include/coin/SymConfig.h,
+# include/coin/OsiSym*.hpp, lib/pkgconfig/symphony.pc and osi-sym.pc
+# (closed, relocatable: Requires the COIN-OR modules, -lc++; Cflags
+# -I include/coin and -I include, COINOR-D5), licenses/symphony/. Not the
+# symphony program (COINOR-D7) or symphony-app.pc (COINOR-D11).
+context:
+  version: ${{ symphony_version }}
+  # zig's -target (with the floor on linux and macOS, slice7 D171) and the
+  # sub-prefix directory (without it)
+  zt: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu.2.17", "linux-aarch64": "aarch64-linux-gnu.2.17", "osx-64": "x86_64-macos.13.0", "osx-arm64": "aarch64-macos.13.0"}[target_platform] }}'
+  zdir: '${{ {"win-64": "x86_64-windows-gnu", "win-arm64": "aarch64-windows-gnu", "linux-64": "x86_64-linux-gnu", "linux-aarch64": "aarch64-linux-gnu", "osx-64": "x86_64-macos", "osx-arm64": "aarch64-macos"}[target_platform] }}'
+  sub: ${{ "Library/" if target_platform in ["win-64", "win-arm64"] else "" }}zig-libs/${{ zdir }}
+
+package:
+  name: zig-symphony
+  version: ${{ version }}
+
+source:
+  # GitHub's tag archive (the release assets are binaries only); the
+  # repository commits the generated configure scripts
+  - url: https://github.com/coin-or/SYMPHONY/archive/refs/tags/releases/${{ version }}.tar.gz
+    sha256: 65c6b2de608f8779975101b8c09910c8ec4e7940cd2feaa4d07b44693de9369b
+  # the package test (tests/pkgtest2.zig, tests/smoke/symphony.cpp), for
+  # tests.files below; the build does not use it
+  - path: ../../tests
+    target_directory: zig-libs-tests
+
+build:
+  number: 0
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    file: build.sh
+    env:
+      # both zigs (D11, slice8 D250): the default leg sets ZIG_BIN to
+      # upstream zig (the ziglang.org archive, D242); empty (the
+      # conda-forge-zig leg) means the build env's conda-forge zig
+      ZIG_BIN: ${{ env.get("ZIG_BIN", default="") }}
+      ZIG_TOOLCHAIN_TRACE: ${{ env.get("ZIG_TOOLCHAIN_TRACE", default="") }}
+      # zig's global cache shared across recipes (CI; slice2 D115); empty
+      # means one under SRC_DIR (zig-toolchain activation)
+      LIBS_ZIG_CACHE: ${{ env.get("LIBS_ZIG_CACHE", default="") }}
+      ZIG_VERSION: ${{ zig }}
+
+requirements:
+  build:
+    # exact: puts zig_toolchain in the hash (variants.yaml)
+    - zig-toolchain ==${{ zig_toolchain }}
+    - zig ==${{ zig }}
+    # configure and make; exact: puts make, llvm_tools and pkgconf in the
+    # hash (variants.yaml). llvm-nm is libtool's NM (zig-toolchain
+    # configure); pkgconf is configure's PKG_CONFIG (COIN-OR's package
+    # checks find zig-coinutils, zig-osi, zig-clp and zig-cgl through
+    # their .pc files)
+    - make ==${{ make }}
+    - llvm-tools ==${{ llvm_tools }}
+    - pkgconf ==${{ pkgconf }}
+    # SYMPHONY 5.6.19's config.sub and config.guess (2007) know no aarch64
+    # (COINOR-D8); exact: puts gnuconfig in the hash (variants.yaml)
+    - gnuconfig ==${{ gnuconfig }}
+  host:
+    - zig-coinutils
+    - zig-osi
+    - zig-clp
+    - zig-cgl
+  run_exports:
+    weak:
+      # COIN-OR keeps the ABI within a release series (libtool
+      # -version-info 9:19:6, soname libSym.so.3 across 5.6.x)
+      - ${{ pin_subpackage("zig-symphony", upper_bound="x.x") }}
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - ${{ sub }}/lib/libSym.a
+          - ${{ sub }}/lib/libOsiSym.a
+          - ${{ sub }}/include/coin/symphony.h
+          - ${{ sub }}/include/coin/SymConfig.h
+          - ${{ sub }}/include/coin/OsiSymSolverInterface.hpp
+          - ${{ sub }}/lib/pkgconfig/symphony.pc
+          - ${{ sub }}/lib/pkgconfig/osi-sym.pc
+          - ${{ sub }}/licenses/symphony/LICENSE
+        # static only (D3): no DLL, no import library, no MSVC-named
+        # library, no shared object or dylib; no libtool archive, no
+        # programs (symphony, COINOR-D7), no docs, no symphony-app.pc
+        # (COINOR-D11); no zig-coinutils, zig-osi, zig-clp or zig-cgl file
+        not_exists:
+          - "**/*.dll"
+          - "**/*.dll.a"
+          - "**/*.lib"
+          - "**/*.so*"
+          - "**/*.dylib"
+          - "**/*.la"
+          - "**/*.exe"
+          - ${{ sub }}/bin/**
+          - ${{ sub }}/share/**
+          - ${{ sub }}/lib/libCoinUtils.a
+          - ${{ sub }}/lib/pkgconfig/coinutils.pc
+          - ${{ sub }}/lib/libOsi.a
+          - ${{ sub }}/lib/pkgconfig/osi.pc
+          - ${{ sub }}/lib/libClp.a
+          - ${{ sub }}/lib/pkgconfig/clp.pc
+          - ${{ sub }}/lib/libCgl.a
+          - ${{ sub }}/lib/pkgconfig/cgl.pc
+          - ${{ sub }}/lib/pkgconfig/symphony-app.pc
+  # tests/pkgtest2.zig (its header says what it checks): symphony.pc and
+  # osi-sym.pc name -lSym, -lOsiSym and -lc++ and, through Requires,
+  # zig-cgl's -lCgl, zig-clp's -lOsiClp and -lClp, zig-osi's -lOsi and
+  # zig-coinutils' -lCoinUtils (the closure of Rsymphony's -lSym -lCgl
+  # -lOsiClp -lClp -lOsi -lCoinUtils); the relocated .pc files resolve to
+  # existing paths, no absolute prefix in them, no build path in the
+  # archives, libc++ only, no C symbol defined in two archives, no
+  # dllexport directive, and tests/smoke/symphony.cpp (a small integer
+  # program through the C API as Rsymphony calls it) links (and runs where
+  # the host has the target's OS and arch; on linux it also links into a
+  # shared object). One plain command for bash (linux) and cmd.exe
+  # (Windows).
+  - script:
+      content:
+        - zig run --cache-dir .zig-local-cache zig-libs-tests/pkgtest2.zig -- --libcxx --unique-c-symbols --no-dllexport --require -lSym --require -lOsiSym --require -lCgl --require -lOsiClp --require -lClp --require -lOsi --require -lCoinUtils --require -lc++ --forbid -lstdc++ ${{ zt }} symphony,osi-sym zig-libs-tests/smoke/symphony.cpp
+      # the zig that built the package, for the smoke links (slice8
+      # D250): rattler-build test passes no other caller variable
+      secrets:
+        - ZIG_BIN
+    files:
+      source:
+        - zig-libs-tests/pkgtest2.zig
+        - zig-libs-tests/smoke/symphony.cpp
+    requirements:
+      build:
+        - zig ==${{ zig }}
+        - pkgconf
+        - llvm-tools
+
+about:
+  homepage: https://github.com/coin-or/SYMPHONY
+  license: EPL-2.0
+  license_file: LICENSE
+  summary: COIN-OR SYMPHONY (mixed-integer linear programming solver), static libraries built with zig (private zig-libs sub-prefix)
+  repository: https://github.com/coin-or/SYMPHONY

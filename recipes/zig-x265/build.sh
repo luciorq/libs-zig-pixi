@@ -89,6 +89,18 @@ esac
 sed -i "s|^Libs.private:.*|Libs.private: ${priv}|" "$pc"
 zig-toolchain close-pc "$pc"
 install -Dm644 COPYING "$z/licenses/x265/COPYING"
+# x86inc.asm, the x264 asm abstraction layer (ISC, x264 project and
+# MulticoreWare; slice13 D437), is included by every nasm object of the
+# three bit-depth builds on x86_64 targets; installed on every target (one
+# file list). Its notice exists only in the file's header: lines 2-37, the
+# copyright, the ISC permission notice and the ISC statement; the build
+# fails if the lines are not those.
+f=source/common/x86/x86inc.asm
+sed -n 2p "$f" | grep -qF 'x86inc.asm: x264asm abstraction layer' \
+  && sed -n 37p "$f" | grep -qF 'x264-devel@videolan.org' \
+  || { echo "zig-x265: $f lines 2-37 are not the expected ISC notice" >&2; exit 1; }
+sed -n '2,37p' "$f" > x86inc-LICENSE
+install -Dm644 x86inc-LICENSE "$z/licenses/x265/x86inc-LICENSE"
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

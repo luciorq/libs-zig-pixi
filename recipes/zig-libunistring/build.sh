@@ -114,6 +114,23 @@ zig-toolchain close-pc "${pc}/libunistring.pc"
 # which builds on the GPL-3.0 in COPYING
 install -Dm644 COPYING "$z/licenses/libunistring/COPYING"
 install -Dm644 COPYING.LIB "$z/licenses/libunistring/COPYING.LIB"
+# The tables generated from the Unicode Character Database (slice13 D437):
+# names, categories, properties, decomposition and composition, line,
+# word and grapheme breaks (lib/unictype/*.h, lib/uniname/uninames.h, ...,
+# "Generated automatically by gen-uni-tables.c"), compiled into
+# libunistring.a, are under the Unicode License V3. The tarball has no
+# separate licence file for them; the notice heads the UCD files it ships,
+# tests/uninorm/NormalizationTest.txt lines 1-39. Decision D441 takes the
+# text from a pinned source that holds it, here the package's own, so no
+# recipe copy of ICU's text is used (the lines match ICU 78.3's LICENSE
+# lines 1-39 after the '# ' prefix, except the copyright years)
+ucd=tests/uninorm/NormalizationTest.txt
+[ "$(sed -n '1p' "$ucd")" = '# UNICODE LICENSE V3' ] \
+  && [ "$(sed -n '39p' "$ucd")" = '# authorization of the copyright holder.' ] \
+  || { echo "zig-libunistring: $ucd lines 1-39 are not the Unicode License V3" >&2; exit 1; }
+mkdir -p _lic
+sed -n '1,39p' "$ucd" > _lic/unicode-LICENSE
+install -Dm644 _lic/unicode-LICENSE "$z/licenses/libunistring/unicode-LICENSE"
 
 # which zig built this package (slice8 D250): <sub-prefix>/provenance/<pkg>.txt
 zig-toolchain provenance

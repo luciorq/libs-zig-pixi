@@ -2,7 +2,7 @@
 
 Third-party C and C++ libraries rebuilt with `zig cc` / `zig c++` and published as conda packages; the two Rust libraries (zig-libgifski, zig-librsvg) are built with cargo, with zig as C compiler and linker.
 
-**Status:** about 95 packages published on prefix.dev `universe` for win-64, win-arm64, linux-64, linux-aarch64, osx-64 and osx-arm64: libraries, plus the cmake program (zig-cmake); zig-libgnurx, a regex library for Windows, only for the two Windows subdirs; zig-unixodbc, the ODBC driver manager, only for the four linux and macOS subdirs (on Windows ODBC is the system's odbc32); zig-font-ttf-liberation (fonts, data only) as one noarch package. They let R packages build from source with [r-zig](https://github.com/luciorq/r-zig-pixi) without Rtools or system libraries: the first slice served sf, terra, gdalraster and s2 on Windows; later slices added the libraries behind gmp, igraph, units, gsl, RPostgres, the image and text stacks, hdf5r, ncdf4, arrow, magick, curl, OpenBLAS, gRPC, LAPACK, odbc and more. The list per slice is in `.github/devdocs/CONTRACT.md` (section 1).
+**Status:** 120 recipes, one package each (22 new in slice 13, published on prefix.dev `universe` with the slice 13 release; the others are published there), for win-64, win-arm64, linux-64, linux-aarch64, osx-64 and osx-arm64: libraries, plus the cmake program (zig-cmake) and the build tool (zig-toolchain, linux-64 only); zig-libgnurx, a regex library for Windows, and zig-msmpi, the MS-MPI SDK (mpi.h and an import library for the system's msmpi.dll), only for the two Windows subdirs; zig-unixodbc, the ODBC driver manager, and zig-mpich (MPICH) only for the four linux and macOS subdirs (on Windows ODBC is the system's odbc32 and MPI zig-msmpi); zig-libapparmor, the AppArmor library, only for linux-64 and linux-aarch64; zig-font-ttf-liberation (fonts, data only) as one noarch package. They let R packages build from source with [r-zig](https://github.com/luciorq/r-zig-pixi) without Rtools or system libraries: the first slice served sf, terra, gdalraster and s2 on Windows; later slices added the libraries behind gmp, igraph, units, gsl, RPostgres, the image and text stacks, hdf5r, ncdf4, arrow, magick, curl, OpenBLAS, gRPC, LAPACK, odbc, rjags (JAGS), Rmpi and pbdMPI, Rsymphony and pcaL1, flint, sparselu (SuiteSparse), redland, RQuantLib and impARI, OpenCL, RAppArmor, av (FFmpeg), opencv and more. The list per slice is in `.github/devdocs/CONTRACT.md` (section 1).
 
 ## Why
 
@@ -12,8 +12,8 @@ On Windows the zig toolchain cannot use conda-forge's libraries (MSVC C++ ABI) o
 
 - Channel: [`universe`](https://prefix.dev/channels/universe) on prefix.dev. List it before conda-forge.
 - Names: `zig-<upstream name>` (`zig-zlib`, `zig-gdal`, ...), so they never shadow conda-forge packages. The cross toolchain is `zig-toolchain` (linux-64 only, the build tool, not for consumers).
-- Static archives (`lib<n>.a`); no DLL or shared object, with two exceptions: zig-openblas also ships the shared library R's BLAS dispatcher loads (`libopenblas_zig`), and zig-onetbb ships oneTBB's shared tbb and tbbmalloc in `lib/shared/` for RcppParallel (CONTRACT.md section 2).
-- Versions: Rtools45 build 6768's where Rtools45 ships the library, except where a security release replaced it (about 40 libraries in slice 12; `variants.yaml` and each recipe name the fixes, `.github/devdocs/CONTRACT.md` what changes for consumers).
+- Static archives (`lib<n>.a`); no DLL or shared object, with four exceptions: zig-openblas also ships the shared library R's BLAS dispatcher loads (`libopenblas_zig`); zig-onetbb ships oneTBB's shared tbb and tbbmalloc in `lib/shared/` for RcppParallel; zig-jags ships shared objects with no code under the module names rjags loads (its modules are in the static libjags.a); zig-msmpi's libmsmpi.a is an import library for the system's msmpi.dll (no DLL) (CONTRACT.md section 2).
+- Versions: Rtools45 build 6768's where Rtools45 ships the library, except where a security release replaced it (about 40 libraries in slice 12) and, for a library new in slice 13, the last bugfix release of the Rtools45 series when later releases fix wrong results, crashes or security bugs without CVE ids (the COIN-OR stack, FFmpeg 7.1.6, LAME 3.101); slice 13's SuiteSparse is 7.14.1, not Rtools45's 5.10.1, for its pkg-config files and header layout; a library Rtools45 does not ship takes the newest stable release (JAGS, MPICH, the OpenCL loader, libapparmor). `variants.yaml` and each recipe name the fixes, `.github/devdocs/CONTRACT.md` what changes for consumers.
 - Build strings `zig_<hash>_<build_number>`; a new version starts at build 0.
 - `manifest/universe.tsv`: the newest published build of every zig-* library per subdir (file, sha256, pkg-config modules, archives, zig-* requirements), regenerated with `pixi run manifest` after a publish (CONTRACT.md section 1).
 
@@ -27,14 +27,16 @@ Every package installs into a private sub-prefix that no conda-forge package tou
   lib/lib<n>.a
   lib/pkgconfig/<n>.pc      # closed and relocatable
   lib/shared/               # zig-onetbb only
+  lib/JAGS/modules-5/       # zig-jags's module stubs (linux, macOS)
+  JAGS/                     # zig-jags on Windows: the JAGS installer layout (JAGS_ROOT, JAGS_HOME)
   lib/cmake/
   bin/                      # a few packages only (below)
-  share/<name>/             # proj, gdal, poppler, udunits, grpc, cmake-<maj>.<min>, WebP
+  share/<name>/             # proj, gdal, poppler, udunits, grpc, cmake-<maj>.<min>, WebP, opencv4
   licenses/<pkg>/
   provenance/zig-<pkg>.txt  # the zig that built the package
 ```
 
-`bin/` holds protoc and its plugins (zig-protobuf), xz (zig-xz), cmake (zig-cmake), grpc_cpp_plugin (zig-grpc), glib-mkenums and glib-genmarshal (zig-glib), gsl-config (zig-gsl) and, on linux and macOS only, the config scripts nc-config, h5cc, pg_config, mariadb_config, mysql_config, curl-config and odbc_config (CONTRACT.md section 2).
+`bin/` holds protoc and its plugins (zig-protobuf), xz (zig-xz), cmake (zig-cmake), grpc_cpp_plugin (zig-grpc), glib-mkenums and glib-genmarshal (zig-glib), gsl-config (zig-gsl), jags (zig-jags; on Windows jags-terminal.exe and jags.bat under JAGS/<r_arch>/bin) and, on linux and macOS only, the config scripts nc-config, h5cc, pg_config, mariadb_config, mysql_config, curl-config, odbc_config, quantlib-config and mpicc, and Hydra's mpiexec, mpiexec.hydra, mpirun and hydra_pmi_proxy (zig-mpich) (CONTRACT.md section 2).
 
 `<envdir>` is `$PREFIX/Library` on Windows and `$PREFIX` on linux and macOS; the directory is zig's triple without the floor: `x86_64-windows-gnu`, `aarch64-windows-gnu`, `x86_64-linux-gnu`, `aarch64-linux-gnu`, `x86_64-macos`, `aarch64-macos`. r-zig finds this directory by itself.
 
@@ -44,7 +46,7 @@ Requires [pixi](https://pixi.sh) on linux-64. Every subdir is cross-built on lin
 
 ```sh
 pixi run build-toolchain          # zig-toolchain (linux-64), needed by every recipe
-pixi run build <pkg> <subdir>     # for example: pixi run build zig-zlib win-64; other zig-* dependencies come from universe; a recipe that skips the subdir (zig-libgnurx, zig-unixodbc) builds nothing
+pixi run build <pkg> <subdir>     # for example: pixi run build zig-zlib win-64; other zig-* dependencies come from universe; a recipe that skips the subdir (zig-libgnurx, zig-msmpi, zig-unixodbc, zig-mpich, zig-libapparmor) builds nothing
 pixi run build-libs <subdir>      # every library recipe, in dependency order
 pixi run build-noarch             # the noarch recipe (zig-font-ttf-liberation)
 pixi run plan                     # which recipes CI would build (the ones whose file is not on universe yet); exit 1 on a DIFFERS row

@@ -1,0 +1,45 @@
+macOS without Apple's SDK frameworks: a WITH_COCOA option. Upstream
+sets HAVE_COCOA (highgui's Cocoa backend) on every macOS clang build and
+always compiles imgcodecs' CoreGraphics/AppKit conversions
+(apple_conversions.mm, macosx_conversions.mm: CGImageToMat, MatToCGImage,
+MatToNSImage), with no way to turn either off. Both are Objective-C++
+against AppKit, CoreGraphics and Accelerate, and zig has no macOS SDK
+frameworks, so zig-opencv passes -DWITH_COCOA=OFF: highgui builds with no
+backend and imgcodecs without those conversions (OPENCV-D6; the
+declarations stay in the installed opencv2/imgcodecs/macosx.h, with no
+definition). Unset, the option behaves as upstream.
+
+--- a/cmake/OpenCVFindLibsGUI.cmake
++++ b/cmake/OpenCVFindLibsGUI.cmake
+@@ -77,8 +77,9 @@
+ endif(WITH_OPENGL)
+ 
+ # --- Cocoa ---
++# WITH_COCOA=OFF (zig-opencv): no Cocoa highgui backend
+ if(APPLE)
+-  if(NOT IOS AND NOT XROS AND CV_CLANG)
++  if(NOT IOS AND NOT XROS AND CV_CLANG AND NOT (DEFINED WITH_COCOA AND NOT WITH_COCOA))
+     set(HAVE_COCOA YES)
+   endif()
+ endif()
+--- a/modules/imgcodecs/CMakeLists.txt
++++ b/modules/imgcodecs/CMakeLists.txt
+@@ -143,7 +143,8 @@
+      "${CMAKE_CURRENT_LIST_DIR}/include/opencv2/${name}/legacy/*.h"
+      )
+ 
+-if(APPLE OR APPLE_FRAMEWORK)
++# WITH_COCOA=OFF (zig-opencv): no CoreGraphics/AppKit conversions
++if((APPLE OR APPLE_FRAMEWORK) AND NOT (DEFINED WITH_COCOA AND NOT WITH_COCOA))
+   list(APPEND imgcodecs_srcs ${CMAKE_CURRENT_LIST_DIR}/src/apple_conversions.h)
+   list(APPEND imgcodecs_srcs ${CMAKE_CURRENT_LIST_DIR}/src/apple_conversions.mm)
+ endif()
+@@ -151,7 +152,7 @@
+   list(APPEND imgcodecs_srcs ${CMAKE_CURRENT_LIST_DIR}/src/ios_conversions.mm)
+   list(APPEND IMGCODECS_LIBRARIES "-framework UIKit")
+ endif()
+-if(APPLE AND (NOT IOS) AND (NOT XROS))
++if(APPLE AND (NOT IOS) AND (NOT XROS) AND NOT (DEFINED WITH_COCOA AND NOT WITH_COCOA))
+   list(APPEND imgcodecs_srcs ${CMAKE_CURRENT_LIST_DIR}/src/macosx_conversions.mm)
+   list(APPEND IMGCODECS_LIBRARIES "-framework AppKit")
+ endif()

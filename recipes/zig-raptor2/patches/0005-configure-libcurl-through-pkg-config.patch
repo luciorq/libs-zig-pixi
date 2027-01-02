@@ -1,0 +1,33 @@
+configure found libcurl through pkg-config (PKG_CHECK_MODULES libcurl)
+but then checked curl/curl.h, curl_easy_init and the version only when
+curl-config was found, so with pkg-config alone raptor was built without
+a WWW library. zig-libcurl has no curl-config on Windows, and on linux
+and macOS its curl-config is in the host sub-prefix's bin/, which is not
+on PATH. Upstream commit 0716712a544da2eba19bfaa43ecdaf9dd1c4c905
+(https://github.com/dajobe/raptor/commit/0716712a544d), after 2.0.16,
+applied to configure.ac and to the same shell line in the generated
+configure, so autoconf does not have to run (the line is plain shell,
+which autoconf copies unchanged).
+
+--- a/configure.ac
++++ b/configure.ac
+@@ -1033,7 +1033,7 @@
+ need_libxml_www=0
+ need_libfetch=0
+ 
+-if test "X$CURL_CONFIG" != X; then
++if test "$libcurl_source" != no; then
+   CPPFLAGS="$CPPFLAGS $LIBCURL_CFLAGS"
+   LIBS="$LIBS $LIBCURL_LIBS"
+   AC_CHECK_HEADER(curl/curl.h)
+--- a/configure
++++ b/configure
+@@ -17515,7 +17515,7 @@
+ need_libxml_www=0
+ need_libfetch=0
+ 
+-if test "X$CURL_CONFIG" != X; then
++if test "$libcurl_source" != no; then
+   CPPFLAGS="$CPPFLAGS $LIBCURL_CFLAGS"
+   LIBS="$LIBS $LIBCURL_LIBS"
+   ac_fn_c_check_header_compile "$LINENO" "curl/curl.h" "ac_cv_header_curl_curl_h" "$ac_includes_default"
