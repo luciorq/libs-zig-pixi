@@ -1688,8 +1688,11 @@ builds on universe (build 19 since 2026-12-21, on all six subdirs).
 r-consumer is report-only from slice12 on (slice12 D434): r-zig's run
 dependencies carry this repo's x.x run_exports (zig-zlib <1.4, zig-zstd
 <1.6, zig-harfbuzz <13) and its own zig-pcre2 10.47.* pin, so builds 18
-to 20 do not solve with slice12's libraries. r-consumer pins the first
-r-zig build relocked against them and is required again from then on.
+to 20 do not solve with slice12's libraries. Build 21, built against
+slice12's libraries, is on universe since 2027-01-01 on all six subdirs
+(r-zig-pixi run 53206280684; win-64 r-zig-slim `h9e39041_21`, win-arm64
+`ha736683_21`): r-consumer pins `*_21` and is required again (slice13
+D452).
 
 - rzig (`zigbuild/tools/rzig/environment.zig`), environment order: R's
   own env's `zig-libs/<triple>` (when it exists), R's env, the
